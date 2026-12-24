@@ -31,6 +31,47 @@ const BEP52_BLOCK_BYTES: u32 = 16 * 1024;
 const MAX_WEBSEED_PIECE_BYTES: u32 = HUB_WEIGHT_CHUNK_BYTES;
 const MAX_WEBSEED_PIECES: usize = 1_048_576;
 
+/// Compiled-in live Trinity Ed25519 TUF root v1 (`hub.sharbh.dev`, `hub.shulni.dev`, `hub.prangri.dev`).
+/// Contains public keys only; never store private signing seeds in source control.
+pub const DEFAULT_TRINITY_TUF_ROOT_JSON: &str = r#"{
+  "schema_version": 1,
+  "version": 1,
+  "expires_utc_secs": 2000000000,
+  "keys": {
+    "evals-1": "6e6cd9c813a791c7e6599806206ec0b0910c10e00c8954a12e49e09efe3d840a",
+    "policies-1": "d6967c732d9739b2a9738a50cf8b14b7e3e9b42a5c6f350ac98678655e0d609e",
+    "root-1": "55288825970f3d37bd5d0d2d52dc0509b6e2e86ff1260c2a34a5bfe965acce00",
+    "skills-1": "19d27d0cd146a1a663a98a4cd05637aa473bbfc77a316b5baa6cbdbe7afd9d0d",
+    "themes-1": "a053efe5ad7382aef1650c1228e0ec3ae655dfc04a7a3581cae89938c1946d34"
+  },
+  "root": { "threshold": 1, "key_ids": ["root-1"] },
+  "timestamp": { "threshold": 1, "key_ids": ["root-1"] },
+  "snapshot": { "threshold": 1, "key_ids": ["root-1"] },
+  "revocation": { "threshold": 1, "key_ids": ["root-1"] },
+  "targets": {
+    "skill": { "threshold": 1, "key_ids": ["skills-1"] },
+    "cedar_policy_pack": { "threshold": 1, "key_ids": ["policies-1"] },
+    "theme": { "threshold": 1, "key_ids": ["themes-1"] },
+    "eval_smoke_suite": { "threshold": 1, "key_ids": ["evals-1"] }
+  }
+}"#;
+
+/// Parses the compiled-in live Trinity Ed25519 TUF root metadata.
+pub fn default_trinity_tuf_root() -> Result<TufRootMetadata, String> {
+    serde_json::from_str(DEFAULT_TRINITY_TUF_ROOT_JSON)
+        .map_err(|e| format!("invalid compiled-in Trinity TUF root JSON: {e}"))
+}
+
+fn load_or_default_root(root_path: Option<&Path>) -> Result<TufRootMetadata, String> {
+    match root_path {
+        Some(path) => {
+            let root_bytes = read_regular_bounded(path, MAX_ROOT_BYTES, "root")?;
+            serde_json::from_slice(&root_bytes).map_err(|e| format!("invalid TUF root JSON: {e}"))
+        }
+        None => default_trinity_tuf_root(),
+    }
+}
+
 /// Boxed arguments for `srx hub webseed-pull` to keep `clap` subcommand enum size small.
 #[derive(Args, Debug, Clone)]
 pub struct HubWebseedPullArgs {
@@ -127,9 +168,9 @@ pub struct HubSyncArgs {
     /// Optional Trinity brand preset for snapshot URL (sharbh, shulni, prangri).
     #[arg(long)]
     pub brand: Option<String>,
-    /// Path to the pinned TufRootMetadata JSON file.
+    /// Path to the pinned TufRootMetadata JSON file (defaults to compiled-in Trinity root-1).
     #[arg(long)]
-    pub root: PathBuf,
+    pub root: Option<PathBuf>,
     /// Destination path for the verified snapshot (0400).
     #[arg(long)]
     pub dest: PathBuf,
@@ -423,9 +464,9 @@ pub enum HubAction {
         /// Path to the serialized StaticHubSnapshot JSON file (<= 2 MiB).
         #[arg(long)]
         snapshot: PathBuf,
-        /// Path to the pinned TufRootMetadata JSON file.
+        /// Path to the pinned TufRootMetadata JSON file (defaults to compiled-in Trinity root-1).
         #[arg(long)]
-        root: PathBuf,
+        root: Option<PathBuf>,
         /// Optional path to persist monotonic TufClientState for rollback defense.
         #[arg(long)]
         state: Option<PathBuf>,
@@ -444,9 +485,9 @@ pub enum HubAction {
         /// Path to the serialized StaticHubSnapshot JSON file (<= 2 MiB).
         #[arg(long)]
         snapshot: PathBuf,
-        /// Path to the pinned TufRootMetadata JSON file.
+        /// Path to the pinned TufRootMetadata JSON file (defaults to compiled-in Trinity root-1).
         #[arg(long)]
-        root: PathBuf,
+        root: Option<PathBuf>,
         /// Optional artifact class filter (model_weight, skill, cedar_policy_pack, theme, eval_smoke_suite, wasi_plugin).
         #[arg(long)]
         class: Option<String>,
@@ -502,9 +543,9 @@ pub enum HubAction {
         /// Path to the verified local StaticHubSnapshot JSON file (<= 2 MiB).
         #[arg(long)]
         snapshot: PathBuf,
-        /// Path to the pinned TufRootMetadata JSON file.
+        /// Path to the pinned TufRootMetadata JSON file (defaults to compiled-in Trinity root-1).
         #[arg(long)]
-        root: PathBuf,
+        root: Option<PathBuf>,
         /// Manifest identifier inside the verified snapshot.
         #[arg(long)]
         id: String,
@@ -717,7 +758,7 @@ struct PullSummary {
 
 struct SyncParams<'a> {
     url: &'a str,
-    root: &'a Path,
+    root: Option<&'a Path>,
     dest: &'a Path,
     state: Option<&'a Path>,
     egress_tier: &'a str,
@@ -788,7 +829,7 @@ struct WebseedPullParams<'a> {
 
 struct PullParams<'a> {
     snapshot: &'a Path,
-    root: &'a Path,
+    root: Option<&'a Path>,
     id: &'a str,
     dest: &'a Path,
     provenance_out: Option<&'a Path>,
@@ -1406,7 +1447,9 @@ where
         validate_env_var_name(env_name)?;
     }
     let parent = validate_output_target(params.dest, "destination")?;
-    validate_hub_path(params.root, "root")?;
+    if let Some(root_path) = params.root {
+        validate_hub_path(root_path, "root")?;
+    }
     if let Some(state_path) = params.state {
         validate_hub_path(state_path, "client state")?;
     }
@@ -1441,7 +1484,7 @@ where
             return Err(err);
         }
     };
-    let verified = match verify_from_files(
+    let verified = match verify_from_files_opt(
         &staged_path,
         params.root,
         params.state,
@@ -1480,7 +1523,7 @@ fn run_hub_pull_with<F>(params: &PullParams<'_>, fetcher: F) -> Result<PullSumma
 where
     F: FnOnce(&ProxyHubFetchSpec) -> Result<ProxyFetchSummary, String>,
 {
-    let verified = verify_from_files(
+    let verified = verify_from_files_opt(
         params.snapshot,
         params.root,
         None,
@@ -1821,10 +1864,24 @@ pub(crate) fn verify_from_files(
     now_utc: Option<i64>,
     allow_wasi_plugins: bool,
 ) -> Result<srx_policy::hub::VerifiedHubSnapshot, String> {
+    verify_from_files_opt(
+        snapshot_path,
+        Some(root_path),
+        state_path,
+        now_utc,
+        allow_wasi_plugins,
+    )
+}
+
+pub(crate) fn verify_from_files_opt(
+    snapshot_path: &Path,
+    root_path: Option<&Path>,
+    state_path: Option<&Path>,
+    now_utc: Option<i64>,
+    allow_wasi_plugins: bool,
+) -> Result<srx_policy::hub::VerifiedHubSnapshot, String> {
     let snap_bytes = read_regular_bounded(snapshot_path, HUB_MAX_SNAPSHOT_BYTES, "snapshot")?;
-    let root_bytes = read_regular_bounded(root_path, MAX_ROOT_BYTES, "root")?;
-    let root: TufRootMetadata =
-        serde_json::from_slice(&root_bytes).map_err(|e| format!("invalid TUF root JSON: {e}"))?;
+    let root = load_or_default_root(root_path)?;
     let state = load_client_state(state_path)?;
     let now = now_utc.unwrap_or_else(current_utc_secs);
     verify_static_hub_snapshot(
@@ -1861,9 +1918,9 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
             allow_wasi_plugins,
             json,
         } => {
-            let verified = match verify_from_files(
+            let verified = match verify_from_files_opt(
                 &snapshot,
-                &root,
+                root.as_deref(),
                 state.as_deref(),
                 now_utc,
                 allow_wasi_plugins,
@@ -1925,14 +1982,19 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 },
                 None => None,
             };
-            let verified =
-                match verify_from_files(&snapshot, &root, None, now_utc, allow_wasi_plugins) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        eprintln!("error: hub snapshot rejected: {err}");
-                        return ExitCode::FAILURE;
-                    }
-                };
+            let verified = match verify_from_files_opt(
+                &snapshot,
+                root.as_deref(),
+                None,
+                now_utc,
+                allow_wasi_plugins,
+            ) {
+                Ok(v) => v,
+                Err(err) => {
+                    eprintln!("error: hub snapshot rejected: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
             let rows: Vec<ManifestRow> = verified
                 .manifests
                 .values()
@@ -2049,18 +2111,23 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 }
                 return ExitCode::SUCCESS;
             }
-            let (Some(snap_path), Some(root_path)) = (snapshot.as_deref(), root.as_deref()) else {
-                eprintln!("error: --snapshot and --root are required unless --via-daemon is set");
+            let Some(snap_path) = snapshot.as_deref() else {
+                eprintln!("error: --snapshot is required unless --via-daemon is set");
                 return ExitCode::FAILURE;
             };
-            let verified =
-                match verify_from_files(snap_path, root_path, None, now_utc, allow_wasi_plugins) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        eprintln!("error: hub snapshot rejected: {err}");
-                        return ExitCode::FAILURE;
-                    }
-                };
+            let verified = match verify_from_files_opt(
+                snap_path,
+                root.as_deref(),
+                None,
+                now_utc,
+                allow_wasi_plugins,
+            ) {
+                Ok(v) => v,
+                Err(err) => {
+                    eprintln!("error: hub snapshot rejected: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
             let rows = search_verified_manifests(&verified, &query, filter.as_ref(), &tap, limit);
             if json {
                 return print_json(&rows);
@@ -2178,7 +2245,7 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
             };
             let params = SyncParams {
                 url: &url,
-                root: &root,
+                root: root.as_deref(),
                 dest: &dest,
                 state: state.as_deref(),
                 egress_tier: &egress_tier,
@@ -2235,7 +2302,7 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
         } => {
             let params = PullParams {
                 snapshot: &snapshot,
-                root: &root,
+                root: root.as_deref(),
                 id: &id,
                 dest: &dest,
                 provenance_out: provenance_out.as_deref(),
@@ -2968,7 +3035,7 @@ mod tests {
         let redirect_hosts = vec!["cdn.sharbh.dev".to_owned()];
         let params = SyncParams {
             url: "https://hub.sharbh.dev/snapshots/latest.json",
-            root: &root_path,
+            root: Some(&root_path),
             dest: &dest_path,
             state: Some(&state_path),
             egress_tier: "internet_relay",
@@ -3184,7 +3251,7 @@ mod tests {
 
         let params = PullParams {
             snapshot: &snap_path,
-            root: &root_path,
+            root: Some(&root_path),
             id: "weights/demo-q4",
             dest: &dest_path,
             provenance_out: Some(&prov_path),
@@ -3867,5 +3934,31 @@ mod tests {
         let rb = diff_verified_snapshots(&v2, &v1, true)
             .unwrap_or_else(|e| panic!("expected forensic rollback diff ok: {e}"));
         assert!(rb.rollback_detected);
+    }
+
+    #[test]
+    fn default_trinity_tuf_root_pins_live_ed25519_keys() {
+        let root = default_trinity_tuf_root()
+            .unwrap_or_else(|e| panic!("default Trinity root should parse: {e}"));
+        assert_eq!(root.version, 1);
+        assert_eq!(root.expires_utc_secs, 2_000_000_000);
+        assert_eq!(
+            root.keys.get("root-1").map(String::as_str),
+            Some("55288825970f3d37bd5d0d2d52dc0509b6e2e86ff1260c2a34a5bfe965acce00")
+        );
+        for class_key in [
+            HubArtifactClass::Skill,
+            HubArtifactClass::CedarPolicyPack,
+            HubArtifactClass::Theme,
+            HubArtifactClass::EvalSmokeSuite,
+        ] {
+            assert!(
+                root.targets.contains_key(&class_key),
+                "missing target delegation for {class_key:?}"
+            );
+        }
+        for key_id in ["root-1", "themes-1", "skills-1", "policies-1", "evals-1"] {
+            assert!(root.keys.contains_key(key_id), "missing key {key_id}");
+        }
     }
 }
