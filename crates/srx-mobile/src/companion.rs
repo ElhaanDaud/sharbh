@@ -1411,6 +1411,22 @@ impl MobilePostureState {
         sanitize_lane_b_display(raw)
     }
 
+    /// Returns mandatory sanitized proximity disclosure lines while active outside `AirgapLocal`.
+    pub fn proximity_disclosures(&self) -> Vec<String> {
+        if self.airgap.egress_tier == EgressTier::AirgapLocal || !self.proximity.radio_active {
+            return Vec::new();
+        }
+        vec![
+            sanitize_lane_b_display(&self.proximity.hostname_exposure_warning),
+            sanitize_lane_b_display(&self.proximity.controller_power_disclosure),
+            sanitize_lane_b_display(&format!(
+                "TTL remaining: {}s",
+                self.proximity.ttl_remaining_secs
+            )),
+            sanitize_lane_b_display(&self.proximity.oversize_fallback_hint),
+        ]
+    }
+
     /// Encodes posture state as UTF-8 JSON bytes.
     pub fn to_json_bytes(&self) -> Result<Vec<u8>, MobileError> {
         serde_json::to_vec(self).map_err(|e| MobileError::Codec(format!("encode posture: {e}")))
@@ -1424,6 +1440,118 @@ impl MobilePostureState {
             decoded.proximity = ProximitySurfaceView::for_airgap_override();
         }
         Ok(decoded)
+    }
+}
+
+/// Maximum queued offline proximity DTN envelopes inside [`MobileDtnSpoolQueue`].
+pub const MOBILE_DTN_MAX_ITEMS: usize = 32;
+/// Maximum payload bytes for one queued offline proximity DTN envelope (`256 KiB`).
+pub const MOBILE_DTN_MAX_ITEM_BYTES: usize = 256 * 1024;
+/// Maximum aggregate payload bytes retained inside [`MobileDtnSpoolQueue`] (`2 MiB`).
+pub const MOBILE_DTN_MAX_TOTAL_BYTES: usize = 2 * 1024 * 1024;
+
+/// One bounded opaque proximity DTN envelope buffered for mobile foreground sync.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MobileDtnSpoolItem {
+    pub envelope_id: [u8; 16],
+    pub payload: Vec<u8>,
+    pub expires_ns: i64,
+}
+
+/// Fail-closed, bounded mobile offline DTN spool queue (ABI v1 unchanged).
+#[derive(Clone, Debug, Default)]
+pub struct MobileDtnSpoolQueue {
+    items: VecDeque<MobileDtnSpoolItem>,
+    seen_ids: BTreeSet<[u8; 16]>,
+    total_bytes: usize,
+}
+
+impl MobileDtnSpoolQueue {
+    /// Enqueues an envelope with `AirgapLocal`, TTL, replay, and memory-cap enforcement.
+    pub fn enqueue(
+        &mut self,
+        item: MobileDtnSpoolItem,
+        egress: EgressTier,
+        now_ns: i64,
+    ) -> Result<(), MobileError> {
+        if egress == EgressTier::AirgapLocal {
+            return Err(MobileError::Codec(
+                "proximity DTN spool disabled under AirgapLocal".to_owned(),
+            ));
+        }
+        if item.expires_ns <= now_ns {
+            return Err(MobileError::PairingExpired);
+        }
+        if self.seen_ids.contains(&item.envelope_id) {
+            return Err(MobileError::NonceReplayed);
+        }
+        if item.payload.len() > MOBILE_DTN_MAX_ITEM_BYTES {
+            return Err(MobileError::PushBoxTooLarge {
+                bytes: item.payload.len(),
+            });
+        }
+        let _ = self.evict_expired(now_ns);
+        let next_total = self
+            .total_bytes
+            .checked_add(item.payload.len())
+            .ok_or_else(|| MobileError::Codec("mobile DTN spool size overflow".to_owned()))?;
+        if self.items.len() >= MOBILE_DTN_MAX_ITEMS || next_total > MOBILE_DTN_MAX_TOTAL_BYTES {
+            return Err(MobileError::Codec("mobile DTN spool full".to_owned()));
+        }
+        self.seen_ids.insert(item.envelope_id);
+        self.total_bytes = next_total;
+        self.items.push_back(item);
+        Ok(())
+    }
+
+    /// Removes expired envelopes and returns the number evicted.
+    pub fn evict_expired(&mut self, now_ns: i64) -> usize {
+        let before = self.items.len();
+        let mut kept = VecDeque::with_capacity(self.items.len());
+        let mut new_total = 0usize;
+        for item in self.items.drain(..) {
+            if item.expires_ns <= now_ns {
+                self.seen_ids.remove(&item.envelope_id);
+            } else {
+                new_total = new_total.saturating_add(item.payload.len());
+                kept.push_back(item);
+            }
+        }
+        self.items = kept;
+        self.total_bytes = new_total;
+        before.saturating_sub(self.items.len())
+    }
+
+    /// Zeroizes and drops all buffered payloads on `AirgapLocal` transition or `SuspendNow`.
+    pub fn clear_on_airgap_or_suspend(&mut self) {
+        for mut item in self.items.drain(..) {
+            item.payload.zeroize();
+        }
+        self.seen_ids.clear();
+        self.total_bytes = 0;
+    }
+
+    /// Returns the number of buffered envelopes.
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Returns `true` when no envelopes are buffered.
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// Returns aggregate buffered payload bytes.
+    pub fn total_bytes(&self) -> usize {
+        self.total_bytes
+    }
+
+    /// Evicts expired envelopes and drains all remaining items in FIFO order.
+    pub fn drain_ready(&mut self, now_ns: i64) -> Vec<MobileDtnSpoolItem> {
+        let _ = self.evict_expired(now_ns);
+        self.total_bytes = 0;
+        self.seen_ids.clear();
+        self.items.drain(..).collect()
     }
 }
 
@@ -1664,6 +1792,96 @@ mod posture_tests {
             MobilePostureState::sanitize_lane_b_preview("\x1b[31m+ok\x1b[0m\u{202E}txt\x00"),
             "+oktxt"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn mobile_proximity_disclosures_and_dtn_spool_enforce_bounds() -> Result<(), MobileError> {
+        let mut posture = MobilePostureState::default();
+        assert!(posture.proximity_disclosures().is_empty());
+        posture.apply_airgap(AirgapSurfaceView::from_posture(
+            EgressTier::LanVpnMesh,
+            HostRadioAdvisory::Partial,
+        ));
+        posture.apply_proximity(ProximitySurfaceView::active(600, None));
+        let lines = posture.proximity_disclosures();
+        assert_eq!(lines.len(), 4);
+        assert!(lines[0].contains("0x2A00"));
+        assert!(lines[1].contains("Bluetooth controller"));
+        assert!(lines[2].contains("600s"));
+        assert!(lines[3].contains("srx bundle export --change <id>"));
+
+        let mut spool = MobileDtnSpoolQueue::default();
+        let now_ns = 1_000_000i64;
+        // AirgapLocal rejects enqueue.
+        assert!(
+            spool
+                .enqueue(
+                    MobileDtnSpoolItem {
+                        envelope_id: [1u8; 16],
+                        payload: b"a".to_vec(),
+                        expires_ns: now_ns + 500,
+                    },
+                    EgressTier::AirgapLocal,
+                    now_ns,
+                )
+                .is_err()
+        );
+        // Expired rejects.
+        assert!(matches!(
+            spool.enqueue(
+                MobileDtnSpoolItem {
+                    envelope_id: [2u8; 16],
+                    payload: b"a".to_vec(),
+                    expires_ns: now_ns,
+                },
+                EgressTier::LanVpnMesh,
+                now_ns,
+            ),
+            Err(MobileError::PairingExpired)
+        ));
+        // Oversize rejects.
+        assert!(matches!(
+            spool.enqueue(
+                MobileDtnSpoolItem {
+                    envelope_id: [3u8; 16],
+                    payload: vec![0u8; MOBILE_DTN_MAX_ITEM_BYTES + 1],
+                    expires_ns: now_ns + 500,
+                },
+                EgressTier::LanVpnMesh,
+                now_ns,
+            ),
+            Err(MobileError::PushBoxTooLarge { .. })
+        ));
+        // Valid enqueue + replay reject.
+        let item = MobileDtnSpoolItem {
+            envelope_id: [4u8; 16],
+            payload: vec![0x42u8; 64],
+            expires_ns: now_ns + 500,
+        };
+        spool.enqueue(item.clone(), EgressTier::LanVpnMesh, now_ns)?;
+        assert_eq!(spool.len(), 1);
+        assert_eq!(spool.total_bytes(), 64);
+        assert!(matches!(
+            spool.enqueue(item, EgressTier::LanVpnMesh, now_ns),
+            Err(MobileError::NonceReplayed)
+        ));
+        // Clear on airgap/suspend zeroes buffer and drops entries.
+        spool.clear_on_airgap_or_suspend();
+        assert!(spool.is_empty());
+        assert_eq!(spool.total_bytes(), 0);
+        // TTL eviction works.
+        spool.enqueue(
+            MobileDtnSpoolItem {
+                envelope_id: [5u8; 16],
+                payload: vec![0x11u8; 16],
+                expires_ns: now_ns + 100,
+            },
+            EgressTier::LanVpnMesh,
+            now_ns,
+        )?;
+        assert_eq!(spool.evict_expired(now_ns + 200), 1);
+        assert!(spool.is_empty());
         Ok(())
     }
 }

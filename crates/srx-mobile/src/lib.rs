@@ -15,12 +15,13 @@ pub use companion::{
     MAX_MOBILE_THREADS, MAX_PINNED_SESSIONS, MAX_PREDICTIVE_CONFIRMED_BYTES,
     MAX_PREDICTIVE_SPECULATIVE_BYTES, MAX_SEEN_PUSH_BOXES, MAX_STYLUS_DOC_REF_BYTES,
     MAX_STYLUS_POINTS_PER_STROKE, MAX_STYLUS_STROKES, MAX_TOTAL_DRAFT_BYTES,
+    MOBILE_DTN_MAX_ITEM_BYTES, MOBILE_DTN_MAX_ITEMS, MOBILE_DTN_MAX_TOTAL_BYTES,
     MobileAmbientUsageState, MobileAskQuestionCard, MobileBrowserGuard, MobileCustomizationCard,
-    MobileDiffSection, MobileDiffTriageState, MobileLearnDraftCard, MobileMarketplaceCatalog,
-    MobilePlanChecklistState, MobilePlanStep, MobilePostureState, MobileScheduleCard,
-    MobileSettingsProfile, MobileSubagentCard, MobileThreadHubState, MobileThreadSummary,
-    OfflineDraft, OfflineDraftQueue, PinOrderState, PredictiveTerminalState, PushBoxDecryptor,
-    StylusQueue, TvFocusController,
+    MobileDiffSection, MobileDiffTriageState, MobileDtnSpoolItem, MobileDtnSpoolQueue,
+    MobileLearnDraftCard, MobileMarketplaceCatalog, MobilePlanChecklistState, MobilePlanStep,
+    MobilePostureState, MobileScheduleCard, MobileSettingsProfile, MobileSubagentCard,
+    MobileThreadHubState, MobileThreadSummary, OfflineDraft, OfflineDraftQueue, PinOrderState,
+    PredictiveTerminalState, PushBoxDecryptor, StylusQueue, TvFocusController,
 };
 pub use ffi::{
     MAX_MOBILE_SESSIONS, SRX_MOBILE_ERR_DECODE, SRX_MOBILE_ERR_INTERNAL,
