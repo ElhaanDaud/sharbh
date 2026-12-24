@@ -209,6 +209,10 @@ struct GatewayProbeSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     upstream_failovers_total: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    passive_quarantines_total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    requests_rate_limited_total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     metered_billed_micros_total: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pack_active_streams: Option<u64>,
@@ -588,6 +592,8 @@ where
         metric_lines: None,
         requests_total: None,
         upstream_failovers_total: None,
+        passive_quarantines_total: None,
+        requests_rate_limited_total: None,
         metered_billed_micros_total: None,
         pack_active_streams: None,
     };
@@ -659,6 +665,15 @@ where
                     extract_prometheus_value_token(trimmed, "srx_gateway_upstream_failovers_total")
                 {
                     summary.upstream_failovers_total = tok.parse::<u64>().ok();
+                } else if let Some(tok) =
+                    extract_prometheus_value_token(trimmed, "srx_gateway_passive_quarantines_total")
+                {
+                    summary.passive_quarantines_total = tok.parse::<u64>().ok();
+                } else if let Some(tok) = extract_prometheus_value_token(
+                    trimmed,
+                    "srx_gateway_requests_rate_limited_total",
+                ) {
+                    summary.requests_rate_limited_total = tok.parse::<u64>().ok();
                 } else if let Some(tok) = extract_prometheus_value_token(
                     trimmed,
                     "srx_gateway_metered_billed_micros_total",
@@ -982,12 +997,14 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                             }
                         } else {
                             println!(
-                                "gateway probe all {}: origin={} ready={:?} degraded={:?} failovers={:?}",
+                                "gateway probe all {}: origin={} ready={:?} degraded={:?} failovers={:?} passive_quarantines={:?} rate_limited={:?}",
                                 if summary.ok { "ok" } else { "degraded" },
                                 crate::audit::sanitize_terminal_text(&summary.readyz.final_origin),
                                 summary.readyz.ready,
                                 summary.readyz.degraded,
-                                summary.metrics.upstream_failovers_total
+                                summary.metrics.upstream_failovers_total,
+                                summary.metrics.passive_quarantines_total,
+                                summary.metrics.requests_rate_limited_total
                             );
                         }
                         if summary.ok {
@@ -1499,7 +1516,7 @@ mod tests {
                     )
                 } else {
                     format!(
-                        "srx_gateway_requests_total 5\nsrx_gateway_upstream_failovers_total {failovers}\nsrx_gateway_upstream_quarantined{{provider=\"primary\"}} 0\n"
+                        "srx_gateway_requests_total 5\nsrx_gateway_upstream_failovers_total {failovers}\nsrx_gateway_passive_quarantines_total 1\nsrx_gateway_requests_rate_limited_total 3\nsrx_gateway_upstream_quarantined{{provider=\"primary\"}} 0\n"
                     )
                 };
                 std::fs::write(&spec.dest_path, body.as_bytes()).map_err(|e| e.to_string())?;
@@ -1538,6 +1555,8 @@ mod tests {
         assert_eq!(deg.readyz.degraded, Some(true));
         assert_eq!(deg.readyz.upstream_provider.as_deref(), Some("secondary"));
         assert_eq!(deg.metrics.upstream_failovers_total, Some(2));
+        assert_eq!(deg.metrics.passive_quarantines_total, Some(1));
+        assert_eq!(deg.metrics.requests_rate_limited_total, Some(3));
 
         assert!(
             run_gateway_probe_all_with("https://api.sharbh.dev", "airgap_local", false, |_, _| {
