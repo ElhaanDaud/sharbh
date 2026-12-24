@@ -1651,6 +1651,9 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
         ("/migrate/orca/", "ORCA Migration Guide"),
         ("/migrate/vscode/", "VS Code & RSCode Migration Guide"),
         ("/ide/", "Native IDE & RSCode Parity"),
+        ("/antigravity/", "Antigravity Full-Surface Parity"),
+        ("/migrate/antigravity/", "Antigravity Migration Guide"),
+        ("/customizations/", "Customizations, Rules, Skills, Hooks & MCP"),
         ("/enterprise/", "Enterprise Security & Policy"),
     ] {
         llms.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
@@ -2922,7 +2925,11 @@ fn build_website(
 <article class=\"card\"><h3>Biometric Mobile Approvals &amp; Voice Gate</h3><p>Approve Tier-3 actions with P-256 hardware assertions. Destructive voice phrases always pause for confirmation.</p></article>\n\
 <article class=\"card\"><h3>Multi-Agent Thread Hub (T3 Code Parity)</h3><p>Run <code>srx up --yes</code>, swap providers mid-thread, steer or queue prompts, save guarded turn checkpoints, hand off with secret scrubbing, and draft offline PRs across Desktop, TUI, Web, iOS, and Android.</p></article>\n\
 </div>\n\
-<p><a class=\"btn\" href=\"{}\">ORCA Migration {}</a> <a class=\"btn\" href=\"{}\">VS Code &amp; RSCode Migration {}</a> <a class=\"btn\" href=\"{}\">OpenCode Migration {}</a> <a class=\"btn\" href=\"{}\">T3 Code Migration {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
+<p><a class=\"btn\" href=\"{}\">Antigravity Parity {}</a> <a class=\"btn\" href=\"{}\">Customizations {}</a> <a class=\"btn\" href=\"{}\">ORCA Migration {}</a> <a class=\"btn\" href=\"{}\">VS Code &amp; RSCode Migration {}</a> <a class=\"btn\" href=\"{}\">OpenCode Migration {}</a> <a class=\"btn\" href=\"{}\">T3 Code Migration {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
+        resolver.href("/antigravity/"),
+        icon("arrow-right"),
+        resolver.href("/customizations/"),
+        icon("arrow-right"),
         resolver.href("/migrate/orca/"),
         icon("arrow-right"),
         resolver.href("/migrate/vscode/"),
@@ -2967,10 +2974,13 @@ fn build_website(
 <h2>Parity CLI Commands</h2>\n\
 <p class=\"prose\"><code>srx pins</code> &middot; <code>srx diff-comments</code> &middot; <code>srx voice check</code> &middot; <code>srx settings catalog</code> &middot; <code>srx import-opencode</code> &middot; <code>srx up</code> &middot; <code>srx serve</code> &middot; <code>srx status</code> &middot; <code>srx connect --qr</code> &middot; <code>srx thread inspect</code> &middot; <code>srx thread steer</code> &middot; <code>srx import-t3</code> &middot; <code>srx settings set</code></p>\n\
 <h2>Static JSON Schemas</h2>\n\
-<p class=\"prose\"><a href=\"{}\"><code>/schema/sharbh.json</code></a> &middot; <a href=\"{}\"><code>/schema/cli.json</code></a> &middot; <a href=\"{}\"><code>/schema/t3code.json</code></a></p>\n",
+<p class=\"prose\"><a href=\"{}\"><code>/schema/sharbh.json</code></a> &middot; <a href=\"{}\"><code>/schema/cli.json</code></a> &middot; <a href=\"{}\"><code>/schema/t3code.json</code></a> &middot; <a href=\"{}\"><code>/schema/antigravity-settings.json</code></a> &middot; <a href=\"{}\"><code>/schema/customizations.json</code></a> &middot; <a href=\"{}\"><code>/schema/hooks.json</code></a></p>\n",
         resolver.href("/schema/sharbh.json"),
         resolver.href("/schema/cli.json"),
         resolver.href("/schema/t3code.json"),
+        resolver.href("/schema/antigravity-settings.json"),
+        resolver.href("/schema/customizations.json"),
+        resolver.href("/schema/hooks.json"),
     );
     insert(
         "/config/",
@@ -3044,6 +3054,89 @@ fn build_website(
         "T3 Code Migration",
         "Side-by-side parity, CLI mapping, fail-closed import, and security upgrade guide from T3 Code to Sharbh.",
         &migrate_t3_body,
+    );
+
+    let antigravity_body = format!(
+        "<h1>Antigravity ADE, IDE, CLI, Web &amp; Mobile Parity</h1>\n\
+<p class=\"lead\">Sharbh implements the full Antigravity experience in pure Rust across Desktop, Web, iOS, Android, TUI, and CLI under <code>Apache-2.0</code>.</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Capability</th><th>Desktop (GPUI)</th><th>Web (0 B JS SSR)</th><th>Mobile (iOS/Android)</th><th>TUI / CLI</th></tr></thead><tbody>\
+<tr><td><strong>Auxiliary Pane</strong></td><td>Subagents, Schedules, Artifacts, Diffs, Terminals</td><td>Subagents &amp; Schedules forms</td><td>ADE tab segmented views</td><td><code>/aux</code> overlay, <code>srx agents</code></td></tr>\
+<tr><td><strong>12 Slash Workflows</strong></td><td><code>/plan</code>..<code>/ask</code> cards &amp; typeahead</td><td>Workflow launcher form</td><td>12 workflow chips</td><td><code>srx workflows list|run</code></td></tr>\
+<tr><td><strong>5-Category @ Mentions</strong></td><td><code>@file</code>, <code>@conv:</code>, <code>@term:</code>, <code>@rule:</code>, <code>@mcp:</code></td><td>Context reference input</td><td>Chat context chips</td><td>TUI <code>@</code> picker</td></tr>\
+<tr><td><strong>Interactive AskQuestion</strong></td><td>Single &amp; multi-select card</td><td>Inline decision panel</td><td>Decision card model</td><td>TUI AskQuestion overlay</td></tr>\
+<tr><td><strong>IDE Modalities</strong></td><td>Tab, Supercomplete, Jump, Import, <code>Cmd+I</code>, Code Lenses, Auto-Fix</td><td>Syntax view &amp; diff review</td><td>Hash-anchored diff comments</td><td><code>srx acp</code> protocol</td></tr>\
+<tr><td><strong>Isolated Browser</strong></td><td><code>srx-webview</code> worker with <code>@eN</code> refs</td><td>Navigate &amp; Snapshot forms</td><td>Vault-blocked navigate &amp; snapshot</td><td><code>srx browser</code></td></tr>\
+<tr><td><strong>Settings &amp; Usage</strong></td><td>Global/Project scope, allowlists, usage card</td><td>Persisted ADE settings form</td><td>Tighten-only settings &amp; usage</td><td><code>srx settings show|set</code></td></tr>\
+</tbody></table></div>\n\
+<p><a class=\"btn\" href=\"{}\">Migrate from Antigravity {}</a> <a class=\"btn\" href=\"{}\">Customizations Guide {}</a> <a class=\"btn\" href=\"{}\">Workflows {}</a></p>\n",
+        resolver.href("/migrate/antigravity/"),
+        icon("arrow-right"),
+        resolver.href("/customizations/"),
+        icon("arrow-right"),
+        resolver.href("/workflows/"),
+        icon("arrow-right"),
+    );
+    insert(
+        "/antigravity/",
+        "Antigravity Parity",
+        "Complete pure-Rust parity matrix across Desktop, Web, Mobile, TUI, and CLI.",
+        &antigravity_body,
+    );
+
+    let migrate_ag_body = format!(
+        "<h1>Migrate from Google Antigravity</h1>\n\
+<p class=\"lead\">Keep your rules, skills, plugins, hooks, MCP configs, and workflows while replacing Electron and VS Code stacks with pure Rust.</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Area</th><th>Antigravity Stack</th><th>Sharbh Pure Rust</th></tr></thead><tbody>\
+<tr><td>Desktop Runtime</td><td>Electron App 2.0 + Chromium</td><td>Native GPUI (<code>srx-ui</code>, zero <code>libwebkit</code>)</td></tr>\
+<tr><td>Daemon</td><td>Node/Python background host</td><td><code>srxd</code> (<code>&lt;50 MB</code> idle RSS target)</td></tr>\
+<tr><td>CLI</td><td><code>agy</code></td><td><code>srx</code> (<code>srx import-antigravity</code>, <code>srx workflows</code>, <code>srx settings</code>)</td></tr>\
+<tr><td>Browser Worker</td><td>Bundled Chromium</td><td>Out-of-process <code>srx-webview</code> (vault domains blocked)</td></tr>\
+<tr><td>Customizations</td><td><code>.agents/</code>, <code>GEMINI.md</code>, <code>mcp_config.json</code></td><td>Native discovery with canonical deduplication</td></tr>\
+<tr><td>Untrusted Repos</td><td>Manual review</td><td>Fail-closed tighten-only policy clamping</td></tr>\
+</tbody></table></div>\n\
+<h2>Quick Import Steps</h2>\n\
+<ol class=\"prose\">\
+<li>Preview your existing config safely: <code>srx import-antigravity --workspace .</code></li>\
+<li>Apply mapped settings to <code>srxd</code>: <code>srx import-antigravity --workspace . --apply</code></li>\
+<li>List all 12 built-in workflows: <code>srx workflows list</code></li>\
+</ol>\n\
+<p><a class=\"btn\" href=\"{}\">Antigravity Parity {}</a> <a class=\"btn\" href=\"{}\">Customizations {}</a></p>\n",
+        resolver.href("/antigravity/"),
+        icon("arrow-right"),
+        resolver.href("/customizations/"),
+        icon("arrow-right"),
+    );
+    insert(
+        "/migrate/antigravity/",
+        "Antigravity Migration",
+        "Pure-Rust migration guide from Google Antigravity App, IDE, and agy CLI to Sharbh.",
+        &migrate_ag_body,
+    );
+
+    let customizations_body = format!(
+        "<h1>Customizations: Rules, Skills, Plugins, Hooks &amp; MCP</h1>\n\
+<p class=\"lead\">One canonical 5-tier discovery hierarchy governs every surface with progressive disclosure and zero symlink traversal.</p>\n\
+<h2>5-Tier Loading Precedence</h2>\n\
+<ol class=\"prose\">\
+<li><strong>Workspace Project</strong>: <code>.agents/</code> (and <code>.agent/</code>, <code>_agents/</code>, <code>_agent/</code>), <code>AGENTS.md</code>, <code>GEMINI.md</code>.</li>\
+<li><strong>Declared Workspace Configs</strong>: <code>rules.json</code>, <code>skills.json</code>, <code>plugins.json</code>.</li>\
+<li><strong>Global Discovery</strong>: <code>~/.srx/</code> and <code>~/.gemini/config/</code>.</li>\
+<li><strong>Built-In Skills</strong>: Default workflows mounted by name.</li>\
+<li><strong>Global Declared Configs</strong>: Explicit machine-local manifests.</li>\
+</ol>\n\
+<h2>Trigger Modes &amp; Lifecycle Hooks</h2>\n\
+<p class=\"prose\">Rules support <code>always_on</code>, <code>model_decision</code>, <code>glob</code>, and <code>manual</code> triggers. Hooks in <code>hooks.yaml</code> or <code>hooks.json</code> register <code>PreToolUse</code>, <code>PostToolUse</code>, <code>SessionStart</code>, <code>SessionEnd</code>, <code>Stop</code>, <code>UserPromptSubmit</code>, and <code>PreCompact</code> events. All <code>/learn</code> writes require SHA-256 digest confirmation.</p>\n\
+<h2>JSON Schemas</h2>\n\
+<p class=\"prose\"><a href=\"{}\"><code>/schema/antigravity-settings.json</code></a> &middot; <a href=\"{}\"><code>/schema/customizations.json</code></a> &middot; <a href=\"{}\"><code>/schema/hooks.json</code></a></p>\n",
+        resolver.href("/schema/antigravity-settings.json"),
+        resolver.href("/schema/customizations.json"),
+        resolver.href("/schema/hooks.json"),
+    );
+    insert(
+        "/customizations/",
+        "Customizations",
+        "Rules, skills, plugins, lifecycle hooks, sidecars, MCP servers, and digest-confirmed /learn.",
+        &customizations_body,
     );
 
     let migrate_orca_body = format!(
@@ -3156,6 +3249,18 @@ fn build_website(
     static_files.insert(
         "schema/t3code.json".to_owned(),
         "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"Sharbh T3 Code Parity Settings\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"default_thread_provider\": { \"type\": \"string\", \"default\": \"claude\" },\n    \"default_thread_env_mode\": { \"enum\": [\"worktree\", \"local\"], \"default\": \"worktree\" },\n    \"default_prompt_delivery\": { \"enum\": [\"steer\", \"queue\"], \"default\": \"steer\" },\n    \"auto_checkpoint_per_turn\": { \"type\": \"boolean\", \"default\": true },\n    \"default_pr_base_branch\": { \"type\": \"string\", \"default\": \"main\" },\n    \"control_plane_port\": { \"type\": \"integer\", \"minimum\": 1, \"maximum\": 65535, \"default\": 3773 },\n    \"control_plane_port_offset\": { \"type\": \"integer\", \"minimum\": 0, \"maximum\": 1000, \"default\": 0 },\n    \"t3_untrusted_hooks_blocked\": { \"type\": \"boolean\", \"default\": true },\n    \"require_approval_for_new_devices\": { \"type\": \"boolean\", \"default\": true },\n    \"show_byo_quota_telemetry\": { \"type\": \"boolean\", \"default\": true }\n  }\n}\n".to_owned(),
+    );
+    static_files.insert(
+        "schema/antigravity-settings.json".to_owned(),
+        "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"Sharbh Antigravity ADE Settings\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"active_model\": { \"type\": \"string\", \"default\": \"local-default\" },\n    \"thinking_level\": { \"enum\": [\"low\", \"medium\", \"high\", \"xhigh\"], \"default\": \"high\" },\n    \"preset\": { \"enum\": [\"strict\", \"request_review\", \"proceed_in_sandbox\", \"auto\"], \"default\": \"request_review\" },\n    \"sandbox_enabled\": { \"type\": \"boolean\", \"default\": true },\n    \"non_workspace_file_access\": { \"enum\": [\"deny\", \"ask\", \"allow\"], \"default\": \"ask\" },\n    \"internet_access\": { \"enum\": [\"deny\", \"ask\", \"allow\"], \"default\": \"ask\" },\n    \"notifications_enabled\": { \"type\": \"boolean\", \"default\": true },\n    \"keep_awake\": { \"type\": \"boolean\", \"default\": false },\n    \"command_allowlist\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"command_denylist\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"browser_allowlist\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } }\n  }\n}\n".to_owned(),
+    );
+    static_files.insert(
+        "schema/customizations.json".to_owned(),
+        "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"Sharbh Customizations Manifest\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"entries\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"name\": { \"type\": \"string\" },\n          \"path\": { \"type\": \"string\" },\n          \"trigger\": { \"enum\": [\"always_on\", \"model_decision\", \"glob\", \"manual\", \"on_demand\"] },\n          \"enabled\": { \"type\": \"boolean\", \"default\": true }\n        },\n        \"required\": [\"path\"]\n      }\n    }\n  }\n}\n".to_owned(),
+    );
+    static_files.insert(
+        "schema/hooks.json".to_owned(),
+        "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"Sharbh Lifecycle Hooks Configuration\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"hooks\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"PreToolUse\": { \"type\": \"array\" },\n        \"PostToolUse\": { \"type\": \"array\" },\n        \"SessionStart\": { \"type\": \"array\" },\n        \"SessionEnd\": { \"type\": \"array\" },\n        \"Stop\": { \"type\": \"array\" },\n        \"UserPromptSubmit\": { \"type\": \"array\" },\n        \"PreCompact\": { \"type\": \"array\" }\n      }\n    }\n  }\n}\n".to_owned(),
     );
 
     let tools_body = render_tool_explorer(

@@ -3688,3 +3688,51 @@ fn ide_parity_page_builds_cleanly_for_both_targets() {
         let _ = fs::remove_dir_all(&out);
     }
 }
+
+#[test]
+fn antigravity_parity_pages_and_schemas_build_zero_js() {
+    let root = repo_root();
+    for target in [SiteTarget::Website, SiteTarget::GhPages] {
+        let base_path = match target {
+            SiteTarget::Website => "/",
+            SiteTarget::GhPages => "/sharbh/",
+        };
+        let out = temp_dir(&format!("ag-site-{target:?}"));
+        let manifest = build_site(&BuildOptions {
+            target,
+            repo: root.clone(),
+            out: out.clone(),
+            origin: "https://sharbh.dev".to_owned(),
+            base_path: base_path.to_owned(),
+            mode: BuildMode::Slim,
+            release_manifest: None,
+            bench_receipt: None,
+            attack_proof: None,
+            arcade_dir: None,
+            pitch_media_dir: None,
+        })
+        .unwrap_or_else(|e| panic!("build {target:?} failed: {e}"));
+        assert_eq!(manifest.js_file_count, 0);
+        assert_eq!(manifest.broken_link_count, 0);
+
+        if target == SiteTarget::Website {
+            for rel in [
+                "antigravity/index.html",
+                "migrate/antigravity/index.html",
+                "customizations/index.html",
+                "schema/antigravity-settings.json",
+                "schema/customizations.json",
+                "schema/hooks.json",
+            ] {
+                let p = out.join(rel);
+                assert!(p.is_file(), "missing {rel} on {target:?}");
+            }
+            let llms = fs::read_to_string(out.join("llms.txt"))
+                .unwrap_or_else(|e| panic!("read llms.txt: {e}"));
+            assert!(llms.contains("/antigravity/"));
+            assert!(llms.contains("/migrate/antigravity/"));
+            assert!(llms.contains("/customizations/"));
+        }
+        let _ = fs::remove_dir_all(&out);
+    }
+}
