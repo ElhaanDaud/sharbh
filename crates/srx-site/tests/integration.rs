@@ -3591,33 +3591,34 @@ fn standardized_nx_components_render_zero_js_on_both_targets() {
 #[test]
 fn dual_targets_emit_all_specs_adrs_features_and_principles() {
     let root = repo_root();
-    let collect_slugs = |dir: &str, only_numbered_adr: bool, skip_extra: Option<&str>| -> Vec<String> {
-        let mut slugs = Vec::new();
-        let entries =
-            fs::read_dir(root.join(dir)).unwrap_or_else(|e| panic!("read {dir}/ failed: {e}"));
-        for entry in entries {
-            let entry = entry.unwrap_or_else(|e| panic!("dir entry error: {e}"));
-            let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) != Some("md") {
-                continue;
+    let collect_slugs =
+        |dir: &str, only_numbered_adr: bool, skip_extra: Option<&str>| -> Vec<String> {
+            let mut slugs = Vec::new();
+            let entries =
+                fs::read_dir(root.join(dir)).unwrap_or_else(|e| panic!("read {dir}/ failed: {e}"));
+            for entry in entries {
+                let entry = entry.unwrap_or_else(|e| panic!("dir entry error: {e}"));
+                let path = entry.path();
+                if path.extension().and_then(|s| s.to_str()) != Some("md") {
+                    continue;
+                }
+                let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                if name == "README.md" {
+                    continue;
+                }
+                if only_numbered_adr && !name.starts_with('0') {
+                    continue;
+                }
+                if skip_extra == Some(name) {
+                    continue;
+                }
+                slugs.push(name.trim_end_matches(".md").to_owned());
             }
-            let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            if name == "README.md" {
-                continue;
-            }
-            if only_numbered_adr && !name.starts_with('0') {
-                continue;
-            }
-            if skip_extra == Some(name) {
-                continue;
-            }
-            slugs.push(name.trim_end_matches(".md").to_owned());
-        }
-        slugs.sort();
-        slugs
-    };
+            slugs.sort();
+            slugs
+        };
 
     let specs = collect_slugs("specs", false, None);
     let adrs = collect_slugs("adr", true, None);

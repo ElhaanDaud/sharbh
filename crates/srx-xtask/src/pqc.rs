@@ -263,17 +263,17 @@ fn verify_cross_track_parity(
     if track_a.get("slhdsa_192s_verify_ok").map(String::as_str) != Some("1") {
         return Err("SLH-DSA-SHAKE-192s oracle verification did not succeed.".to_owned());
     }
-    if track_a
-        .get("slhdsa_192s_tamper_reject")
-        .map(String::as_str)
-        != Some("1")
-    {
+    if track_a.get("slhdsa_192s_tamper_reject").map(String::as_str) != Some("1") {
         return Err("SLH-DSA-SHAKE-192s tampered signature was not rejected.".to_owned());
     }
     Ok(())
 }
 
-fn require_kv<'a>(map: &'a BTreeMap<String, String>, key: &str, label: &str) -> Result<&'a str, String> {
+fn require_kv<'a>(
+    map: &'a BTreeMap<String, String>,
+    key: &str,
+    label: &str,
+) -> Result<&'a str, String> {
     map.get(key)
         .map(String::as_str)
         .ok_or_else(|| format!("{label} probe output missing key '{key}'."))

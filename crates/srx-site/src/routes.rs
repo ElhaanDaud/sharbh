@@ -1603,6 +1603,7 @@ pub(crate) fn guide_eyebrow(slug: &str) -> Option<&'static str> {
         "gtm" => Some("Guide &middot; GTM Strategy"),
         "business" => Some("Guide &middot; Business Model"),
         "enterprise" => Some("Guide &middot; Enterprise Architecture"),
+        "identity" => Some("Guide &middot; Identity &amp; Sync"),
         "benchmarks" => Some("Guide &middot; 4D ADE Benchmark"),
         "platforms" => Some("Guide &middot; Dedicated Platforms"),
         "marketplace" => Some("Guide &middot; Marketplace"),
