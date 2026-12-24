@@ -255,6 +255,40 @@ mod unix_ui_opencode_tests {
             .delete_chat_session(&imported.session_id)
             .unwrap_or_else(|e| panic!("delete imported session: {e}"));
 
+        // True session fork clones parent transcript nodes and isolates follow-up turns.
+        let parent_detail = client
+            .get_chat_session(&sid)
+            .unwrap_or_else(|e| panic!("get parent before fork: {e}"));
+        let forked = client
+            .create_chat_session(&ChatSessionCreateReq {
+                parent_session_id: Some(sid.clone()),
+                ..ChatSessionCreateReq::default()
+            })
+            .unwrap_or_else(|e| panic!("fork session: {e}"));
+        assert_eq!(forked.parent_session_id.as_deref(), Some(sid.as_str()));
+        let forked_before = client
+            .get_chat_session(&forked.session_id)
+            .unwrap_or_else(|e| panic!("get forked session: {e}"));
+        assert_eq!(forked_before.nodes.len(), parent_detail.nodes.len());
+        let _ = client
+            .send_chat_prompt(&ChatPromptReq {
+                session_id: forked.session_id.clone(),
+                prompt: "fork-only prompt".to_owned(),
+                delivery: InboxDeliveryMode::Steer,
+                agent_mode: "Build".to_owned(),
+                model_id: None,
+                attachments: Vec::new(),
+                btw: false,
+            })
+            .unwrap_or_else(|e| panic!("prompt forked session: {e}"));
+        let parent_after_fork = client
+            .get_chat_session(&sid)
+            .unwrap_or_else(|e| panic!("get parent after fork prompt: {e}"));
+        assert_eq!(parent_after_fork.nodes.len(), parent_detail.nodes.len());
+        client
+            .delete_chat_session(&forked.session_id)
+            .unwrap_or_else(|e| panic!("delete forked session: {e}"));
+
         // Project into OpenCodeDeskState and verify full UX/settings parity helpers.
         let mut desk = OpenCodeDeskState {
             sessions: client.list_chat_sessions().unwrap_or_default(),

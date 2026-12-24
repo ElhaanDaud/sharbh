@@ -9391,17 +9391,27 @@ fn dispatch(
                             .get("agent_mode")
                             .cloned()
                             .unwrap_or_else(|| "Build".to_owned());
+                        let parent_session_id = form
+                            .get("parent_session_id")
+                            .map(|s| s.trim())
+                            .filter(|s| !s.is_empty())
+                            .map(ToOwned::to_owned);
                         match create_daemon_chat_session(
                             sd,
                             &ChatSessionCreateReq {
                                 agent_mode: Some(agent_mode),
+                                parent_session_id: parent_session_id.clone(),
                                 ..ChatSessionCreateReq::default()
                             },
                         ) {
-                            Ok(s) => (
-                                "alert-ok",
-                                format!("Created chat session {}.", s.session_id),
-                            ),
+                            Ok(s) => {
+                                let msg = if let Some(parent) = parent_session_id {
+                                    format!("Forked chat session {} from {parent}.", s.session_id)
+                                } else {
+                                    format!("Created chat session {}.", s.session_id)
+                                };
+                                ("alert-ok", msg)
+                            }
                             Err(e) => ("alert-bad", e.to_string()),
                         }
                     }

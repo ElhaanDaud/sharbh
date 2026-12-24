@@ -1401,6 +1401,91 @@ impl SharbhDesktopView {
         self.status_message = "Offline: select a live session to cancel inbox items.".to_owned();
     }
 
+    pub(crate) fn oc_fork_session(&mut self) {
+        #[cfg(unix)]
+        if let (Some(sd), Some(sid)) = (
+            self.shell.daemon_state_dir(),
+            self.oc.active_session_id.clone(),
+        ) {
+            let client = DesktopDaemonClient::new(sd);
+            match client.create_chat_session(&srx_proto::ChatSessionCreateReq {
+                parent_session_id: Some(sid.clone()),
+                ..srx_proto::ChatSessionCreateReq::default()
+            }) {
+                Ok(forked) => {
+                    let fid = forked.session_id.clone();
+                    self.oc.active_session_id = Some(fid.clone());
+                    if let Ok(detail) = client.get_chat_session(&fid) {
+                        self.oc.nodes = detail.nodes;
+                        self.oc.inbox = detail.inbox;
+                    }
+                    if let Ok(sessions) = client.list_chat_sessions() {
+                        self.oc.sessions = sessions;
+                    }
+                    self.status_message = format!("Forked session {sid} -> {fid}.");
+                }
+                Err(e) => self.status_message = format!("Fork session failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: select a live session to fork.".to_owned();
+    }
+
+    pub(crate) fn oc_add_machine(&mut self, label: String, transport: String, host: String) {
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            match client.manage_machine(&srx_proto::MachineManageReq {
+                action: "add".to_owned(),
+                machine_id: None,
+                label: label.clone(),
+                transport,
+                host,
+                user: None,
+            }) {
+                Ok(list) => {
+                    self.oc.machines = list;
+                    self.status_message = format!("Added remote machine {label}.");
+                }
+                Err(e) => self.status_message = format!("Add machine failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: connect with --state-dir to add machines.".to_owned();
+    }
+
+    pub(crate) fn oc_register_keychain_ref(
+        &mut self,
+        provider: String,
+        label: String,
+        keyring_ref: String,
+    ) {
+        if !keyring_ref.starts_with("keychain://") {
+            self.status_message =
+                "Refused: provider credentials must use keychain:// references only.".to_owned();
+            return;
+        }
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            match client.auth_provider(&srx_proto::AuthProviderReq {
+                action: "login".to_owned(),
+                provider_id: Some(provider.clone()),
+                account_label: Some(label.clone()),
+                keyring_ref: Some(keyring_ref),
+            }) {
+                Ok(resp) => {
+                    self.oc.auth_accounts = resp.accounts;
+                    self.status_message = format!("Registered keychain ref {provider}/{label}.");
+                }
+                Err(e) => self.status_message = format!("Register keychain ref failed: {e}"),
+            }
+            return;
+        }
+        self.status_message =
+            "Offline: connect with --state-dir to register keychain refs.".to_owned();
+    }
+
     pub(crate) fn oc_export_session(&mut self) {
         #[cfg(unix)]
         if let (Some(sd), Some(sid)) = (

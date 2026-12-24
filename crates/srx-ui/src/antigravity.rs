@@ -1871,6 +1871,24 @@ mod gpui_views {
                             )
                             .child(
                                 div()
+                                    .id("btn-oc-fork")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_fork_session();
+                                        cx.notify();
+                                    }))
+                                    .child("Fork"),
+                            )
+                            .child(
+                                div()
                                     .id("btn-oc-archive")
                                     .px_2()
                                     .py_1()
@@ -3408,6 +3426,50 @@ mod gpui_views {
                             cx.notify();
                         }))
                         .child("Sync srxd"),
+                )
+                .child(
+                    div()
+                        .id("oc-btn-add-machine")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.oc_add_machine(
+                                "devbox".to_owned(),
+                                "ssh".to_owned(),
+                                "devbox.local".to_owned(),
+                            );
+                            cx.notify();
+                        }))
+                        .child("+ SSH Host"),
+                )
+                .child(
+                    div()
+                        .id("oc-btn-add-auth")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.oc_register_keychain_ref(
+                                "openai".to_owned(),
+                                "default".to_owned(),
+                                "keychain://openai/default".to_owned(),
+                            );
+                            cx.notify();
+                        }))
+                        .child("+ Keychain Ref"),
                 );
 
             let mut oc_detail = div()

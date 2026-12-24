@@ -3823,6 +3823,7 @@ pub fn render_opencode_hub_live(
 <form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/compact\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Compact</button></form>\
 <form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/interrupt\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Interrupt</button></form>\
 <form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/export\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Export</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/create\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"parent_session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Fork</button></form>\
 <form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/delete\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Archive</button></form>"
             )
         } else {
@@ -4096,6 +4097,7 @@ pub fn render_opencode_hub_live(
 <a class=\"btn\" href=\"#oc-providers\">Providers (42)</a>\
 <a class=\"btn\" href=\"#oc-dx\">Slash &amp; DX (16)</a>\
 </nav>\
+<p class=\"badge\">Session Stats: Sessions {} &middot; Pins {} &middot; Diff Comments {} &middot; Machines {} &middot; Auth Refs {}</p>\
 <div id=\"oc-workflows\">{op_forms}</div>\
 <details id=\"oc-settings\" class=\"card card-spacer\" open><summary><strong>Settings &amp; Security Hub (14 Categories)</strong></summary>\
 <table class=\"code-table\"><tbody>{settings_rows}</tbody></table>\
@@ -4106,7 +4108,12 @@ pub fn render_opencode_hub_live(
 <details id=\"oc-dx\" class=\"card card-spacer\"><summary><strong>Slash Commands &amp; DX Reference (16 Commands)</strong></summary>\
 <table class=\"code-table\"><tbody>{slash_rows}</tbody></table>\
 </details>\
-</section>\n"
+</section>\n",
+        daemon.chat_sessions.len(),
+        daemon.pinned_ids.len(),
+        daemon.diff_comments.len(),
+        daemon.machines.len(),
+        daemon.auth_accounts.len(),
     )
 }
 

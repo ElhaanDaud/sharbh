@@ -3414,6 +3414,35 @@ done\n",
             cancel_ok.body
         );
 
+        // Wave 7 SSR fork check: Observer 403, Operator 200 clones parent nodes.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let fork_deny = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/create",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={obs_tok}&dir=&parent_session_id={sid}"),
+        );
+        let _ = h.join();
+        assert_eq!(fork_deny.status, 403, "{}", fork_deny.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let fork_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/create",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&parent_session_id={sid}"),
+        );
+        let _ = h.join();
+        assert_eq!(fork_ok.status, 200, "{}", fork_ok.body);
+        assert!(
+            fork_ok.body.contains("Forked chat session"),
+            "{}",
+            fork_ok.body
+        );
+        assert!(fork_ok.body.contains("Session Stats:"), "{}", fork_ok.body);
+
         let h = spawn_one_shot(Arc::clone(&server));
         let del_ok = send_http(
             addr,
