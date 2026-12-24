@@ -18,10 +18,10 @@ use srx_kit::{
     LiveRegionPoliteness, MAX_SRXCAP_DIR_BYTES, McpAppHost, McpAppManifest, MorphPolicyEngine,
     MorphSliderState, MorphTransitionRecord, NormalizedTileGrid, OverlayDispatcher, PacingTier,
     PaneId, PaneKind, PartFlushReport, PartRegion, PartViewHost, PlanBoardModel,
-    PlanProposalReviewModel, RenderBudget, RenderGuard, SlashDispatchEnvelope, SrxCapRing,
-    SurfaceError, SwarmSlashCommand, ThrottledA11yAdapter, TierRange, TuiFallbackNode, UiIntent,
-    UiStateStore, UiTelemetryEvent, UiTelemetrySink, WebGpuFailoverState, WorkspaceMode,
-    parse_swarm_slash_command,
+    PlanProposalReviewModel, PowerSource, ProbeHealth, RenderBudget, RenderGuard,
+    SlashDispatchEnvelope, SrxCapRing, SurfaceError, SwarmSlashCommand, ThermalLevel,
+    ThrottledA11yAdapter, TierRange, TuiFallbackNode, UiIntent, UiStateStore, UiTelemetryEvent,
+    UiTelemetrySink, WebGpuFailoverState, WorkspaceMode, parse_swarm_slash_command,
 };
 use srx_policy::{LinearSecretMatcher, ReportPolicyError, validate_report_draft};
 use srx_proto::{
@@ -468,6 +468,60 @@ impl DesktopShell {
         let msg = format!("Backdrop: {} (next window)", mode.as_str());
         self.announce_live_region(LiveRegionPoliteness::Polite, &msg);
         Ok(intent)
+    }
+
+    /// Converts a platform frame interval into millihertz clamped to `1..=1000 Hz`.
+    pub fn refresh_mhz_from_interval(interval: std::time::Duration) -> u32 {
+        let nanos = interval.as_nanos();
+        if nanos == 0 {
+            return DEFAULT_REFRESH_MHZ;
+        }
+        let mhz = 1_000_000_000_000u128 / nanos;
+        mhz.clamp(1_000, 1_000_000) as u32
+    }
+
+    /// Updates the live display refresh rate in millihertz and re-evaluates morph policy.
+    pub fn update_display_refresh_mhz(&mut self, refresh_mhz: u32, now_ms: u64) -> EffectIntent {
+        self.host_snapshot.display_refresh_mhz = if refresh_mhz == 0 {
+            DEFAULT_REFRESH_MHZ
+        } else {
+            refresh_mhz
+        };
+        self.host_snapshot.health.display = ProbeHealth::Live;
+        self.evaluate_morph(now_ms)
+    }
+
+    /// Updates the live platform thermal state and re-evaluates morph policy.
+    pub fn update_platform_thermal_state(
+        &mut self,
+        thermal: ThermalLevel,
+        now_ms: u64,
+    ) -> EffectIntent {
+        self.host_snapshot.thermal_state = thermal;
+        self.host_snapshot.health.thermal = ProbeHealth::Live;
+        self.evaluate_morph(now_ms)
+    }
+
+    /// Updates the live platform low-power state, restoring `srx-sys` power probes when cleared.
+    pub fn update_platform_low_power(&mut self, low_power: bool, now_ms: u64) -> EffectIntent {
+        if low_power {
+            self.host_snapshot.power_source = PowerSource::LowPower;
+            self.host_snapshot.health.power = ProbeHealth::Live;
+        } else if self.host_snapshot.power_source == PowerSource::LowPower {
+            let probes = srx_sys::detect_host_probes();
+            self.host_snapshot.power_source = match probes.power_state {
+                srx_sys::RawPowerState::Ac => PowerSource::Ac,
+                srx_sys::RawPowerState::Battery => PowerSource::Battery,
+                srx_sys::RawPowerState::LowPower => PowerSource::LowPower,
+                srx_sys::RawPowerState::Unknown => PowerSource::Unknown,
+            };
+            self.host_snapshot.health.power = match probes.power_status {
+                srx_sys::RawProbeStatus::Live => ProbeHealth::Live,
+                srx_sys::RawProbeStatus::Degraded => ProbeHealth::Degraded,
+                srx_sys::RawProbeStatus::Unsupported => ProbeHealth::Unsupported,
+            };
+        }
+        self.evaluate_morph(now_ms)
     }
 
     /// Formats the active fidelity profile, mode, display refresh rate, and backdrop setting.

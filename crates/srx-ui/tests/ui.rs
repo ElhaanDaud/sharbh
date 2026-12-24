@@ -1780,3 +1780,39 @@ fn srx_ui_smoke_render_honors_fidelity_and_backdrop_flags() {
         .unwrap_or_else(|e| panic!("spawn srx-ui bad: {e}"));
     assert!(!bad.status.success());
 }
+
+#[test]
+fn desktop_shell_live_platform_probes_update_refresh_thermal_and_low_power() {
+    use srx_kit::{PowerSource, ProbeHealth, ThermalLevel};
+    use srx_proto::FidelityProfile;
+    use std::time::Duration;
+
+    assert_eq!(
+        DesktopShell::refresh_mhz_from_interval(Duration::ZERO),
+        60_000
+    );
+    let hz60 = DesktopShell::refresh_mhz_from_interval(Duration::from_nanos(16_666_667));
+    assert!((59_900..=60_100).contains(&hz60), "hz60={hz60}");
+    let hz240 = DesktopShell::refresh_mhz_from_interval(Duration::from_nanos(4_166_667));
+    assert!((239_900..=240_100).contains(&hz240), "hz240={hz240}");
+    let hz480 = DesktopShell::refresh_mhz_from_interval(Duration::from_nanos(2_083_333));
+    assert!((479_900..=480_100).contains(&hz480), "hz480={hz480}");
+
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::SharbhDark,
+    );
+    let _ = shell.update_display_refresh_mhz(240_000, 100);
+    assert_eq!(shell.host_snapshot.display_refresh_mhz, 240_000);
+    assert_eq!(shell.host_snapshot.health.display, ProbeHealth::Live);
+
+    let serious = shell.update_platform_thermal_state(ThermalLevel::Serious, 200);
+    assert_eq!(serious.profile, FidelityProfile::Flat);
+    assert_eq!(shell.host_snapshot.health.thermal, ProbeHealth::Live);
+
+    let _ = shell.update_platform_thermal_state(ThermalLevel::Nominal, 300);
+    let low_power = shell.update_platform_low_power(true, 400);
+    assert_eq!(shell.host_snapshot.power_source, PowerSource::LowPower);
+    assert!((low_power.profile as u8) <= (FidelityProfile::Balanced as u8));
+}
