@@ -486,6 +486,25 @@ class GatewayClient(
             JSONObject(postRaw("/api/v1/chat/sessions/export", JSONObject().put("session_id", sessionId))),
         )
 
+    fun moveChatSession(sessionId: String, targetRepoId: String): JSONObject =
+        JSONObject(
+            postRaw(
+                "/api/v1/chat/sessions/move",
+                JSONObject().put("session_id", sessionId).put("target_repo_id", targetRepoId),
+            ),
+        )
+
+    fun importChatSession(snapshotJson: String): JSONObject =
+        JSONObject(postRaw("/api/v1/chat/sessions/import", JSONObject(snapshotJson)))
+
+    fun cancelChatInbox(sessionId: String, inboxId: Long): JSONObject =
+        JSONObject(
+            postRaw(
+                "/api/v1/chat/inbox/cancel",
+                JSONObject().put("session_id", sessionId).put("inbox_id", inboxId),
+            ),
+        )
+
     fun listAuthProviders(): AuthProviderResp =
         AuthProviderResp.fromJson(
             JSONObject(postRaw("/api/v1/auth/provider", JSONObject().put("action", "list"), allowInKiosk = true)),

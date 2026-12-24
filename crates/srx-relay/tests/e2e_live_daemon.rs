@@ -1131,4 +1131,382 @@ done\n",
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test]
+    async fn live_srxd_opencode_gateway_full_lifecycle_and_kiosk_guards() {
+        let Some(srxd_bin) = find_srxd() else {
+            eprintln!("skipping opencode gateway e2e: sibling srxd binary not yet built");
+            return;
+        };
+
+        let state_dir = temp_dir("oc-gw-st");
+        let work_dir = temp_dir("oc-gw-wk");
+        let state_str = state_dir.to_string_lossy().into_owned();
+        let work_str = work_dir.to_string_lossy().into_owned();
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args(["--state-dir", &state_str, "--workspace", &work_str])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+
+        let sock = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline && !sock.exists() {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(sock.exists(), "srxd did not bind {}", sock.display());
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind http: {e}"));
+        let port = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("local addr: {e}"))
+            .port();
+        let root_token = "wave6-oc-root-token";
+        let mut cfg = GatewayConfig::loopback(state_dir.clone());
+        cfg.listen_addr = format!("127.0.0.1:{port}");
+        cfg.bearer_token = Some(root_token.to_owned());
+        let shutdown = Arc::new(Notify::new());
+        let srv = tokio::spawn(serve_gateway(cfg, listener, Arc::clone(&shutdown)));
+
+        // 1. Models & settings catalogs.
+        let (m_head, m_body) = http_get(port, "/api/v1/models", Some(root_token)).await;
+        assert!(m_head.starts_with("HTTP/1.1 200 OK"), "{m_head} {m_body}");
+        assert!(m_body.contains("anthropic"), "{m_body}");
+
+        let (st_head, st_body) = http_get(port, "/api/v1/settings", Some(root_token)).await;
+        assert!(
+            st_head.starts_with("HTTP/1.1 200 OK"),
+            "{st_head} {st_body}"
+        );
+        assert!(st_body.contains("compaction_buffer_pct"), "{st_body}");
+
+        // 2. Chat session lifecycle: create, prompt, btw, get, compact, revert, interrupt, move, export, import, inbox/cancel.
+        let (cr_head, cr_body) = http_post(
+            port,
+            "/api/v1/chat/sessions",
+            root_token,
+            r#"{"agent_mode":"Build"}"#,
+        )
+        .await;
+        assert!(
+            cr_head.starts_with("HTTP/1.1 200 OK"),
+            "{cr_head} {cr_body}"
+        );
+        let created: Value = serde_json::from_str(&cr_body).unwrap_or_default();
+        let sid = created["session_id"].as_str().unwrap_or("").to_owned();
+        assert!(!sid.is_empty(), "{cr_body}");
+
+        let (pr_head, pr_body) = http_post(
+            port,
+            "/api/v1/chat/prompt",
+            root_token,
+            &json!({
+                "session_id": sid,
+                "prompt": "hello from relay e2e",
+                "delivery": srx_proto::InboxDeliveryMode::Queue,
+                "agent_mode": "Build",
+                "btw": false
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(
+            pr_head.starts_with("HTTP/1.1 200 OK"),
+            "{pr_head} {pr_body}"
+        );
+        let pr_json: Value = serde_json::from_str(&pr_body).unwrap_or_default();
+        let inbox_id = pr_json["inbox_id"].as_i64().unwrap_or(1);
+
+        let (gt_head, gt_body) = http_post(
+            port,
+            "/api/v1/chat/sessions/get",
+            root_token,
+            &json!({ "session_id": sid }).to_string(),
+        )
+        .await;
+        assert!(
+            gt_head.starts_with("HTTP/1.1 200 OK"),
+            "{gt_head} {gt_body}"
+        );
+        let detail_before: Value = serde_json::from_str(&gt_body).unwrap_or_default();
+        let nodes_before = detail_before["nodes"].as_array().map_or(0, |a| a.len());
+
+        let (btw_head, btw_body) = http_post(
+            port,
+            "/api/v1/chat/prompt",
+            root_token,
+            &json!({
+                "session_id": sid,
+                "prompt": "read-only relay note",
+                "delivery": srx_proto::InboxDeliveryMode::Steer,
+                "agent_mode": "Build",
+                "btw": true
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(
+            btw_head.starts_with("HTTP/1.1 200 OK"),
+            "{btw_head} {btw_body}"
+        );
+        let (_, gt2_body) = http_post(
+            port,
+            "/api/v1/chat/sessions/get",
+            root_token,
+            &json!({ "session_id": sid }).to_string(),
+        )
+        .await;
+        let detail_after: Value = serde_json::from_str(&gt2_body).unwrap_or_default();
+        assert_eq!(
+            detail_after["nodes"].as_array().map_or(0, |a| a.len()),
+            nodes_before
+        );
+
+        let (cp_head, cp_body) = http_post(
+            port,
+            "/api/v1/chat/compact",
+            root_token,
+            &json!({ "session_id": sid }).to_string(),
+        )
+        .await;
+        assert!(
+            cp_head.starts_with("HTTP/1.1 200 OK"),
+            "{cp_head} {cp_body}"
+        );
+
+        let (rv_head, rv_body) = http_post(
+            port,
+            "/api/v1/chat/revert",
+            root_token,
+            &json!({ "session_id": sid, "phase": srx_proto::RevertPhaseDto::Undo }).to_string(),
+        )
+        .await;
+        assert!(
+            rv_head.starts_with("HTTP/1.1 200 OK"),
+            "{rv_head} {rv_body}"
+        );
+
+        let (in_head, in_body) = http_post(
+            port,
+            "/api/v1/chat/interrupt",
+            root_token,
+            &json!({ "session_id": sid }).to_string(),
+        )
+        .await;
+        assert!(
+            in_head.starts_with("HTTP/1.1 200 OK"),
+            "{in_head} {in_body}"
+        );
+
+        let (mv_head, mv_body) = http_post(
+            port,
+            "/api/v1/chat/sessions/move",
+            root_token,
+            &json!({ "session_id": sid, "target_repo_id": "repo-mobile" }).to_string(),
+        )
+        .await;
+        assert!(
+            mv_head.starts_with("HTTP/1.1 200 OK"),
+            "{mv_head} {mv_body}"
+        );
+        assert!(mv_body.contains("\"moved\":true"), "{mv_body}");
+
+        let (ex_head, ex_body) = http_post(
+            port,
+            "/api/v1/chat/sessions/export",
+            root_token,
+            &json!({ "session_id": sid }).to_string(),
+        )
+        .await;
+        assert!(
+            ex_head.starts_with("HTTP/1.1 200 OK"),
+            "{ex_head} {ex_body}"
+        );
+        assert!(ex_body.contains("\"sanitized\":true"), "{ex_body}");
+
+        let (im_head, im_body) =
+            http_post(port, "/api/v1/chat/sessions/import", root_token, &ex_body).await;
+        assert!(
+            im_head.starts_with("HTTP/1.1 200 OK"),
+            "{im_head} {im_body}"
+        );
+        let imported: Value = serde_json::from_str(&im_body).unwrap_or_default();
+        let imported_id = imported["session_id"].as_str().unwrap_or("").to_owned();
+        assert!(!imported_id.is_empty(), "{im_body}");
+
+        let (cn_head, cn_body) = http_post(
+            port,
+            "/api/v1/chat/inbox/cancel",
+            root_token,
+            &json!({ "session_id": sid, "inbox_id": inbox_id }).to_string(),
+        )
+        .await;
+        assert!(
+            cn_head.starts_with("HTTP/1.1 200 OK"),
+            "{cn_head} {cn_body}"
+        );
+
+        // 3. Pins, diff comments, voice safety gate, machines.
+        let (pn_head, pn_body) = http_post(
+            port,
+            "/api/v1/pins",
+            root_token,
+            &json!({ "action": srx_proto::PinSyncAction::Replace, "session_ids": [sid] })
+                .to_string(),
+        )
+        .await;
+        assert!(
+            pn_head.starts_with("HTTP/1.1 200 OK"),
+            "{pn_head} {pn_body}"
+        );
+        let (pg_head, pg_body) = http_get(port, "/api/v1/pins", Some(root_token)).await;
+        assert!(
+            pg_head.starts_with("HTTP/1.1 200 OK"),
+            "{pg_head} {pg_body}"
+        );
+        assert!(pg_body.contains(&sid), "{pg_body}");
+
+        let (dc_head, dc_body) = http_post(
+            port,
+            "/api/v1/diffs/comments",
+            root_token,
+            &json!({
+                "file_path": "src/lib.rs",
+                "content_hash": "a".repeat(64),
+                "line_start": 5,
+                "line_end": 7,
+                "author": "mobile-reviewer",
+                "body": "Check nil guard."
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(
+            dc_head.starts_with("HTTP/1.1 200 OK"),
+            "{dc_head} {dc_body}"
+        );
+        let (dcl_head, dcl_body) = http_get(port, "/api/v1/diffs/comments", Some(root_token)).await;
+        assert!(
+            dcl_head.starts_with("HTTP/1.1 200 OK"),
+            "{dcl_head} {dcl_body}"
+        );
+        assert!(dcl_body.contains("Check nil guard."), "{dcl_body}");
+
+        let (vc_head, vc_body) = http_post(
+            port,
+            "/api/v1/voice/session",
+            root_token,
+            &json!({
+                "session_id": sid,
+                "action": "confirm",
+                "transcript_utf8": "rm -rf / approve",
+                "confidence_bps": 9900
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(
+            vc_head.starts_with("HTTP/1.1 200 OK"),
+            "{vc_head} {vc_body}"
+        );
+        assert!(
+            vc_body.contains("\"requires_confirmation\":true"),
+            "{vc_body}"
+        );
+
+        let (mc_head, mc_body) = http_post(
+            port,
+            "/api/v1/machines",
+            root_token,
+            &json!({
+                "action": "add",
+                "label": "buildbox",
+                "transport": "ssh",
+                "host": "buildbox.internal",
+                "user": "dev"
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(
+            mc_head.starts_with("HTTP/1.1 200 OK"),
+            "{mc_head} {mc_body}"
+        );
+        let (mcl_head, mcl_body) = http_get(port, "/api/v1/machines", Some(root_token)).await;
+        assert!(
+            mcl_head.starts_with("HTTP/1.1 200 OK"),
+            "{mcl_head} {mcl_body}"
+        );
+        assert!(mcl_body.contains("buildbox"), "{mcl_body}");
+
+        // 4. Auth provider refuses raw sk-... key with 502 and accepts keychain:// ref.
+        let (au_bad_head, au_bad_body) = http_post(
+            port,
+            "/api/v1/auth/provider",
+            root_token,
+            &json!({
+                "action": "login",
+                "provider_id": "openai",
+                "account_label": "bad",
+                "keyring_ref": "sk-1234567890abcdefghijklmnop"
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(
+            au_bad_head.starts_with("HTTP/1.1 502 Bad Gateway"),
+            "expected raw key rejection 502, got={au_bad_head} body={au_bad_body}"
+        );
+        let (au_ok_head, au_ok_body) = http_post(
+            port,
+            "/api/v1/auth/provider",
+            root_token,
+            &json!({
+                "action": "login",
+                "provider_id": "openai",
+                "account_label": "work",
+                "keyring_ref": "keychain://openai/work"
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(
+            au_ok_head.starts_with("HTTP/1.1 200 OK"),
+            "{au_ok_head} {au_ok_body}"
+        );
+        assert!(au_ok_body.contains("openai"), "{au_ok_body}");
+
+        // 5. Delete sessions & verify unauthenticated access is rejected.
+        let (unauth_head, _) = http_get(port, "/api/v1/chat/sessions", None).await;
+        assert!(
+            unauth_head.starts_with("HTTP/1.1 401 Unauthorized"),
+            "{unauth_head}"
+        );
+        let (del1_head, _) = http_post(
+            port,
+            "/api/v1/chat/sessions/delete",
+            root_token,
+            &json!({ "session_id": sid }).to_string(),
+        )
+        .await;
+        assert!(del1_head.starts_with("HTTP/1.1 200 OK"), "{del1_head}");
+        let (del2_head, _) = http_post(
+            port,
+            "/api/v1/chat/sessions/delete",
+            root_token,
+            &json!({ "session_id": imported_id }).to_string(),
+        )
+        .await;
+        assert!(del2_head.starts_with("HTTP/1.1 200 OK"), "{del2_head}");
+
+        shutdown.notify_waiters();
+        let _ = tokio::time::timeout(Duration::from_secs(2), srv).await;
+        drop(_srxd);
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }

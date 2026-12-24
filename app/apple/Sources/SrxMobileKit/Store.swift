@@ -322,6 +322,33 @@ public final class SharbhStore: ObservableObject {
         }
     }
 
+    public func moveChat(sessionId: String, targetRepoId: String) async {
+        do {
+            try await client.moveChatSession(sessionId: sessionId, targetRepoId: targetRepoId)
+            lastExportSummary = "Moved \(sessionId) -> \(targetRepoId)"
+            await refresh()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func cancelInbox(sessionId: String, inboxId: Int64) async {
+        do {
+            try await client.cancelChatInbox(sessionId: sessionId, inboxId: inboxId)
+            await openChatSession(sessionId: sessionId)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func switchHostProfile(_ profile: HostProfile) async {
+        if !hostProfiles.contains(where: { $0.id == profile.id }) {
+            hostProfiles.append(profile)
+        }
+        await updateConnection(baseUrl: profile.baseUrl, token: client.token, persistInKeychain: false)
+        lastExportSummary = "Switched host -> \(profile.label)"
+    }
+
     public func refreshAuthProviders() async {
         if let resp = try? await client.listAuthProviders() {
             authAccounts = resp.accounts

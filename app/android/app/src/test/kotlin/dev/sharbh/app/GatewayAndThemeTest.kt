@@ -507,6 +507,18 @@ class GatewayAndThemeTest {
         assertThrows(IllegalStateException::class.java) { client.interruptChat("s1") }
         assertThrows(IllegalStateException::class.java) { client.exportChatSession("s1") }
         assertThrows(IllegalStateException::class.java) { client.deleteChatSession("s1") }
+        assertThrows(IllegalStateException::class.java) { client.moveChatSession("s1", "repo-alt") }
+        assertThrows(IllegalStateException::class.java) { client.importChatSession("{}") }
+        assertThrows(IllegalStateException::class.java) { client.cancelChatInbox("s1", 1L) }
+
+        val host = dev.sharbh.app.net.HostProfile(
+            id = "h1",
+            label = "Buildbox",
+            baseUrl = "https://buildbox.internal:7840",
+            deviceId = "dev-1",
+        )
+        assertEquals("Buildbox", host.label)
+        assertEquals("https://buildbox.internal:7840", host.baseUrl)
 
         val exp = dev.sharbh.app.net.ChatSessionExportResp.fromJson(
             JSONObject("""{"schema_version":1,"sanitized":true,"sha256_hex":"abcd1234","nodes":[{"node_id":"n1"}]}"""),

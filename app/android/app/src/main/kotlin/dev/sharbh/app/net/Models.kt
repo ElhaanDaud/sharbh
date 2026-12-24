@@ -1200,3 +1200,10 @@ data class AskQuestionCard(
     val options: List<String>,
     val multiSelect: Boolean = false,
 )
+
+data class HostProfile(
+    val id: String,
+    val label: String,
+    val baseUrl: String,
+    val deviceId: String? = null,
+)

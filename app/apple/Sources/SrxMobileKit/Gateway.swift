@@ -772,6 +772,20 @@ public final class GatewayClient: @unchecked Sendable {
         return try decoder.decode(ChatSessionExportResp.self, from: data)
     }
 
+    /// Moves a durable chat session to another repo (blocked in TV kiosk mode).
+    public func moveChatSession(sessionId: String, targetRepoId: String) async throws {
+        _ = try await postData(
+            "/api/v1/chat/sessions/move",
+            body: ["session_id": sessionId, "target_repo_id": targetRepoId]
+        )
+    }
+
+    /// Imports a secret-sanitized chat session snapshot (blocked in TV kiosk mode).
+    public func importChatSession(snapshot: [String: Any]) async throws -> ChatSessionRecord {
+        let data = try await postData("/api/v1/chat/sessions/import", body: snapshot)
+        return try decoder.decode(ChatSessionRecord.self, from: data)
+    }
+
     /// Lists OS-keychain provider account references (read-only list action).
     public func listAuthProviders() async throws -> AuthProviderResp {
         let data = try await postData("/api/v1/auth/provider", body: ["action": "list"], allowInKiosk: true)

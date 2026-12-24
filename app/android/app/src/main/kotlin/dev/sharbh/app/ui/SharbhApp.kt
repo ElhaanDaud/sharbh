@@ -1867,6 +1867,18 @@ private fun ChatScreen(
                             OutlinedButton(onClick = {
                                 val sid = activeSessionId ?: return@OutlinedButton
                                 Thread {
+                                    val res = runCatching { client.moveChatSession(sid, "repo-alt") }
+                                    mainHandler.post {
+                                        res.onSuccess {
+                                            status = "Moved $sid -> repo-alt"
+                                            refreshChat()
+                                        }.onFailure { status = it.message ?: "Move failed" }
+                                    }
+                                }.start()
+                            }) { Text("Move") }
+                            OutlinedButton(onClick = {
+                                val sid = activeSessionId ?: return@OutlinedButton
+                                Thread {
                                     val res = runCatching { client.interruptChat(sid) }
                                     mainHandler.post {
                                         res.onSuccess { status = "Interrupted $sid" }
@@ -1925,6 +1937,9 @@ private fun SettingsScreen(
     var authAccounts by remember { mutableStateOf<List<AuthAccountSummaryDto>>(emptyList()) }
     var newLabel by remember { mutableStateOf("") }
     var newHost by remember { mutableStateOf("") }
+    var hostProfiles by remember { mutableStateOf<List<HostProfile>>(emptyList()) }
+    var newProfileLabel by remember { mutableStateOf("") }
+    var newProfileUrl by remember { mutableStateOf("") }
 
     LaunchedEffect(client.baseUrl, client.token) {
         if (client.token.isNotEmpty()) {
@@ -2020,6 +2035,32 @@ private fun SettingsScreen(
                                 mainHandler.post { res.onSuccess { machines = it } }
                             }.start()
                         }) { Text("Add SSH Machine") }
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Multi-Host Profiles (${hostProfiles.size})", style = MaterialTheme.typography.titleMedium)
+                    Text("Active: ${client.baseUrl}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    hostProfiles.forEach { profile ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${profile.label} · ${profile.baseUrl}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = { client.baseUrl = profile.baseUrl }) { Text("Use") }
+                        }
+                    }
+                    if (!client.tvKiosk) {
+                        OutlinedTextField(value = newProfileLabel, onValueChange = { newProfileLabel = it }, label = { Text("Profile label") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = newProfileUrl, onValueChange = { newProfileUrl = it }, label = { Text("Gateway URL") }, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = {
+                            val lbl = newProfileLabel.trim()
+                            val url = newProfileUrl.trim()
+                            if (lbl.isEmpty() || url.isEmpty()) return@Button
+                            hostProfiles = hostProfiles + HostProfile(id = "hp-${hostProfiles.size + 1}", label = lbl, baseUrl = url)
+                            newProfileLabel = ""
+                            newProfileUrl = ""
+                        }) { Text("Add Host Profile") }
                     }
                 }
             }

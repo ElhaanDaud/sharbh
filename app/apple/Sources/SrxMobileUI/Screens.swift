@@ -1124,6 +1124,7 @@ struct ChatScreen: View {
                             }
                             .buttonStyle(.bordered)
                             HStack {
+                                Button("Move") { Task { await store.moveChat(sessionId: activeId, targetRepoId: "repo-alt") } }
                                 Button("Interrupt") { Task { await store.interruptChat(sessionId: activeId) } }
                                 Button("Export") { Task { await store.exportChat(sessionId: activeId) } }
                                 Button("Archive", role: .destructive) { Task { await store.archiveChat(sessionId: activeId) } }
@@ -1150,6 +1151,8 @@ struct SettingsScreen: View {
     @State private var newMachineLabel = ""
     @State private var newMachineHost = ""
     @State private var newMachineTransport = "ssh"
+    @State private var newHostLabel = ""
+    @State private var newHostUrl = ""
 
     private let efforts = ["low", "medium", "high", "max"]
     private let modes = ["Build", "Plan", "General", "Explore"]
@@ -1249,6 +1252,40 @@ struct SettingsScreen: View {
                                     host: hst
                                 )
                             }
+                        }
+                    }
+                }
+
+                Section("Multi-Host Profiles") {
+                    Text("Active: \(store.client.baseUrl)")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                    ForEach(store.hostProfiles) { profile in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(profile.label)
+                                Text(profile.baseUrl)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Use") {
+                                Task { await store.switchHostProfile(profile) }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    if !store.client.tvKiosk {
+                        TextField("Profile label", text: $newHostLabel)
+                        TextField("Gateway URL", text: $newHostUrl)
+                        Button("Add Host Profile") {
+                            let lbl = newHostLabel.trimmingCharacters(in: .whitespaces)
+                            let url = newHostUrl.trimmingCharacters(in: .whitespaces)
+                            guard !lbl.isEmpty, !url.isEmpty else { return }
+                            newHostLabel = ""
+                            newHostUrl = ""
+                            let profile = HostProfile(label: lbl, baseUrl: url)
+                            store.hostProfiles.append(profile)
                         }
                     }
                 }
