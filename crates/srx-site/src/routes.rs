@@ -22,7 +22,7 @@ use std::path::Path;
 const GH_PAGES_CSP: &str = "default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
 const WEBSITE_HEADERS_BASE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n\n/assets/islands/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
 const WEBSITE_HEADERS_ARCADE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/cedar/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/undo/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/tokens/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/lattice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/swarm/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/voice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n\n/assets/islands/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
-const WEBSITE_REDIRECTS: &str = "/audit/* /tools/:splat 301\n/games /learn/play/ 301\n/games/* /learn/play/:splat 301\n/docs/features/matrix/ /matrix/ 301\n/docs/features/matrix /matrix/ 301\n/docs/guides/roadmap/ /roadmap/ 301\n/docs/guides/roadmap /roadmap/ 301\n";
+const WEBSITE_REDIRECTS: &str = "/audit/* /tools/:splat 301\n/games /learn/play/ 301\n/games/* /learn/play/:splat 301\n/docs/features/matrix/ /matrix/ 301\n/docs/features/matrix /matrix/ 301\n/docs/guides/roadmap/ /roadmap/ 301\n/docs/guides/roadmap /roadmap/ 301\n/rscode /ide/ 301\n/rscode/ /ide/ 301\n";
 
 const WEBSITE_HEADERS_REPLAY_BLOCK: &str = "\n/contain/replay/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n";
 
@@ -1434,6 +1434,7 @@ fn render_docs_hub(
 <a class=\"btn\" href=\"{}\">Settings &amp; DX</a>\
 <a class=\"btn\" href=\"{}\">Migrate from OpenCode</a>\
 <a class=\"btn\" href=\"{}\">Migrate from T3 Code</a>\
+<a class=\"btn\" href=\"{}\">Native IDE &amp; RSCode</a>\
 <a class=\"btn\" href=\"{}\">Enterprise Security</a>\
 </div></section>\n",
             resolver.href("/models/"),
@@ -1441,6 +1442,7 @@ fn render_docs_hub(
             resolver.href("/config/"),
             resolver.href("/migrate/opencode/"),
             resolver.href("/migrate/t3code/"),
+            resolver.href("/ide/"),
             resolver.href("/enterprise/"),
         ));
     }
@@ -1648,6 +1650,7 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
         ("/migrate/t3code/", "T3 Code Migration Guide"),
         ("/migrate/orca/", "ORCA Migration Guide"),
         ("/migrate/vscode/", "VS Code & RSCode Migration Guide"),
+        ("/ide/", "Native IDE & RSCode Parity"),
         ("/enterprise/", "Enterprise Security & Policy"),
     ] {
         llms.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
@@ -2236,7 +2239,84 @@ fn build_gh_pages(
     }
     emit_contain_routes(&ctx, data, &p, pages);
     emit_showcase_route(&ctx, data, &p, pages);
+    pages.insert(
+        "/ide/".to_owned(),
+        page_shell(
+            &ctx,
+            "/ide/",
+            "Native IDE & RSCode Parity",
+            "Complete clean-room pure-Rust IDE parity with RSCode across views, workflows, UX, DX, settings, and six surfaces.",
+            &render_ide_parity_body(resolver, SiteTarget::GhPages, &p),
+        ),
+    );
     Ok(())
+}
+
+fn render_ide_parity_body(resolver: &UrlResolver, target: SiteTarget, p: &DocPrefix) -> String {
+    let links = match target {
+        SiteTarget::Website => format!(
+            "<p><a class=\"btn\" href=\"{}\">VS Code &amp; RSCode Migration {}</a> <a class=\"btn\" href=\"{}\">Benchmarks {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
+            resolver.href("/migrate/vscode/"),
+            icon("arrow-right"),
+            resolver.href("/benchmarks/"),
+            icon("arrow-right"),
+            resolver.href("/downloads/"),
+            icon("arrow-right"),
+        ),
+        SiteTarget::GhPages => format!(
+            "<p><a class=\"btn\" href=\"{}\">Docs {}</a> <a class=\"btn\" href=\"{}\">Audit Index {}</a></p>\n",
+            resolver.href(&format!("{}/", p.guides)),
+            icon("arrow-right"),
+            resolver.href("/audit/"),
+            icon("arrow-right"),
+        ),
+    };
+    format!(
+        "<h1>Native IDE &amp; RSCode Parity</h1>\n\
+<p class=\"lead\">Sharbh delivers complete clean-room pure-Rust IDE parity with RSCode across desktop, CLI, TUI, Web, mobile, and read-only TV surfaces with zero Electron shell, zero Bun extension host, and zero telemetry.</p>\n\
+<div class=\"alert alert-info\"><strong>Epistemic Honesty:</strong> Sharbh runtime memory and startup numbers stay <code>Unmeasured (Pre-Receipt)</code> until Checkpoint <code>0C</code> emits a signed <code>bench-hooks</code> receipt.</div>\n\
+<h2>Six-Surface Native IDE Coverage</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Surface</th><th>IDE Capabilities</th><th>Security Posture</th></tr></thead><tbody>\
+<tr><td>Desktop GPUI (<code>srx-ui</code>)</td><td>Editor grid, pinned tabs, Zen Mode, breadcrumbs, minimap, sticky scroll, Quick Diff, 6-tab bottom drawer, Debug/Tests/Notebooks/Plugins inspector, 10-section Settings modal</td><td>Zero in-process OS WebViews; fail-closed <code>WorkspaceTrustStore</code></td></tr>\
+<tr><td>CLI (<code>srx ide</code>)</td><td><code>status</code>, <code>import-vscode</code>, <code>tasks list|plan</code>, <code>settings</code>, <code>keybindings</code>, <code>profiles</code>, <code>trust</code>, <code>i18n</code></td><td>Dry-run default; <code>auto_run_denied = true</code>; <code>0600</code> writes</td></tr>\
+<tr><td>TUI (<code>srx-tui</code>)</td><td><code>/ide</code>, <code>/tasks</code>, <code>/problems</code>, <code>/settings</code>, <code>/keybindings</code>, <code>/trust</code>, <code>/import-vscode</code>, <code>/zen</code></td><td>Pure Ratatui; zero ANSI/BiDi leaks</td></tr>\
+<tr><td>Web IDE (<code>srx-web</code>)</td><td><code>GET /api/v1/ide/state</code>, <code>POST /api/v1/ide/import-vscode</code>, semantic HTML/CSS workbench panel</td><td>Strict CSP; zero cookies or Web Storage</td></tr>\
+<tr><td>Mobile &amp; Tablet</td><td>Companion workspace monitoring, approvals, and read-only diffs</td><td>Hardware-backed biometric approvals</td></tr>\
+<tr><td>TV Kiosk</td><td>10-foot wallboard status with read-only layout toggles</td><td><code>TvKioskReadOnly</code> blocks all mutations</td></tr>\
+</tbody></table></div>\n\
+<h2>Views &amp; Workflows Matrix</h2>\n\
+<div class=\"card-grid\">\
+<article class=\"card\"><h3>Editor Core &amp; Chrome</h3><p>Rope buffer, multi-cursor, undo/redo, find/replace, indent folds, bracket spans, wrapping, 3-way merge, Quick Diff gutter, breadcrumbs, minimap, sticky scroll, tab pinning, and Zen Mode.</p></article>\
+<article class=\"card\"><h3>Native LSP, DAP &amp; Tests</h3><p>Pure-Rust JSON-RPC 2.0 LSP client, Problems panel, DAP breakpoints/variables/stack/disassembly/scrubbed console, Test Explorer with failure peek, coverage gutter, and continuous watch.</p></article>\
+<article class=\"card\"><h3>Notebooks &amp; Previews</h3><p>Read-only <code>.ipynb</code> inspection gated by BLAKE3 trust grants. Out-of-process preview switcher: Markdown Sync, Visual PDF, capability-gated Media Carousel, and <code>PreviewUrlGuard</code> Simple Browser.</p></article>\
+<article class=\"card\"><h3>Tasks, Output &amp; Processes</h3><p><code>.srx/tasks.toml</code> and passive <code>.vscode/tasks.json</code> import, topological planning with cycle detection, secret-scrubbed 4,096-line Output channels, and Process Explorer with protected daemon guards.</p></article>\
+<article class=\"card\"><h3>Settings, Keybindings &amp; i18n</h3><p>Scoped <code>UserGlobal</code>/<code>Workspace</code> settings (tighten-only security keys), Modified Only and Raw View toggles, keybinding conflict detection, profiles, multi-root workspaces, and <code>LocaleTag</code> fallback.</p></article>\
+<article class=\"card\"><h3>WASI 0.3 Plugins</h3><p>Signed plugin manifests with declared capability grants, fuel limits, and memory caps. Zero unsandboxed JS extension host.</p></article>\
+</div>\n\
+<h2>Honest Comparison Table</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Metric / Capability</th><th>Sharbh v0.1.0 Target</th><th>RSCode v1.151.0.5</th><th>VS Code</th><th>Zed</th></tr></thead><tbody>\
+<tr><td>90 s Footprint (M1 Max median)</td><td><span class=\"status-pill status-pill--warn\">Unmeasured (Pre-Receipt)</span></td><td><code>234 MiB</code></td><td><code>741 MiB</code></td><td><code>176 MiB</code></td></tr>\
+<tr><td>Startup Ready (M1 Max median)</td><td><span class=\"status-pill status-pill--warn\">Unmeasured (Pre-Receipt)</span></td><td><code>1.79 s</code></td><td><code>11.99 s</code></td><td><code>2.36 s</code></td></tr>\
+<tr><td>Extension Runtime</td><td>Native Rust + <code>WASI 0.3</code></td><td>Bun <code>1.4.5</code> (<code>~81 MiB</code>)</td><td>Node.js</td><td>WASM + Native</td></tr>\
+<tr><td>AI, Agents, MCP &amp; Remote</td><td>Full 16-track ADE</td><td>Removed by design</td><td>Cloud extensions</td><td>Partial</td></tr>\
+<tr><td>Telemetry Posture</td><td>Zero telemetry by default</td><td>Stubbed inert</td><td>Enabled by default</td><td>Opt-out</td></tr>\
+<tr><td>Surface Reach</td><td>CLI, TUI, Desktop, Web, Mobile, TV</td><td>Desktop only</td><td>Desktop + Web</td><td>Desktop only</td></tr>\
+</tbody></table></div>\n\
+<p class=\"muted\">Competitor M1 Max medians cited from audited <code>dossiers/rscode/README.md</code> (<code>port/results/project/benchmark.md</code>, median of 5 runs).</p>\n\
+<h2>Migrate from VS Code or RSCode</h2>\n\
+<ol class=\"prose\">\
+<li>Inspect detected configs without mutating files: <code>srx ide status</code></li>\
+<li>Preview passive JSONC import (blocks telemetry/security keys and forces <code>auto_run_denied = true</code>): <code>srx ide import-vscode</code></li>\
+<li>Write reviewed output to <code>.srx/imported-vscode.toml</code>: <code>srx ide import-vscode --apply</code></li>\
+<li>Review task dependency plans under Restricted Mode: <code>srx ide tasks plan --task build --trusted</code></li>\
+<li>Choose Standard, Vim, or Helix keymap presets inside Settings &rarr; Keybindings.</li>\
+</ol>\n\
+<h2>Verify Parity Locally</h2>\n\
+<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">srx ide status --json</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">cargo test -p srx-drive ver_surf_68_rscode_complete_parity_gate</span></span></code></pre></div>\n\
+{links}"
+    )
 }
 
 fn build_website(
@@ -2535,6 +2615,7 @@ fn build_website(
 <a class=\"btn\" href=\"{}\">Settings &amp; DX</a>\
 <a class=\"btn\" href=\"{}\">Migrate from OpenCode</a>\
 <a class=\"btn\" href=\"{}\">Migrate from T3 Code</a>\
+<a class=\"btn\" href=\"{}\">Native IDE &amp; RSCode</a>\
 <a class=\"btn\" href=\"{}\">Enterprise Security</a>\
 </div></div>\n\
 </section>\n\
@@ -2617,6 +2698,7 @@ fn build_website(
         resolver.href("/config/"),
         resolver.href("/migrate/opencode/"),
         resolver.href("/migrate/t3code/"),
+        resolver.href("/ide/"),
         resolver.href("/enterprise/"),
         html_escape(&nar.trinity.section_heading),
         html_escape(&nar.trinity.decoupling_note),
@@ -3032,6 +3114,13 @@ fn build_website(
         &migrate_vscode_body,
     );
 
+    insert(
+        "/ide/",
+        "Native IDE & RSCode Parity",
+        "Complete clean-room pure-Rust IDE parity with RSCode across views, workflows, UX, DX, settings, and six surfaces.",
+        &render_ide_parity_body(resolver, SiteTarget::Website, &p),
+    );
+
     let enterprise_body = format!(
         "<h1>Enterprise Security &amp; Governance</h1>\n\
 <p class=\"lead\">Enforce fail-closed rules across every agent, tool, MCP server, and companion device.</p>\n\
@@ -3371,8 +3460,11 @@ fn build_website(
             )
         }
     };
-    let benchmarks_body =
-        format!("<h1>Benchmarks</h1>\n{attack_proof_section}{bench_hooks_section}");
+    let benchmarks_body = format!(
+        "<h1>Benchmarks</h1>\n<p><a class=\"btn\" href=\"{}\">Native IDE &amp; RSCode Parity {}</a></p>\n{attack_proof_section}{bench_hooks_section}",
+        resolver.href("/ide/"),
+        icon("arrow-right"),
+    );
     insert(
         "/benchmarks/",
         "Benchmarks",

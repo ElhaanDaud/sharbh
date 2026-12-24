@@ -3643,3 +3643,48 @@ fn dual_targets_emit_all_specs_adrs_features_and_principles() {
         let _ = fs::remove_dir_all(&out);
     }
 }
+
+#[test]
+fn ide_parity_page_builds_cleanly_for_both_targets() {
+    let root = repo_root();
+    for (target, origin, base_path) in [
+        (SiteTarget::Website, "https://sharbh.dev", "/"),
+        (
+            SiteTarget::GhPages,
+            "https://sharbhdev.github.io",
+            "/sharbh",
+        ),
+    ] {
+        let out = temp_dir(match target {
+            SiteTarget::Website => "ide-web",
+            SiteTarget::GhPages => "ide-gh",
+        });
+        build_site(&BuildOptions {
+            target,
+            repo: root.clone(),
+            out: out.clone(),
+            origin: origin.to_owned(),
+            base_path: base_path.to_owned(),
+            mode: BuildMode::Slim,
+            release_manifest: None,
+            bench_receipt: None,
+            attack_proof: None,
+            arcade_dir: None,
+            pitch_media_dir: None,
+        })
+        .unwrap_or_else(|e| panic!("build {target:?} failed: {e}"));
+        let html = fs::read_to_string(out.join("ide/index.html"))
+            .unwrap_or_else(|e| panic!("read ide/index.html: {e}"));
+        assert!(html.contains("Native IDE &amp; RSCode Parity"));
+        assert!(html.contains("Unmeasured (Pre-Receipt)"));
+        assert!(html.contains("srx ide import-vscode"));
+        assert!(html.contains("ver_surf_68_rscode_complete_parity_gate"));
+        assert!(!html.to_ascii_lowercase().contains("<script"));
+        if target == SiteTarget::Website {
+            let redirects = fs::read_to_string(out.join("_redirects"))
+                .unwrap_or_else(|e| panic!("read _redirects: {e}"));
+            assert!(redirects.contains("/rscode/ /ide/ 301"));
+        }
+        let _ = fs::remove_dir_all(&out);
+    }
+}
