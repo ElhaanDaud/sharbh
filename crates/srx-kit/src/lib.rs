@@ -82,12 +82,12 @@ pub use morph::{
 pub use overlay::{
     A11Y_MAX_INTERACTIVE_FLUSH_US, A11Y_MAX_INTERVAL_MS, A11Y_MAX_STREAM_HZ, A11Y_MIN_INTERVAL_MS,
     A11Y_MIN_STREAM_HZ, A11yAdapter, A11yLatencyBudget, A11yLatencyReport, A11ySemanticBlock,
-    APPROVAL_ESC_MICRO_HINT, AdaptiveFramePacer, ContextKeyExpr, DefaultRenderGuard, IntentEffect,
-    KeybindingResolver, KeybindingRule, KeymapPreset, LiveRegionAnnouncement, LiveRegionPoliteness,
-    MAX_LIVE_ANNOUNCEMENTS, MAX_LIVE_REGION_BYTES, MAX_LIVE_REGION_RAW_BYTES,
-    MAX_OVERLAY_STACK_DEPTH, MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind, PacingTier,
-    PendingChord, RenderBudget, RenderGuard, SafetyCapsuleLock, TabArbitrationPolicy, TabOwner,
-    ThrottledA11yAdapter, UiIntent, Unbind, resolve_tab,
+    APPROVAL_ESC_MICRO_HINT, AdaptiveFramePacer, ContextKeyExpr, DefaultRenderGuard,
+    DensityProfile, IntentEffect, KeybindingResolver, KeybindingRule, KeymapPreset,
+    LiveRegionAnnouncement, LiveRegionPoliteness, MAX_LIVE_ANNOUNCEMENTS, MAX_LIVE_REGION_BYTES,
+    MAX_LIVE_REGION_RAW_BYTES, MAX_OVERLAY_STACK_DEPTH, MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher,
+    OverlayKind, PacingTier, PendingChord, RenderBudget, RenderGuard, SafetyCapsuleLock,
+    TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, UiIntent, Unbind, resolve_tab,
 };
 #[cfg(feature = "editor")]
 pub use palette::{ActionEntry, CommandPalette, DEFAULT_PALETTE_LIMIT, builtin_actions};

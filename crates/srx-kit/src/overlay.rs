@@ -1041,6 +1041,42 @@ pub enum IntentEffect {
     WebFallbackForced(WebRenderBackend),
 }
 
+/// Spacing profile switching between `ThreadFirst` cards and compact `IdeFull` chrome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DensityProfile {
+    Spacious,
+    Compact,
+}
+
+impl DensityProfile {
+    /// Maps a [`WorkspaceMode`] onto its canonical density profile.
+    #[must_use]
+    pub const fn for_mode(mode: WorkspaceMode) -> Self {
+        match mode {
+            WorkspaceMode::ThreadFirst => Self::Spacious,
+            WorkspaceMode::IdeFull => Self::Compact,
+        }
+    }
+
+    /// Card inner padding aligned to the 4 px grid.
+    #[must_use]
+    pub const fn card_pad_px(self) -> f32 {
+        match self {
+            Self::Spacious => 12.0,
+            Self::Compact => 8.0,
+        }
+    }
+
+    /// Vertical gap between sibling sections aligned to the 4 px grid.
+    #[must_use]
+    pub const fn section_gap_px(self) -> f32 {
+        match self {
+            Self::Spacious => 12.0,
+            Self::Compact => 8.0,
+        }
+    }
+}
+
 #[cfg(test)]
 mod overlay_phase8_tests {
     use super::*;
