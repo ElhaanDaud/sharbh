@@ -25,6 +25,7 @@ mod orca_cli;
 mod plugin;
 mod proximity;
 mod report;
+mod scan;
 mod t3_cli;
 mod update;
 mod workers;
@@ -485,6 +486,8 @@ enum OpsCommands {
     },
     /// Run the offline 4-layer containment proof (alias for srx verify drill).
     Demo(Box<drill::VerifyDrillArgs>),
+    /// Audit local AI agent key, MCP, dotenv, and sandbox exposure offline.
+    Scan(Box<scan::ScanArgs>),
     /// Inspect and probe the out-of-process srx-relay worker via srxd.
     Relay {
         #[command(subcommand)]
@@ -1900,6 +1903,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Commands::Ops(ops) => match ops {
             OpsCommands::Verify { action } => workers::cmd_verify(*action),
             OpsCommands::Demo(args) => drill::run_verify_drill(*args),
+            OpsCommands::Scan(args) => Ok(scan::cmd_scan(*args)),
             OpsCommands::Relay { action } => workers::cmd_relay(*action),
             OpsCommands::Mcp { action } => mcp::cmd_mcp(*action),
             OpsCommands::Audit { action } => {
