@@ -1073,3 +1073,76 @@ fn policy_sign_rejects_invalid_org_mdm_permissive_key_and_symlinks() -> TestResu
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn advisory_db_streaming_over_32mib_and_rejects_symlink_fifo_cli() -> TestResult {
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+
+    let base = std::env::temp_dir().join(format!("srx-seam01-cli-{}", Uuid::now_v7()));
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+
+    let adv_path = state_dir.join("srx-advisory.db");
+    let total_bytes: usize = 33 * 1024 * 1024;
+    let chunk = vec![0x5au8; 64 * 1024];
+    let mut hasher = Sha256::new();
+    {
+        let mut out = std::fs::File::create(&adv_path)?;
+        let mut written = 0usize;
+        while written < total_bytes {
+            let take = (total_bytes - written).min(chunk.len());
+            out.write_all(&chunk[..take])?;
+            hasher.update(&chunk[..take]);
+            written += take;
+        }
+        out.flush()?;
+    }
+    let expected_sha = hex_lower(&hasher.finalize());
+
+    let diag_out = srx_bin()
+        .args(["diag", "bundle", "--state-dir"])
+        .arg(&state_dir)
+        .arg("--inspect")
+        .output()?;
+    assert!(
+        diag_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&diag_out.stderr)
+    );
+    let diag_json: Value = serde_json::from_slice(&diag_out.stdout)?;
+    assert_eq!(diag_json["advisory_db_sha256"], expected_sha);
+
+    #[cfg(unix)]
+    {
+        let real_target = base.join("real-advisory.db");
+        std::fs::write(&real_target, b"real-fixture")?;
+        std::fs::remove_file(&adv_path)?;
+        std::os::unix::fs::symlink(&real_target, &adv_path)?;
+        let sym_out = srx_bin()
+            .args(["diag", "bundle", "--state-dir"])
+            .arg(&state_dir)
+            .arg("--inspect")
+            .output()?;
+        assert!(
+            !sym_out.status.success(),
+            "symlink srx-advisory.db must fail closed"
+        );
+
+        std::fs::remove_file(&adv_path)?;
+        let mkfifo_status = Command::new("mkfifo").arg(&adv_path).status()?;
+        assert!(mkfifo_status.success(), "mkfifo failed");
+        let fifo_out = srx_bin()
+            .args(["diag", "bundle", "--state-dir"])
+            .arg(&state_dir)
+            .arg("--inspect")
+            .output()?;
+        assert!(
+            !fifo_out.status.success(),
+            "FIFO srx-advisory.db must fail closed without blocking"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

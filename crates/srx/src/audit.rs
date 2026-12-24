@@ -10,18 +10,20 @@ use srx_kernel::{
 };
 use srx_policy::{
     CEDAR_BASELINE_POLICIES_SRC, CEDAR_SCHEMA_SRC, LinearSecretMatcher, SecretMatcher,
-    sha256_hex_lower, sign_dsse_envelope_from_seed, verify_single_dsse_ed25519,
+    sha256_hex_lower, sha256_hex_lower_reader, sign_dsse_envelope_from_seed,
+    verify_single_dsse_ed25519,
 };
 use srx_proto::HubDsseEnvelope;
 use srx_sandbox::run_doctor_probes;
 use srx_store::{AuditExportQuery, AuditStore, AuditTable};
+use srx_sys::{ConfinedDir, NativeFs};
 use std::fs::{self, OpenOptions};
 use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 
 const EXPECTED_AUDIT_TABLES: usize = 7;
 const EXPECTED_AUDIT_TRIGGERS: usize = 14;
-const MAX_ADVISORY_DB_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_ADVISORY_DB_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_REDACT_DEPTH: usize = 64;
 const MAX_EXPORT_TABLES: usize = 16;
 pub(crate) const MAX_SIGNING_KEY_BYTES: u64 = 256;
@@ -432,39 +434,14 @@ pub(crate) fn probe_advisory_db_sha256(state_dir: &Path) -> Result<Option<String
             "srx-advisory.db exceeds {MAX_ADVISORY_DB_BYTES} byte limit"
         ));
     }
-    let mut opts = OpenOptions::new();
-    opts.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
-    }
-    let file = opts
-        .open(&path)
+    let confined =
+        ConfinedDir::open(state_dir).map_err(|e| format!("open state directory failed: {e}"))?;
+    let mut file = NativeFs
+        .open_read_nofollow_under(&confined, "srx-advisory.db")
         .map_err(|e| format!("open srx-advisory.db failed: {e}"))?;
-    let opened_meta = file
-        .metadata()
-        .map_err(|e| format!("stat srx-advisory.db failed: {e}"))?;
-    if !opened_meta.file_type().is_file() {
-        return Err("srx-advisory.db must be a regular non-symlink file".to_owned());
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
-        if (opened_meta.dev(), opened_meta.ino()) != (meta.dev(), meta.ino()) {
-            return Err("srx-advisory.db changed during open".to_owned());
-        }
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_ADVISORY_DB_BYTES.saturating_add(1))
-        .read_to_end(&mut bytes)
+    let (digest, _) = sha256_hex_lower_reader(&mut file, MAX_ADVISORY_DB_BYTES)
         .map_err(|e| format!("read srx-advisory.db failed: {e}"))?;
-    if bytes.len() as u64 > MAX_ADVISORY_DB_BYTES {
-        return Err(format!(
-            "srx-advisory.db exceeds {MAX_ADVISORY_DB_BYTES} byte limit"
-        ));
-    }
-    Ok(Some(sha256_hex_lower(&bytes)))
+    Ok(Some(digest))
 }
 
 fn resolve_audit_db(state_dir: Option<PathBuf>) -> Result<PathBuf, String> {
