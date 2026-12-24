@@ -41,6 +41,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [settings.md](./settings.md) | Cross-ADE settings, precedence, fail-closed defaults, and keybindings matrix. |
 | [journeys.md](./journeys.md) | End-to-end developer workflow and journey analysis. |
 | [workflows.md](./workflows.md) | Parallel agentic workflow brief and Refinery rules. |
+| [fix.md](./fix.md) | Lean unified `/fix` workflow and pure-Rust `srx-flow` issue and read-only PR pipeline across `sharbh`, `prangri`, and `shulni` (native Issue Types, `symptom_kind`, static profiles, single-binary `flow` and `agents` dispatch). |
 | [testing.md](./testing.md) | Trinity TDD and real-surface UI testing plan (gpui-headless, real-PTY TUI, pure-Rust browser smoke, sn-diff, and stateless CI Red-First gate). |
 | [inference.md](./inference.md) | Local-first hybrid inference architecture design. |
 | [swarm.md](./swarm.md) | Multi-agent swarm execution and coordination design. |
