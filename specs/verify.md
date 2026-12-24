@@ -773,7 +773,7 @@ Attestation rules:
 
 #### Gate 4: Cross-OS Reproducible-Build Signature-Strip Diff Contract (`srx-xtask`)
 
-This section defines the planned contract for a future `cargo xtask release verify-repro` subcommand. Do not implement this diff tool until a dedicated PR tracks the work (see [design/enterprise.md](../design/enterprise.md)).
+This section defines the contract for `cargo xtask release verify-repro --left <path> --right <path> [--json]` (`crates/srx-xtask/src/repro.rs`, zero external crates). See [design/enterprise.md](../design/enterprise.md) for release policy context.
 
 **Build determinism baseline:**
 

@@ -483,9 +483,9 @@ Base directory for relative paths below: `design/` (run all edits in dedicated G
 13. **`../deny.toml` and `../crates/srx-verify/src/sbom.rs` (Verify Only — `SEAM-02` deferred to `OQ-B2`)**
     * **Scope:** `deny.toml:78-81` (`openssl-sys`, `native-tls`, `aws-lc-rs`, `aws-lc-sys`), `deny.toml:106-110` (`[sources]`, `allow-git = []`), `sbom.rs:29-32,73-78`.
     * **Action:** Keep existing bans in place. Note `sbom.rs` checks SPDX, components, and symbols (not hash algorithms). Create `deny-fips.toml` inside `SharbhDev/sharbh-enterprise` only after `OQ-B2` closes.
-14. **`../crates/srx-xtask/src/validate.rs` (Spec Landed — Tool Code Deferred)**
-    * **Scope:** `check_zero_entitlement_boundary` (`validate.rs:793-821`; currently skips `tests/`, `benches/`, `build.rs`).
-    * **Action:** Rely on `deny.toml:106-110` for source allowlists today. Normative cross-OS reproducible-build signature-strip diff contract is landed in [verify.md](../specs/verify.md) §3.4 Gate 4; tool code waits for a dedicated PR.
+14. **`../crates/srx-xtask/src/validate.rs` and `../crates/srx-xtask/src/repro.rs` (Done — Gate 4 Diff Tool)**
+    * **Scope:** `check_zero_entitlement_boundary` (`validate.rs:793-821`) and `cargo xtask release verify-repro` (`repro.rs`).
+    * **Action:** Keep `deny.toml:106-110` for source allowlists. Implemented pure-Rust cross-OS signature-strip diffing (`ELF`, `Mach-O` 64-bit LE, `PE32+`) matching [verify.md](../specs/verify.md) §3.4 Gate 4 with unit tests and symlink/trailing-byte rejection.
 15. **`../crates/srx-xtask/src/sn.rs` and `../prangri/.srx/gates.yaml` (Modify when Act-2 Proof Runs)**
     * **Scope:** `check_bench_model_prereq` (`sn.rs:198-206`, `venture.md:113`: `N >= 3`, `30–50` tasks) and `G14-HW-PI-ZERO` (`status: "planned"`).
     * **Action:** Wire `sn.rs` to the `Shulni` benchmark runner spec to unlock `M4` (`G0`, `G2`, `G14`) for `SN-*` SKUs. Update `G14-HW-PI-ZERO` to `measured` upon physical Pi Zero 2 W receipt (unlocks `PN-SBC`; `PN-HMI` also requires `M4`).
