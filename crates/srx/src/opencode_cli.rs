@@ -344,7 +344,7 @@ pub fn run_sessions(action: SessionsAction) -> Result<(), String> {
             )?;
             let text = serde_json::to_string_pretty(&exported).map_err(|e| e.to_string())?;
             if let Some(path) = out {
-                std::fs::write(&path, &text).map_err(|e| e.to_string())?;
+                crate::diag::write_bundle_nofollow(&path, text.as_bytes())?;
                 println!(
                     "Exported sanitized session to {} (sha256={})",
                     path.display(),
@@ -355,7 +355,10 @@ pub fn run_sessions(action: SessionsAction) -> Result<(), String> {
             }
         }
         SessionsAction::Import { path, state_dir } => {
-            let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            let raw_bytes =
+                crate::hub::read_regular_bounded(&path, 4 * 1024 * 1024, "session-export.json")?;
+            let raw = String::from_utf8(raw_bytes)
+                .map_err(|e| format!("session export is not valid UTF-8: {e}"))?;
             let payload: ChatSessionExportResp =
                 serde_json::from_str(&raw).map_err(|e| e.to_string())?;
             let dir = default_state_dir(state_dir);
@@ -656,12 +659,26 @@ pub fn run_skill(action: SkillAction) -> Result<(), String> {
         SkillAction::List { json } => {
             let mut found = Vec::new();
             for base in [".agents/skills", ".srx/skills"] {
+                let Ok(base_meta) = std::fs::symlink_metadata(base) else {
+                    continue;
+                };
+                if base_meta.file_type().is_symlink() || !base_meta.file_type().is_dir() {
+                    continue;
+                }
                 let Ok(rd) = std::fs::read_dir(base) else {
                     continue;
                 };
-                for entry in rd.flatten() {
-                    let skill_md = entry.path().join("SKILL.md");
-                    if skill_md.is_file() {
+                for entry in rd.flatten().take(128) {
+                    let dir_path = entry.path();
+                    if !std::fs::symlink_metadata(&dir_path)
+                        .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+                    {
+                        continue;
+                    }
+                    let skill_md = dir_path.join("SKILL.md");
+                    if std::fs::symlink_metadata(&skill_md)
+                        .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+                    {
                         found.push(skill_md.to_string_lossy().into_owned());
                     }
                 }
@@ -682,11 +699,7 @@ pub fn run_skill(action: SkillAction) -> Result<(), String> {
             }
         }
         SkillAction::Verify { path } => {
-            let meta = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-                return Err("SKILL.md must be a regular non-symlink file".to_owned());
-            }
-            let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+            let bytes = crate::hub::read_regular_bounded(&path, 256 * 1024, "SKILL.md")?;
             let text = String::from_utf8_lossy(&bytes);
             let matcher = srx_policy::LinearSecretMatcher::new();
             let (_, hits) = srx_policy::SecretMatcher::redact(&matcher, &text);
@@ -1073,6 +1086,19 @@ pub enum VoiceAction {
 }
 
 fn read_regular_bounded_utf8(path: &Path) -> Result<Option<String>, String> {
+    use std::io::Read as _;
+
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(crate::audit::is_unsafe_path_char)
+    {
+        return Err(format!(
+            "refusing empty or unsafe import path: {}",
+            path.display()
+        ));
+    }
     let meta = match std::fs::symlink_metadata(path) {
         Ok(m) => m,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -1084,14 +1110,43 @@ fn read_regular_bounded_utf8(path: &Path) -> Result<Option<String>, String> {
             path.display()
         ));
     }
-    if meta.len() > MAX_OPENCODE_IMPORT_FILE_BYTES {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if !opened_meta.file_type().is_file() {
+        return Err(format!(
+            "refusing symlink or non-regular file: {}",
+            path.display()
+        ));
+    }
+    if opened_meta.len() > MAX_OPENCODE_IMPORT_FILE_BYTES {
         return Err(format!(
             "file exceeds {} byte import cap: {}",
             MAX_OPENCODE_IMPORT_FILE_BYTES,
             path.display()
         ));
     }
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_OPENCODE_IMPORT_FILE_BYTES.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if (bytes.len() as u64) > MAX_OPENCODE_IMPORT_FILE_BYTES {
+        return Err(format!(
+            "file exceeds {} byte import cap: {}",
+            MAX_OPENCODE_IMPORT_FILE_BYTES,
+            path.display()
+        ));
+    }
     String::from_utf8(bytes)
         .map(Some)
         .map_err(|e| format!("invalid UTF-8 in {}: {e}", path.display()))
@@ -1150,13 +1205,45 @@ fn is_weakening_allow_rule(action: &str, resource: &str, effect: &str) -> bool {
     }
     let act = action.trim().to_ascii_lowercase();
     let res = resource.trim().to_ascii_lowercase();
-    act == "*"
-        || res == "*"
-        || res.contains("push")
-        || res.contains("rm ")
-        || res.contains("sudo")
-        || res.contains("chmod")
-        || res.contains("curl ")
+    if act.contains('*') || res == "*" {
+        return true;
+    }
+    const BLOCKED_SUBSTRINGS: &[&str] = &[
+        "push",
+        "sudo",
+        "chmod",
+        "chown",
+        "curl ",
+        "wget ",
+        "git reset",
+        "git clean",
+        "sh -c",
+    ];
+    if BLOCKED_SUBSTRINGS.iter().any(|pat| res.contains(pat)) {
+        return true;
+    }
+    res.split(|c: char| c.is_whitespace() || matches!(c, '/' | ';' | '|' | '&' | '(' | ')'))
+        .any(|tok| {
+            matches!(
+                tok,
+                "rm" | "eval"
+                    | "exec"
+                    | "bash"
+                    | "zsh"
+                    | "python"
+                    | "python3"
+                    | "perl"
+                    | "ruby"
+                    | "node"
+                    | "mkfs"
+                    | "dd"
+                    | "kill"
+                    | "pkill"
+                    | "nc"
+                    | "curl"
+                    | "wget"
+            )
+        })
 }
 
 fn parse_agent_frontmatter(stem: &str, raw: &str) -> (String, String, String) {
@@ -1178,8 +1265,22 @@ fn parse_agent_frontmatter(stem: &str, raw: &str) -> (String, String, String) {
 }
 
 fn yaml_quote(val: &str) -> String {
-    let escaped = val.replace('\\', "\\\\").replace('"', "\\\"");
-    format!("\"{escaped}\"")
+    let mut out = String::with_capacity(val.len() + 2);
+    out.push('"');
+    for ch in val.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if crate::audit::is_unsafe_path_char(c)
+                || ('\u{E0000}'..='\u{E007F}').contains(&c) => {}
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// Dispatches `srx import-opencode` (fail-closed dry-run by default).
@@ -1275,7 +1376,16 @@ pub fn run_import_opencode(args: ImportOpencodeArgs) -> Result<(), String> {
     }
 
     let mut agents: Vec<(String, String, String)> = Vec::new();
-    for agents_dir in [source.join("agents"), repo.join(".opencode/agents")] {
+    let repo_opencode = repo.join(".opencode");
+    if let Ok(meta) = std::fs::symlink_metadata(&repo_opencode)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+    {
+        return Err(format!(
+            "refusing symlink or non-dir .opencode folder: {}",
+            repo_opencode.display()
+        ));
+    }
+    for agents_dir in [source.join("agents"), repo_opencode.join("agents")] {
         let meta = match std::fs::symlink_metadata(&agents_dir) {
             Ok(m) => m,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
@@ -1345,7 +1455,7 @@ pub fn run_import_opencode(args: ImportOpencodeArgs) -> Result<(), String> {
                 yaml_quote(desc),
             ));
         }
-        std::fs::write(&dest, yaml).map_err(|e| e.to_string())?;
+        crate::diag::write_bundle_nofollow(&dest, yaml.as_bytes())?;
         output_path = Some(dest.display().to_string());
     }
 
@@ -1439,7 +1549,8 @@ pub fn run_upgrade_check(manifest_path: Option<PathBuf>) -> Result<(), String> {
             );
         }
         Some(path) => {
-            let raw = std::fs::read(&path).map_err(|e| e.to_string())?;
+            let raw =
+                crate::hub::read_regular_bounded(&path, 4 * 1024 * 1024, "ocpatch-v1 manifest")?;
             if raw.is_empty() {
                 return Err("update manifest is empty".to_owned());
             }
@@ -1451,4 +1562,61 @@ pub fn run_upgrade_check(manifest_path: Option<PathBuf>) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        MAX_OPENCODE_IMPORT_FILE_BYTES, is_weakening_allow_rule, read_regular_bounded_utf8,
+        yaml_quote,
+    };
+    use std::fs;
+
+    #[test]
+    fn yaml_quote_and_weakening_allow_rule_harden_untrusted_inputs() {
+        let quoted = yaml_quote("ok\ninjected: true\r\"quoted\"\t\\slash\u{202E}\u{E0061}");
+        assert!(!quoted.contains('\n'));
+        assert!(!quoted.contains('\r'));
+        assert!(!quoted.contains('\u{202E}'));
+        assert!(!quoted.contains('\u{E0061}'));
+        assert!(quoted.contains("\\n"));
+        assert!(quoted.contains("\\\"quoted\\\""));
+
+        assert!(is_weakening_allow_rule("*", "git status", "allow"));
+        assert!(is_weakening_allow_rule("shell", "sh -c id", "allow"));
+        assert!(is_weakening_allow_rule("shell", "bash", "allow"));
+        assert!(is_weakening_allow_rule("shell", "rm", "allow"));
+        assert!(is_weakening_allow_rule("shell", "curl", "allow"));
+        assert!(is_weakening_allow_rule("shell", "sudo ls", "allow"));
+        assert!(is_weakening_allow_rule("shell", "eval foo", "allow"));
+        assert!(!is_weakening_allow_rule("shell", "git status *", "allow"));
+        assert!(!is_weakening_allow_rule("*", "*", "deny"));
+    }
+
+    #[test]
+    fn read_regular_bounded_rejects_oversize_and_symlinks() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let base = std::env::temp_dir().join(format!("srx-oc-harden-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base)?;
+
+        let big = base.join("big.json");
+        fs::write(
+            &big,
+            vec![b' '; (MAX_OPENCODE_IMPORT_FILE_BYTES as usize) + 1],
+        )?;
+        assert!(read_regular_bounded_utf8(&big).is_err());
+
+        #[cfg(unix)]
+        {
+            let real = base.join("real.json");
+            fs::write(&real, "{}")?;
+            let link = base.join("link.json");
+            std::os::unix::fs::symlink(&real, &link)?;
+            assert!(read_regular_bounded_utf8(&link).is_err());
+        }
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
 }

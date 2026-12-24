@@ -12,9 +12,12 @@ use srx_kit::{
     SettingValue, SettingsSearchModel, import_vscode_keybindings_jsonc,
     import_vscode_settings_jsonc,
 };
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
+
+const MAX_IDE_CONFIG_BYTES: u64 = 256 * 1024;
+const MAX_CODE_WORKSPACE_FILES: usize = 64;
 
 /// Subcommands exposed under `srx ide`.
 #[derive(Debug, Subcommand)]
@@ -182,10 +185,24 @@ fn emit_json_or_text<T: Serialize>(as_json: bool, value: &T, human: &str) -> Res
 }
 
 fn default_workspace_dir(dir: Option<PathBuf>) -> Result<PathBuf, String> {
-    match dir {
-        Some(p) => Ok(p),
-        None => std::env::current_dir().map_err(|e| format!("failed reading cwd: {e}")),
+    let resolved = match dir {
+        Some(p) => p,
+        None => std::env::current_dir().map_err(|e| format!("failed reading cwd: {e}"))?,
+    };
+    if resolved.as_os_str().is_empty()
+        || resolved
+            .to_string_lossy()
+            .chars()
+            .any(crate::audit::is_unsafe_path_char)
+    {
+        return Err("workspace directory path is empty or contains unsafe characters".to_owned());
     }
+    if let Ok(meta) = fs::symlink_metadata(&resolved)
+        && meta.file_type().is_symlink()
+    {
+        return Err("refusing symlink workspace directory".to_owned());
+    }
+    Ok(resolved)
 }
 
 fn default_settings_model() -> SettingsSearchModel {
@@ -276,57 +293,157 @@ fn default_keybindings_model() -> KeybindingEditorModel {
     ])
 }
 
+fn is_regular_non_symlink_in_dir(root: &Path, segments: &[&str]) -> bool {
+    if segments.is_empty() || !fs::metadata(root).is_ok_and(|m| m.is_dir()) {
+        return false;
+    }
+    let mut cursor = root.to_path_buf();
+    for (idx, seg) in segments.iter().enumerate() {
+        cursor.push(seg);
+        let Ok(meta) = fs::symlink_metadata(&cursor) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() {
+            return false;
+        }
+        let is_last = idx + 1 == segments.len();
+        if is_last {
+            if !meta.file_type().is_file() {
+                return false;
+            }
+        } else if !meta.file_type().is_dir() {
+            return false;
+        }
+    }
+    true
+}
+
+fn read_regular_file_bounded(path: &Path) -> Result<String, String> {
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("failed stating {}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "refusing symlink or non-regular file: {}",
+            path.display()
+        ));
+    }
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("failed opening {}: {e}", path.display()))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| format!("failed inspecting {}: {e}", path.display()))?;
+    if !opened_meta.file_type().is_file() {
+        return Err(format!(
+            "refusing symlink or non-regular file: {}",
+            path.display()
+        ));
+    }
+    if opened_meta.len() > MAX_IDE_CONFIG_BYTES {
+        return Err(format!(
+            "file exceeds {MAX_IDE_CONFIG_BYTES} byte limit: {}",
+            path.display()
+        ));
+    }
+    let mut buf = Vec::new();
+    file.take(MAX_IDE_CONFIG_BYTES.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("failed reading {}: {e}", path.display()))?;
+    if (buf.len() as u64) > MAX_IDE_CONFIG_BYTES {
+        return Err(format!(
+            "file exceeds {MAX_IDE_CONFIG_BYTES} byte limit: {}",
+            path.display()
+        ));
+    }
+    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in {}: {e}", path.display()))
+}
+
+fn read_confined_utf8(root: &Path, segments: &[&str]) -> Result<Option<String>, String> {
+    if segments.is_empty() || !fs::metadata(root).is_ok_and(|m| m.is_dir()) {
+        return Ok(None);
+    }
+    let mut cursor = root.to_path_buf();
+    for (idx, seg) in segments.iter().enumerate() {
+        cursor.push(seg);
+        let meta = match fs::symlink_metadata(&cursor) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("failed stating {}: {e}", cursor.display())),
+        };
+        let is_last = idx + 1 == segments.len();
+        if is_last {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(format!(
+                    "refusing symlink or non-regular file: {}",
+                    cursor.display()
+                ));
+            }
+        } else if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(format!(
+                "refusing symlink or non-directory path: {}",
+                cursor.display()
+            ));
+        }
+    }
+    read_regular_file_bounded(&cursor).map(Some)
+}
+
 fn count_code_workspace_files(root: &Path) -> usize {
     let Ok(entries) = fs::read_dir(root) else {
         return 0;
     };
     entries
         .flatten()
-        .filter(|ent| ent.path().extension().and_then(|e| e.to_str()) == Some("code-workspace"))
+        .take(MAX_CODE_WORKSPACE_FILES)
+        .filter(|ent| {
+            let p = ent.path();
+            p.extension().and_then(|e| e.to_str()) == Some("code-workspace")
+                && fs::symlink_metadata(&p)
+                    .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+        })
         .count()
 }
 
 fn write_imported_toml_secure(root: &Path, content: &str) -> Result<PathBuf, String> {
     let srx_dir = root.join(".srx");
-    if let Ok(meta) = fs::symlink_metadata(&srx_dir)
-        && meta.file_type().is_symlink()
-    {
-        return Err("refusing symlink .srx directory".to_owned());
+    match fs::symlink_metadata(&srx_dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err("refusing symlink or non-directory .srx path".to_owned());
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let mut builder = fs::DirBuilder::new();
+            builder.recursive(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt as _;
+                builder.mode(0o700);
+            }
+            builder
+                .create(&srx_dir)
+                .map_err(|err| format!("failed creating .srx dir: {err}"))?;
+        }
+        Err(e) => return Err(format!("failed inspecting .srx dir: {e}")),
     }
-    fs::create_dir_all(&srx_dir).map_err(|e| format!("failed creating .srx dir: {e}"))?;
     let target = srx_dir.join("imported-vscode.toml");
-    if let Ok(meta) = fs::symlink_metadata(&target)
-        && meta.file_type().is_symlink()
-    {
-        return Err("refusing symlink .srx/imported-vscode.toml target".to_owned());
-    }
-    let mut opts = OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    let mut file = opts
-        .open(&target)
-        .map_err(|e| format!("failed opening {}: {e}", target.display()))?;
-    file.write_all(content.as_bytes())
-        .map_err(|e| format!("failed writing {}: {e}", target.display()))?;
+    crate::diag::write_bundle_nofollow(&target, content.as_bytes())?;
     Ok(target)
 }
 
 fn load_tasks_manifest(root: &Path) -> Result<(String, TasksManifest), String> {
-    let srx_path = root.join(".srx").join("tasks.toml");
-    if srx_path.is_file() {
-        let raw = fs::read_to_string(&srx_path)
-            .map_err(|e| format!("failed reading {}: {e}", srx_path.display()))?;
+    if let Some(raw) = read_confined_utf8(root, &[".srx", "tasks.toml"])? {
         let manifest = TasksManifest::from_toml(&raw).map_err(|e| e.to_string())?;
         return Ok((".srx/tasks.toml".to_owned(), manifest));
     }
-    let vs_path = root.join(".vscode").join("tasks.json");
-    if vs_path.is_file() {
-        let raw = fs::read_to_string(&vs_path)
-            .map_err(|e| format!("failed reading {}: {e}", vs_path.display()))?;
+    if let Some(raw) = read_confined_utf8(root, &[".vscode", "tasks.json"])? {
         let manifest = import_vscode_tasks_jsonc(&raw).map_err(|e| e.to_string())?;
         return Ok((".vscode/tasks.json (auto-run denied)".to_owned(), manifest));
     }
@@ -353,29 +470,20 @@ fn build_import_report(root: &Path, apply: bool) -> Result<VscodeImportReport, S
         workspace_roots_found: 0,
     };
 
-    let settings_path = root.join(".vscode").join("settings.json");
-    if settings_path.is_file() {
-        let raw = fs::read_to_string(&settings_path)
-            .map_err(|e| format!("failed reading {}: {e}", settings_path.display()))?;
+    if let Some(raw) = read_confined_utf8(root, &[".vscode", "settings.json"])? {
         let imported = import_vscode_settings_jsonc(&raw).map_err(|e| e.to_string())?;
         report.settings_imported = imported.imported_keys;
         report.settings_skipped = imported.skipped_keys;
         report.blocked_security_keys = imported.blocked_security_keys;
     }
 
-    let kb_path = root.join(".vscode").join("keybindings.json");
-    if kb_path.is_file() {
-        let raw = fs::read_to_string(&kb_path)
-            .map_err(|e| format!("failed reading {}: {e}", kb_path.display()))?;
+    if let Some(raw) = read_confined_utf8(root, &[".vscode", "keybindings.json"])? {
         let imported = import_vscode_keybindings_jsonc(&raw).map_err(|e| e.to_string())?;
         report.keybindings_imported = imported.len();
     }
 
-    let tasks_path = root.join(".vscode").join("tasks.json");
     let mut imported_tasks_toml = String::new();
-    if tasks_path.is_file() {
-        let raw = fs::read_to_string(&tasks_path)
-            .map_err(|e| format!("failed reading {}: {e}", tasks_path.display()))?;
+    if let Some(raw) = read_confined_utf8(root, &[".vscode", "tasks.json"])? {
         let manifest = import_vscode_tasks_jsonc(&raw).map_err(|e| e.to_string())?;
         report.tasks_imported = manifest.tasks.len();
         report.auto_run_denied = manifest.tasks.iter().all(|t| t.auto_run_denied);
@@ -383,10 +491,10 @@ fn build_import_report(root: &Path, apply: bool) -> Result<VscodeImportReport, S
     }
 
     if let Ok(entries) = fs::read_dir(root) {
-        for ent in entries.flatten() {
+        for ent in entries.flatten().take(MAX_CODE_WORKSPACE_FILES) {
             let p = ent.path();
             if p.extension().and_then(|e| e.to_str()) == Some("code-workspace")
-                && let Ok(raw) = fs::read_to_string(&p)
+                && let Ok(raw) = read_regular_file_bounded(&p)
                 && let Ok(ws) = import_vscode_workspace_jsonc(&raw)
             {
                 report.workspace_roots_found += ws.roots.len();
@@ -425,10 +533,16 @@ pub fn run_ide_command(action: IdeCommand, force_json: bool) -> Result<(), Strin
             let profiles = ProfileRegistry::default();
             let report = IdeStatusReport {
                 workspace_dir: id,
-                srx_tasks_toml: root.join(".srx").join("tasks.toml").is_file(),
-                vscode_settings: root.join(".vscode").join("settings.json").is_file(),
-                vscode_keybindings: root.join(".vscode").join("keybindings.json").is_file(),
-                vscode_tasks: root.join(".vscode").join("tasks.json").is_file(),
+                srx_tasks_toml: is_regular_non_symlink_in_dir(&root, &[".srx", "tasks.toml"]),
+                vscode_settings: is_regular_non_symlink_in_dir(
+                    &root,
+                    &[".vscode", "settings.json"],
+                ),
+                vscode_keybindings: is_regular_non_symlink_in_dir(
+                    &root,
+                    &[".vscode", "keybindings.json"],
+                ),
+                vscode_tasks: is_regular_non_symlink_in_dir(&root, &[".vscode", "tasks.json"]),
                 code_workspace_files: count_code_workspace_files(&root),
                 trust_decision: format!("{decision:?}"),
                 active_profile: profiles.active_id().to_owned(),
@@ -680,5 +794,46 @@ mod tests {
             store.decision_for("/tmp/untrusted", None),
             WorkspaceTrustDecision::Restricted
         );
+    }
+
+    #[test]
+    fn import_vscode_rejects_oversize_and_symlinks() -> Result<(), Box<dyn std::error::Error>> {
+        let base = std::env::temp_dir().join(format!("srx-ide-harden-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let ws = base.join("ws");
+        fs::create_dir_all(ws.join(".vscode"))?;
+        fs::write(
+            ws.join(".vscode/settings.json"),
+            vec![b' '; (MAX_IDE_CONFIG_BYTES as usize) + 1],
+        )?;
+        assert!(build_import_report(&ws, false).is_err());
+
+        #[cfg(unix)]
+        {
+            let outside = base.join("outside");
+            fs::create_dir_all(&outside)?;
+            fs::write(outside.join("settings.json"), "{}")?;
+            let _ = fs::remove_file(ws.join(".vscode/settings.json"));
+            std::os::unix::fs::symlink(
+                outside.join("settings.json"),
+                ws.join(".vscode/settings.json"),
+            )?;
+            assert!(build_import_report(&ws, false).is_err());
+
+            let ws_sym = base.join("ws_sym");
+            fs::create_dir_all(&ws_sym)?;
+            std::os::unix::fs::symlink(&outside, ws_sym.join(".vscode"))?;
+            assert!(build_import_report(&ws_sym, false).is_err());
+
+            fs::create_dir_all(ws_sym.join(".srx"))?;
+            std::os::unix::fs::symlink(
+                outside.join("settings.json"),
+                ws_sym.join(".srx/imported-vscode.toml"),
+            )?;
+            assert!(write_imported_toml_secure(&ws_sym, "x = 1\n").is_err());
+        }
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
     }
 }
