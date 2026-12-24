@@ -74,6 +74,31 @@ const UNIX_O_NOFOLLOW: i32 = 0x20000;
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0;
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0x0800;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
 fn is_bidi_override(c: char) -> bool {
     matches!(
         c,
@@ -323,7 +348,7 @@ pub fn verify_cvc5_binary_pin(pin: &Cvc5BinaryPin) -> Result<[u8; 32], CedarSmtE
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        open_opts.custom_flags(UNIX_O_NOFOLLOW);
+        open_opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
     }
     let file = open_opts
         .open(&pin.binary_path)
@@ -1045,6 +1070,23 @@ fn run_cvc5_process(
     script: &str,
     timeout_ms: u64,
 ) -> Result<(i32, String), CedarSmtError> {
+    if extra_args.len() > 64 {
+        return Err(CedarSmtError::InvalidConfig(
+            "cvc5 extra_args count exceeds 64".to_owned(),
+        ));
+    }
+    for arg in extra_args {
+        if arg.len() > MAX_CVC5_ARG_BYTES
+            || arg
+                .chars()
+                .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+            || is_disallowed_cvc5_extra_arg(arg)
+        {
+            return Err(CedarSmtError::InvalidConfig(
+                "cvc5 extra_arg rejected (oversize, control/bidi, or disallowed flag)".to_owned(),
+            ));
+        }
+    }
     let mut cmd = Command::new(binary_path);
     cmd.args(extra_args)
         .env_clear()
@@ -1625,4 +1667,31 @@ pub fn run_cvc5_formal_proof(
         Some(reason),
         Some(bin_digest),
     ))
+}
+
+#[cfg(test)]
+mod batch_af_tests {
+    use super::*;
+
+    #[test]
+    fn run_cvc5_process_rejects_unsafe_extra_args() {
+        let bin = Path::new("/usr/bin/true");
+        assert!(matches!(
+            run_cvc5_process(bin, &["--out=/tmp/x".to_owned()], "", 1_000),
+            Err(CedarSmtError::InvalidConfig(_))
+        ));
+        assert!(matches!(
+            run_cvc5_process(bin, &["bad\x00arg".to_owned()], "", 1_000),
+            Err(CedarSmtError::InvalidConfig(_))
+        ));
+        assert!(matches!(
+            run_cvc5_process(bin, &["bad\u{202E}arg".to_owned()], "", 1_000),
+            Err(CedarSmtError::InvalidConfig(_))
+        ));
+        let too_many = vec!["--flag".to_owned(); 65];
+        assert!(matches!(
+            run_cvc5_process(bin, &too_many, "", 1_000),
+            Err(CedarSmtError::InvalidConfig(_))
+        ));
+    }
 }

@@ -169,6 +169,39 @@ const fn unix_o_nofollow() -> i32 {
     0o400000
 }
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const fn unix_o_nonblock() -> i32 {
+    0x0004
+}
+
+#[cfg(target_os = "linux")]
+const fn unix_o_nonblock() -> i32 {
+    0o4000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const fn unix_o_nonblock() -> i32 {
+    0
+}
+
 fn now_utc_and_ns() -> (String, i64) {
     let dur = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -208,12 +241,13 @@ fn to_hex(bytes: &[u8]) -> String {
 
 fn read_capped_file(path: &Path, max_bytes: u64, label: &str) -> Result<Vec<u8>, String> {
     ensure_existing_regular_file(path, label)?;
+    let pre_meta = fs::symlink_metadata(path).map_err(|e| format!("cannot stat '{label}': {e}"))?;
     #[cfg(unix)]
     let file = {
         use std::os::unix::fs::OpenOptionsExt;
         OpenOptions::new()
             .read(true)
-            .custom_flags(unix_o_nofollow())
+            .custom_flags(unix_o_nofollow() | unix_o_nonblock())
             .open(path)
             .map_err(|e| format!("cannot open '{label}': {e}"))?
     };
@@ -224,6 +258,13 @@ fn read_capped_file(path: &Path, max_bytes: u64, label: &str) -> Result<Vec<u8>,
         .map_err(|e| format!("cannot inspect opened '{label}': {e}"))?;
     if !meta.file_type().is_file() {
         return Err(format!("'{label}' must be a regular non-symlink file"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (meta.dev(), meta.ino()) != (pre_meta.dev(), pre_meta.ino()) {
+            return Err(format!("'{label}' changed between stat and open"));
+        }
     }
     if meta.len() > max_bytes {
         return Err(format!(
@@ -2428,6 +2469,9 @@ fn run_cli_attest(args: &[String]) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+const MAX_AUDIT_RS_DEPTH: usize = 64;
+const MAX_AUDIT_RS_FILES: usize = 16_384;
+
 fn read_regular_text_bounded(path: &Path, label: &str, max_bytes: u64) -> Result<String, String> {
     ensure_existing_regular_file(path, label)?;
     let meta = fs::symlink_metadata(path).map_err(|e| format!("cannot stat '{label}': {e}"))?;
@@ -2439,11 +2483,27 @@ fn read_regular_text_bounded(path: &Path, label: &str, max_bytes: u64) -> Result
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow());
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
     }
     let mut file = opts
         .open(path)
         .map_err(|e| format!("cannot open '{label}': {e}"))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| format!("cannot inspect opened '{label}': {e}"))?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!("'{label}' must be a regular non-symlink file"));
+    }
+    if fmeta.len() > max_bytes {
+        return Err(format!("'{label}' exceeds {max_bytes} byte cap"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (fmeta.dev(), fmeta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!("'{label}' changed between stat and open"));
+        }
+    }
     let mut buf = Vec::new();
     (&mut file)
         .take(max_bytes + 1)
@@ -2456,6 +2516,31 @@ fn read_regular_text_bounded(path: &Path, label: &str, max_bytes: u64) -> Result
 }
 
 fn collect_rs_files_under(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let meta = match fs::symlink_metadata(dir) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("cannot inspect '{}': {e}", dir.display())),
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(format!(
+            "audit directory '{}' must be a real non-symlink directory",
+            dir.display()
+        ));
+    }
+    collect_rs_files_under_depth(dir, 0, out)
+}
+
+fn collect_rs_files_under_depth(
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    if depth > MAX_AUDIT_RS_DEPTH {
+        return Err(format!(
+            "audit directory depth exceeds {MAX_AUDIT_RS_DEPTH} at '{}'",
+            dir.display()
+        ));
+    }
     let entries = match fs::read_dir(dir) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -2474,10 +2559,15 @@ fn collect_rs_files_under(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), Stri
             continue;
         }
         if meta.file_type().is_dir() {
-            collect_rs_files_under(&path, out)?;
+            collect_rs_files_under_depth(&path, depth + 1, out)?;
         } else if meta.file_type().is_file()
             && path.extension().and_then(|s| s.to_str()) == Some("rs")
         {
+            if out.len() >= MAX_AUDIT_RS_FILES {
+                return Err(format!(
+                    "audit Rust file count exceeds {MAX_AUDIT_RS_FILES}"
+                ));
+            }
             out.push(path);
         }
     }
@@ -2676,4 +2766,81 @@ fn run_cli_miri(args: &[String]) -> Result<ExitCode, String> {
     } else {
         ExitCode::FAILURE
     })
+}
+
+#[cfg(test)]
+mod batch_af_tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "srx-verify-cli-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {}: {e}", dir.display()));
+        dir
+    }
+
+    #[test]
+    fn bounded_readers_enforce_caps_and_reject_symlinks() {
+        let dir = temp_dir("readers");
+        let ok_file = dir.join("ok.txt");
+        fs::write(&ok_file, b"hello").unwrap_or_else(|e| panic!("write ok: {e}"));
+        assert_eq!(read_capped_file(&ok_file, 16, "ok"), Ok(b"hello".to_vec()));
+        assert_eq!(
+            read_regular_text_bounded(&ok_file, "ok", 16),
+            Ok("hello".to_owned())
+        );
+        assert!(read_capped_file(&ok_file, 4, "ok").is_err());
+        assert!(read_regular_text_bounded(&ok_file, "ok", 4).is_err());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link = dir.join("link.txt");
+            symlink(&ok_file, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+            assert!(read_capped_file(&link, 16, "link").is_err());
+            assert!(read_regular_text_bounded(&link, "link", 16).is_err());
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn collect_rs_files_under_skips_symlinks_rejects_symlink_root_and_bounds_depth() {
+        let dir = temp_dir("audit");
+        let real_rs = dir.join("lib.rs");
+        fs::write(&real_rs, b"pub fn ok() {}\n").unwrap_or_else(|e| panic!("write rs: {e}"));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link_rs = dir.join("link.rs");
+            symlink(&real_rs, &link_rs).unwrap_or_else(|e| panic!("symlink rs: {e}"));
+            let mut found = Vec::new();
+            collect_rs_files_under(&dir, &mut found)
+                .unwrap_or_else(|e| panic!("collect_rs_files_under: {e}"));
+            assert_eq!(found, vec![real_rs.clone()]);
+
+            let link_dir = dir.join("link_root");
+            symlink(&dir, &link_dir).unwrap_or_else(|e| panic!("symlink dir: {e}"));
+            let mut bad = Vec::new();
+            assert!(collect_rs_files_under(&link_dir, &mut bad).is_err());
+        }
+
+        // Deep nesting beyond MAX_AUDIT_RS_DEPTH must fail closed.
+        let mut deep = dir.join("deep");
+        for i in 0..=(MAX_AUDIT_RS_DEPTH + 1) {
+            deep = deep.join(format!("d{i}"));
+        }
+        fs::create_dir_all(&deep).unwrap_or_else(|e| panic!("mkdir deep: {e}"));
+        let mut deep_out = Vec::new();
+        assert!(collect_rs_files_under(&dir.join("deep"), &mut deep_out).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
