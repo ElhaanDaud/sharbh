@@ -220,10 +220,10 @@ flowchart LR
 
 The public workspace keeps `44` crates plus `12` excluded standalone crates (including `srx-xtask`). Existing seams stay ungated: `check_zero_entitlement_boundary` (`crates/srx-xtask/src/validate.rs:793-821`; `SharbhDev/hub` scan planned), `CMD_AUDIT_EXPORT` (`0x0076`), `CMD_DIAG_BUNDLE` (`0x0077`, strictly manual opt-in), `DaemonStatus` digests (`crates/srxd/src/lib.rs:212-235`), frozen `7`-table `srx-audit.db` (`crates/srx-store/src/ddl.rs:1155-1354`), `FsMdmPolicyLoader` (`crates/srx-kernel/src/mdm.rs:10-494`), and default `EgressTier::AirgapLocal = 0`. Note: `srxd` has no `srx-advisory.db` reader beyond `probe_advisory_db_sha256` today.
 
-* **`SEAM-01` (Pre-`v1.0.0` Phase B):** Remove `16 MiB` `std::fs::read` cap in `crates/srxd/src/lib.rs:146,177-195` using streaming `SHA-256` (helper in `srx-policy`) with `O_NOFOLLOW`, verified once during atomic CAS import into a digest-addressed read-only path (no mutable `(mtime, len, ino)` cache).
-* **`SEAM-02` (`OQ-B2` Deferred — Not a Pre-`v1.0.0` Edit):** `BLAKE3` is a **cryptographic, non-FIPS** hash used in active code (`ddl.rs:1144`, `daemon_rpc.rs:2273-2280`, `llm.rs:33`, `ADR-0015`, `adr/0022-mesh.md:27`, and `ADR-0010` 48-byte QR XOF). Under `ADD-FIPS` (funded anchor PO), align to an [ADR-0010](../adr/0010-pqc.md) FIPS 180-4/202 digest allowlist (`SHA-256`, `SHA-384`, `SHA-512`, `SHA3-256`, `SHAKE256`), choose `aws-lc-rs/fips` vs. OS-native FIPS (`OQ-B2`), and exempt separately attested `ADD-FIPS` builds from byte-identical diff against the default `ring`/`libcrux` tag.
-* **`SEAM-03` (Deferred to `H2` `specs/` PR):** Use free opcode space (`0x00B3..=0x00CF` or `0x0200+`) for reload/freeze IPC, multi-sig `OrgMdm` envelope, dual-anchor lease (`not_after_ns` + `policy_epoch` + `max_wall_ns`), capability-segmented grace defaults, `1-of-3` selector cap, freeze-sticky precedence, and `2-of-3` lost-key break-glass rotation.
-* **`SEAM-04` (Deferred to `H2` `specs/` PR):** Reuse existing `compute_receipts.ext_jcs` (`64 KiB`, `ddl.rs:1302`, alongside `X-Srx-Route-Attestation`) via a versioned `v1` FinOps JSON namespace, plus an `srx-kernel.db` rollback anchor and `EXT_TAG_TRACE_CTX` (`0x0001`, `24` raw bytes) W3C mapping.
+* **`SEAM-01` (Landed — Pre-`v1.0.0` Phase B):** Removed `16 MiB` heap `std::fs::read` cap in `crates/srxd/src/lib.rs` and `crates/srx/src/audit.rs` (`MAX_ADVISORY_DB_BYTES = 512 MiB`). Both use `O_NOFOLLOW` streaming `SHA-256` (`srx_policy::sha256_hex_lower_reader`) with atomic CAS import into read-only mode `0o400` blobs (`advisory-cas/<sha256>.db`). Verified with Unix E2E, CLI parity, and cross-platform RPC swap tests.
+* **`SEAM-02` (`OQ-B2` Deferred — Not a Pre-`v1.0.0` Edit):** `BLAKE3` is a **cryptographic, non-FIPS** hash used in active code (`ddl.rs:1144`, `daemon_rpc.rs:2273-2280`, `llm.rs:33`, `ADR-0015`, `adr/0022-mesh.md:27`, and `ADR-0010` 48-byte QR XOF). Under `ADD-FIPS` (funded anchor PO), align to an [ADR-0010](../adr/0010-pqc.md) FIPS 180-4/202 digest allowlist (`SHA-256`, `SHA-384`, `SHA-512`, `SHA3-256`, `SHAKE256`), choose `aws-lc-rs/fips` vs. OS-native FIPS (`OQ-B2`), and exempt separately attested `ADD-FIPS` builds from byte-identical diff against the default `ring`/`libcrux` tag (see [verify.md](../specs/verify.md) §3.4 Gate 4).
+* **`SEAM-03` (Specs Landed — Code Deferred to `H2`):** Normative wire, storage, and policy contracts are reserved in [proto.md](../specs/proto.md) §3.3.2 (`0x00B3..=0x00B6`), [kernel.md](../specs/kernel.md) §3.2.5 (`KERNEL_V8_USER_VERSION = 8` `org_policy_state`, dual-anchor lease, sticky freeze precedence), and [sandbox.md](../specs/sandbox.md) §3.3.1 (`2-of-3` overlay, `1-of-3` freeze selector cap, `2-of-3` break-glass rotation).
+* **`SEAM-04` (Specs Landed — Code Deferred to `H2`):** Normative contracts are reserved in [kernel.md](../specs/kernel.md) §3.2.5 (`compute_receipts.ext_jcs` `"srx_finops_v1"` namespace, `65_536`-byte fail-closed cap, rollback anchor) and [proto.md](../specs/proto.md) §3.3.2 (`EXT_TAG_TRACE_CTX` W3C `traceparent` mapping).
 
 ### 4. Deployment, Custody, and Origin Isolation Matrix
 
@@ -474,23 +474,23 @@ Base directory for relative paths below: `design/` (run all edits in dedicated G
 
 ### 2. Minimal Pre-`v1.0.0` Seam & Gate Work (Phase B)
 
-11. **`../crates/srxd/src/lib.rs` and `../crates/srx-policy/src/` (Modify — `SEAM-01`)**
-    * **Scope:** `MAX_ADVISORY_DB_BYTES` (`srxd/src/lib.rs:146`) and `probe_advisory_db_sha256` (`srxd/src/lib.rs:177-195`).
-    * **Action:** Add a streaming `SHA-256` helper in `srx-policy` with `O_NOFOLLOW` regular-file verification. Import `srx-advisory.db` atomically into a digest-addressed read-only path (no mutable `(mtime, len, ino)` cache) to keep `srxd` under `50 MB` idle RSS.
-12. **`../crates/srxd/tests/enterprise_e2e.rs` (Modify — `SEAM-01` E2E)**
-    * **Scope:** Live Unix socket E2E tests (`#[cfg(unix)]`).
-    * **Action:** Add a `>32 MiB` synthetic `srx-advisory.db` streaming test, symlink/FIFO rejection test, and digest-swap verification test. Track Windows Named Pipe parity in a separate issue.
+11. **`../crates/srxd/src/lib.rs`, `../crates/srx-policy/src/`, and `../crates/srx/src/audit.rs` (Done — `SEAM-01`)**
+    * **Scope:** `MAX_ADVISORY_DB_BYTES` (`512 MiB`), `probe_advisory_db_sha256`, and `import_advisory_db_atomic`.
+    * **Action:** Landed streaming `SHA-256` (`sha256_hex_lower_reader`) with `O_NOFOLLOW` regular-file checks and atomic read-only CAS import (`advisory-cas/<sha256>.db`).
+12. **`../crates/srxd/tests/enterprise_e2e.rs` and `../crates/srx/tests/enterprise_cli.rs` (Done — `SEAM-01` E2E)**
+    * **Scope:** Unix UDS E2E tests, CLI parity test, and cross-platform RPC dispatch test.
+    * **Action:** Landed `>32 MiB` synthetic `srx-advisory.db` streaming test, symlink/FIFO rejection, live digest-swap test, and cross-platform `DaemonRuntime::handle_rpc` test (Linux, macOS, Windows).
 13. **`../deny.toml` and `../crates/srx-verify/src/sbom.rs` (Verify Only — `SEAM-02` deferred to `OQ-B2`)**
     * **Scope:** `deny.toml:78-81` (`openssl-sys`, `native-tls`, `aws-lc-rs`, `aws-lc-sys`), `deny.toml:106-110` (`[sources]`, `allow-git = []`), `sbom.rs:29-32,73-78`.
     * **Action:** Keep existing bans in place. Note `sbom.rs` checks SPDX, components, and symbols (not hash algorithms). Create `deny-fips.toml` inside `SharbhDev/sharbh-enterprise` only after `OQ-B2` closes.
-14. **`../crates/srx-xtask/src/validate.rs` (Deferred Note — Item 15)**
+14. **`../crates/srx-xtask/src/validate.rs` (Spec Landed — Tool Code Deferred)**
     * **Scope:** `check_zero_entitlement_boundary` (`validate.rs:793-821`; currently skips `tests/`, `benches/`, `build.rs`).
-    * **Action:** Rely on `deny.toml:106-110` for source allowlists today. Author a dedicated `srx-xtask` spec before coding any cross-OS reproducible-build signature-strip diff tool.
+    * **Action:** Rely on `deny.toml:106-110` for source allowlists today. Normative cross-OS reproducible-build signature-strip diff contract is landed in [verify.md](../specs/verify.md) §3.4 Gate 4; tool code waits for a dedicated PR.
 15. **`../crates/srx-xtask/src/sn.rs` and `../prangri/.srx/gates.yaml` (Modify when Act-2 Proof Runs)**
     * **Scope:** `check_bench_model_prereq` (`sn.rs:198-206`, `venture.md:113`: `N >= 3`, `30–50` tasks) and `G14-HW-PI-ZERO` (`status: "planned"`).
     * **Action:** Wire `sn.rs` to the `Shulni` benchmark runner spec to unlock `M4` (`G0`, `G2`, `G14`) for `SN-*` SKUs. Update `G14-HW-PI-ZERO` to `measured` upon physical Pi Zero 2 W receipt (unlocks `PN-SBC`; `PN-HMI` also requires `M4`).
 
-*(Note: `SEAM-03` and `SEAM-04` are deferred out of Phase B into dedicated `H2` `specs/` PRs using free opcodes `0x00B3..=0x00CF` / `0x0200+` and existing `compute_receipts.ext_jcs`.)*
+*(Note: `SEAM-03` and `SEAM-04` specs are landed in [proto.md](../specs/proto.md) §3.3.2, [kernel.md](../specs/kernel.md) §3.2.5, and [sandbox.md](../specs/sandbox.md) §3.3.1; code implementation stays deferred to `H2`.)*
 
 ### 3. Planned Private Repository (`SharbhDev/sharbh-enterprise`, Created After Pilot `#1` LOI)
 

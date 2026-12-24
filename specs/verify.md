@@ -771,6 +771,32 @@ Attestation rules:
 * Invoke pinned `/usr/bin/ssh-keygen -Y verify` with `shell=False`, scrubbed environment, explicit `-n <namespace>`, and a single-use replay store outside the target workspace.
 * Load verified `.wasm` and `SKILL.md` bundles directly from immutable CAS file descriptors (`O_RDONLY | O_NOFOLLOW`).
 
+#### Gate 4: Cross-OS Reproducible-Build Signature-Strip Diff Contract (`srx-xtask`)
+
+This section defines the planned contract for a future `cargo xtask release verify-repro` subcommand. Do not implement this diff tool until a dedicated PR tracks the work (see [design/enterprise.md](../design/enterprise.md)).
+
+**Build determinism baseline:**
+
+* Pin the Rust toolchain in `rust-toolchain.toml` and require `cargo build --locked`.
+* Set `SOURCE_DATE_EPOCH` to the Unix timestamp of the tagged release commit.
+* Pass `--remap-path-prefix` flags to scrub workspace and Cargo home paths from binaries.
+* Forbid unstable `-Z` compiler flags on default public release tags.
+
+**Per-OS signature-strip normalization before byte diff:**
+
+* **Linux (`ELF`):** Store release signatures in detached `.sigstore.json` and `.minisig` or SSH bundles. Compare stripped `ELF` binaries directly with zero header edits.
+* **macOS (`Mach-O`):** Parse the `Mach-O` header and load commands in pure Rust. Remove `LC_CODE_SIGNATURE` and its `__LINKEDIT` signature blob. Update `ncmds`, `sizeofcmds`, and `__LINKEDIT` `filesize` and `vmsize`, then compare bytes. Reject binaries with extra unsigned trailing bytes outside `LC_CODE_SIGNATURE`.
+* **Windows (`PE/COFF`):** Parse the `PE32+` optional header in pure Rust. Zero `IMAGE_DIRECTORY_ENTRY_SECURITY` (`DataDirectory[4]`) offset and size, remove the Authenticode certificate table tail, recompute the optional header checksum, and compare bytes. Reject extra trailing bytes outside the certificate table.
+
+**Exemption for `ADD-FIPS` (`OQ-B2`):**
+
+* Separately attested `ADD-FIPS` binaries (`SharbhDev/sharbh-enterprise`) verify against their own FIPS tag and manifest. They stay exempt from byte-identical diff against the default `ring` or `libcrux` public tag.
+
+**Fail-closed exit contract:**
+
+* Return a non-zero exit code on malformed headers, residual trailing bytes, or post-strip `SHA-256` mismatch.
+* Emit a deterministic JSON summary with pre-strip digest, post-strip digest, and stripped byte range.
+
 ### 3.5 External Benchmark CI Hooks
 
 CI runs three external evaluation suites out-of-process as `Interop` jobs:
