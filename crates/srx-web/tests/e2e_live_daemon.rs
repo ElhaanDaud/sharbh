@@ -2296,6 +2296,152 @@ done\n",
         let _ = fs::remove_dir_all(&work_dir);
     }
 
+    #[test]
+    fn live_srxd_web_ssr_plugin_controls_rbac_and_lifecycle() {
+        use srx_proto::{PluginInstallReq, TrustRank, rpc_kind};
+        let srxd_bin = find_srxd();
+        let state_dir = temp_dir("pssr");
+        let work_dir = temp_dir("pwk");
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &state_dir.to_string_lossy(),
+                    "--workspace",
+                    &work_dir.to_string_lossy(),
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+        let sock_path = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !sock_path.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(sock_path.exists(), "srxd client.sock did not appear");
+
+        let server = Arc::new(
+            WebServer::bind(WebSecurityConfig {
+                bind: "127.0.0.1:0".to_owned(),
+                root_dir: None,
+                workspace_dir: Some(work_dir.clone()),
+                state_dir: Some(state_dir.clone()),
+                relay_urls: Vec::new(),
+                egress: EgressTier::AirgapLocal,
+                allow_remote: false,
+            })
+            .unwrap_or_else(|e| panic!("bind web server: {e}")),
+        );
+        let addr = server.local_addr();
+
+        // Install an active plugin directly over srxd IPC.
+        let mut rpc = LocalRpcClient::connect(&sock_path, SocketPlane::Client)
+            .unwrap_or_else(|e| panic!("connect srxd client.sock: {e}"));
+        let digest = format!("blake3:{}", "aa".repeat(32));
+        let install_body = serde_json::to_vec(&PluginInstallReq {
+            plugin_id: "demo/ssr-e2e".to_owned(),
+            bundle_cas_digest: digest,
+            manifest_jcs_sha256: format!("sha256:{}", "bb".repeat(32)),
+            scope: "UserGlobal".to_owned(),
+            trust_rank: TrustRank::VerifiedArtifact,
+            license_spdx: "Apache-2.0".to_owned(),
+            source_uri: "file:///tmp/ssr-e2e".to_owned(),
+            tap_id: None,
+            activate: true,
+        })
+        .unwrap_or_default();
+        rpc.call_raw(rpc_kind::PLUGIN_INSTALL, install_body)
+            .unwrap_or_else(|e| panic!("PLUGIN_INSTALL: {e}"));
+
+        // Pair Operator + Observer sessions.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_page = send_http(addr, "POST", "/pair/local", &[], "");
+        let _ = h.join();
+        assert_eq!(op_page.status, 200);
+        assert!(op_page.body.contains("data-role=\"operator\""));
+        assert!(
+            op_page
+                .body
+                .contains("action=\"/workspace/daemon/plugins/disable\"")
+        );
+        assert!(!op_page.body.to_ascii_lowercase().contains("<script"));
+        let op_token = extract_form_token(&op_page.body);
+        let op_bearer = format!("Bearer {op_token}");
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let inv = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/invite",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"role":"Observer","ttl_secs":60}"#,
+        );
+        let _ = h.join();
+        assert_eq!(inv.status, 200);
+        let iv: Value = serde_json::from_str(&inv.body).unwrap_or_default();
+        let handoff = iv["handoff_path"].as_str().unwrap_or("").to_owned();
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_page = send_http(addr, "POST", &handoff, &[], "");
+        let _ = h.join();
+        assert_eq!(obs_page.status, 200);
+        assert!(!obs_page.body.contains("data-role=\"operator\""));
+        assert!(
+            !obs_page
+                .body
+                .contains("action=\"/workspace/daemon/plugins/disable\"")
+        );
+        let obs_token = extract_form_token(&obs_page.body);
+
+        // Observer form POST is rejected with 403.
+        let obs_form = format!("session_token={obs_token}&plugin_id=demo%2Fssr-e2e");
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_dis = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/plugins/disable",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &obs_form,
+        );
+        let _ = h.join();
+        assert_eq!(obs_dis.status, 403, "{}", obs_dis.body);
+
+        // Operator zero-JS SSR forms drive Disable -> Enable -> Revoke -> Remove.
+        let op_form = format!("session_token={op_token}&plugin_id=demo%2Fssr-e2e");
+        for (path, expected_state) in [
+            ("/workspace/daemon/plugins/disable", "Disabled"),
+            ("/workspace/daemon/plugins/enable", "Active"),
+            ("/workspace/daemon/plugins/revoke", "Revoked"),
+            ("/workspace/daemon/plugins/remove", "Purged"),
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let resp = send_http(
+                addr,
+                "POST",
+                path,
+                &[("Content-Type", "application/x-www-form-urlencoded")],
+                &op_form,
+            );
+            let _ = h.join();
+            assert_eq!(resp.status, 200, "{path}: {}", resp.body);
+            assert!(
+                resp.body.contains(expected_state),
+                "{path} missing {expected_state}: {}",
+                resp.body
+            );
+            assert!(
+                !resp.body.to_ascii_lowercase().contains("<script"),
+                "{path} emitted script tag"
+            );
+        }
+
+        drop(_srxd);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
+
     fn write_signed_marketplace_cache(state_dir: &std::path::Path, expires_utc_secs: i64) {
         use ed25519_dalek::SigningKey;
         use srx_policy::hub::{mirror_locator, sha256_hex_lower, sign_dsse_envelope};

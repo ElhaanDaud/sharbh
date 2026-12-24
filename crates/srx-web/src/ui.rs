@@ -1020,10 +1020,7 @@ pub fn render_mesh_status_badge_html(egress: EgressTier, banner: &MeshBannerStat
     } else {
         "badge-info"
     };
-    format!(
-        "<span class=\"badge {cls}\">{}</span>",
-        html_escape(&label)
-    )
+    format!("<span class=\"badge {cls}\">{}</span>", html_escape(&label))
 }
 
 /// Renders a read-only compute-mesh disclosure card (zero `<form>`, zero `<script>`).
@@ -2429,10 +2426,13 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     );
     let plugins_panel_html = format!(
         "<div class=\"card-spacer\">{}</div>",
-        render_plugin_catalog_html(
+        render_plugin_workspace_panel_html(
             view.daemon.plugins_safe_mode,
             &view.daemon.plugins,
-            &view.daemon.plugin_slots
+            &view.daemon.plugin_slots,
+            &tok,
+            &cur_dir_esc,
+            is_operator,
         )
     );
     let worker_summary_html = format!(
@@ -4348,6 +4348,61 @@ pub fn render_plugin_catalog_html(
     out
 }
 
+fn render_plugin_workspace_panel_html(
+    safe_mode: bool,
+    plugins: &[srx_proto::PluginSummaryDto],
+    slots: &[srx_proto::UiSlotTree],
+    tok: &str,
+    cur_dir_esc: &str,
+    is_operator: bool,
+) -> String {
+    let mut out = render_plugin_catalog_html(safe_mode, plugins, slots);
+    if !is_operator || plugins.is_empty() {
+        return out;
+    }
+    out.push_str("<div class=\"plugin-controls\" data-role=\"operator\">");
+    for p in plugins {
+        let id_esc = html_escape(&p.plugin_id);
+        let hidden = format!(
+            "<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"plugin_id\" value=\"{id_esc}\">"
+        );
+        out.push_str(&format!(
+            "<div class=\"plugin-control-row\" data-plugin-id=\"{id_esc}\"><span>{id_esc}</span>"
+        ));
+        match p.state {
+            srx_proto::PluginLifecycleState::Active => {
+                out.push_str(&format!(
+                    "<form method=\"post\" action=\"/workspace/daemon/plugins/disable\">{hidden}<button type=\"submit\">Disable</button></form>\
+<form method=\"post\" action=\"/workspace/daemon/plugins/revoke\">{hidden}<button type=\"submit\">Revoke</button></form>\
+<form method=\"post\" action=\"/workspace/daemon/plugins/remove\">{hidden}<button type=\"submit\">Remove</button></form>"
+                ));
+            }
+            srx_proto::PluginLifecycleState::Revoked
+            | srx_proto::PluginLifecycleState::Quarantined => {
+                out.push_str(&format!(
+                    "<form method=\"post\" action=\"/workspace/daemon/plugins/remove\">{hidden}<button type=\"submit\">Remove</button></form>"
+                ));
+            }
+            _ => {
+                if !safe_mode {
+                    out.push_str(&format!(
+                        "<form method=\"post\" action=\"/workspace/daemon/plugins/enable\">{hidden}<button type=\"submit\">Enable</button></form>"
+                    ));
+                }
+                out.push_str(&format!(
+                    "<form method=\"post\" action=\"/workspace/daemon/plugins/revoke\">{hidden}<button type=\"submit\">Revoke</button></form>\
+<form method=\"post\" action=\"/workspace/daemon/plugins/remove\">{hidden}<button type=\"submit\">Remove</button></form>"
+                ));
+            }
+        }
+        out.push_str("</div>");
+    }
+    out.push_str("</div>");
+    out
+}
+
 /// Renders a strictly read-only `TvKiosk` approval notice chip with zero buttons (`FF-080`, `inv-11b`).
 pub fn render_tv_plugin_approval_chip_html(prompt: &srx_kit::PluginApprovalPrompt) -> String {
     let plan =
@@ -4577,6 +4632,58 @@ mod plugin_ui_tests {
         let chip = render_tv_plugin_approval_chip_html(&prompt);
         assert!(chip.contains("data-can-approve=\"false\""));
         assert!(!chip.contains("<button"));
+    }
+
+    #[test]
+    fn renders_zero_js_ssr_plugin_controls_for_operator_only() {
+        let mk = |id: &str, state: PluginLifecycleState| PluginSummaryDto {
+            plugin_id: id.to_owned(),
+            bundle_cas_digest: "blake3:aa".to_owned(),
+            scope: "UserGlobal".to_owned(),
+            state,
+            trust_rank: TrustRank::VerifiedArtifact,
+            license_spdx: "Apache-2.0".to_owned(),
+            source_uri: "file:///tmp/plug".to_owned(),
+            tap_id: None,
+            crl_state: PluginCrlState::Fresh,
+        };
+        let active = vec![mk("acme/active", PluginLifecycleState::Active)];
+        let disabled = vec![mk("acme/disabled", PluginLifecycleState::Disabled)];
+        let revoked = vec![mk("acme/revoked", PluginLifecycleState::Revoked)];
+        let quarantined = vec![mk("acme/quar", PluginLifecycleState::Quarantined)];
+
+        let obs = render_plugin_workspace_panel_html(false, &active, &[], "tok", "", false);
+        assert!(!obs.contains("<form"));
+        assert!(!obs.contains("<button"));
+        assert!(!obs.contains("<script"));
+
+        let op_active = render_plugin_workspace_panel_html(false, &active, &[], "tok", "", true);
+        assert!(op_active.contains("action=\"/workspace/daemon/plugins/disable\""));
+        assert!(op_active.contains("action=\"/workspace/daemon/plugins/revoke\""));
+        assert!(op_active.contains("action=\"/workspace/daemon/plugins/remove\""));
+        assert!(!op_active.contains("action=\"/workspace/daemon/plugins/enable\""));
+        assert!(!op_active.contains("<script"));
+
+        let op_disabled =
+            render_plugin_workspace_panel_html(false, &disabled, &[], "tok", "", true);
+        assert!(op_disabled.contains("action=\"/workspace/daemon/plugins/enable\""));
+        assert!(op_disabled.contains("action=\"/workspace/daemon/plugins/revoke\""));
+        assert!(op_disabled.contains("action=\"/workspace/daemon/plugins/remove\""));
+        assert!(!op_disabled.contains("<script"));
+
+        let op_disabled_safe =
+            render_plugin_workspace_panel_html(true, &disabled, &[], "tok", "", true);
+        assert!(!op_disabled_safe.contains("action=\"/workspace/daemon/plugins/enable\""));
+        assert!(!op_disabled_safe.contains("<script"));
+
+        for items in [&revoked, &quarantined] {
+            let html = render_plugin_workspace_panel_html(false, items, &[], "tok", "", true);
+            assert!(html.contains("action=\"/workspace/daemon/plugins/remove\""));
+            assert!(!html.contains("action=\"/workspace/daemon/plugins/enable\""));
+            assert!(!html.contains("action=\"/workspace/daemon/plugins/disable\""));
+            assert!(!html.contains("action=\"/workspace/daemon/plugins/revoke\""));
+            assert!(!html.contains("<script"));
+        }
     }
 
     #[test]

@@ -19,17 +19,17 @@ use crate::daemon::{
     list_daemon_plan_items, list_daemon_plugin_slots, list_daemon_plugins, list_daemon_schedules,
     list_daemon_subagents, list_daemon_thread_checkpoints, list_daemon_thread_queue,
     list_daemon_threads, manage_daemon_machine, message_daemon_subagent, move_daemon_chat,
-    mutate_daemon_plan,
-    push_daemon_thread_queue, push_daemon_worktree, query_daemon_mcp_grants,
-    query_daemon_mcp_status, query_daemon_mesh_banner, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
-    remove_daemon_plugin, remove_daemon_worktree, resolve_daemon_gate, revert_daemon_chat,
-    revert_daemon_thread_checkpoint, revoke_daemon_mcp_tool, revoke_daemon_pair,
-    revoke_daemon_plugin, run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
-    run_daemon_verify_self_test, sanitize_terminal_output, search_daemon_marketplace,
-    send_daemon_chat_prompt, spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop,
-    stream_daemon_swarm_events, switch_daemon_thread_model, sync_daemon_pins,
-    toggle_daemon_schedule, update_daemon_run, update_daemon_settings, update_daemon_worktree_card,
-    validate_mesh_intent, voice_daemon_session, write_daemon_session,
+    mutate_daemon_plan, push_daemon_thread_queue, push_daemon_worktree, query_daemon_mcp_grants,
+    query_daemon_mcp_status, query_daemon_mesh_banner, query_daemon_snapshot,
+    query_daemon_swarm_events, read_daemon_session, remove_daemon_plugin, remove_daemon_worktree,
+    resolve_daemon_gate, revert_daemon_chat, revert_daemon_thread_checkpoint,
+    revoke_daemon_mcp_tool, revoke_daemon_pair, revoke_daemon_plugin, run_daemon_mcp_probe,
+    run_daemon_relay_probe, run_daemon_schedule_now, run_daemon_verify_self_test,
+    sanitize_terminal_output, search_daemon_marketplace, send_daemon_chat_prompt,
+    spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop, stream_daemon_swarm_events,
+    switch_daemon_thread_model, sync_daemon_pins, toggle_daemon_schedule, update_daemon_run,
+    update_daemon_settings, update_daemon_worktree_card, validate_mesh_intent,
+    voice_daemon_session, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::market::{
@@ -9352,7 +9352,11 @@ fn dispatch(
         | ("POST", "/workspace/daemon/browser/snapshot")
         | ("POST", "/workspace/daemon/browser/act")
         | ("POST", "/workspace/daemon/fork")
-        | ("POST", "/workspace/daemon/settings") => {
+        | ("POST", "/workspace/daemon/settings")
+        | ("POST", "/workspace/daemon/plugins/enable")
+        | ("POST", "/workspace/daemon/plugins/disable")
+        | ("POST", "/workspace/daemon/plugins/revoke")
+        | ("POST", "/workspace/daemon/plugins/remove") => {
             let form = parse_form(&req.body);
             let Some(token) = form.get("session_token").map(String::as_str) else {
                 return HttpResponse::html(
@@ -10010,6 +10014,205 @@ fn dispatch(
                                 ),
                             ),
                             Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/plugins/enable" => {
+                        let plugin_id = form.get("plugin_id").map(String::as_str).unwrap_or("");
+                        if !is_valid_plugin_id_param(plugin_id) {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "ssr_plugin_enable",
+                                &session.role,
+                                plugin_id,
+                                "DENY",
+                            );
+                            ("alert-bad", "Invalid plugin_id.".to_owned())
+                        } else {
+                            match enable_daemon_plugin(sd, plugin_id) {
+                                Ok(r) => {
+                                    record_audit(
+                                        auth,
+                                        now_ns,
+                                        "ssr_plugin_enable",
+                                        &session.role,
+                                        &r.plugin_id,
+                                        "OK",
+                                    );
+                                    (
+                                        "alert-ok",
+                                        format!(
+                                            "Enabled plugin {} ({}).",
+                                            r.plugin_id,
+                                            r.state.as_str()
+                                        ),
+                                    )
+                                }
+                                Err(e) => {
+                                    record_audit(
+                                        auth,
+                                        now_ns,
+                                        "ssr_plugin_enable",
+                                        &session.role,
+                                        plugin_id,
+                                        "DENY",
+                                    );
+                                    ("alert-bad", e.to_string())
+                                }
+                            }
+                        }
+                    }
+                    "/workspace/daemon/plugins/disable" => {
+                        let plugin_id = form.get("plugin_id").map(String::as_str).unwrap_or("");
+                        if !is_valid_plugin_id_param(plugin_id) {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "ssr_plugin_disable",
+                                &session.role,
+                                plugin_id,
+                                "DENY",
+                            );
+                            ("alert-bad", "Invalid plugin_id.".to_owned())
+                        } else {
+                            match disable_daemon_plugin(sd, plugin_id) {
+                                Ok(r) => {
+                                    record_audit(
+                                        auth,
+                                        now_ns,
+                                        "ssr_plugin_disable",
+                                        &session.role,
+                                        &r.plugin_id,
+                                        "OK",
+                                    );
+                                    (
+                                        "alert-ok",
+                                        format!(
+                                            "Disabled plugin {} ({}).",
+                                            r.plugin_id,
+                                            r.state.as_str()
+                                        ),
+                                    )
+                                }
+                                Err(e) => {
+                                    record_audit(
+                                        auth,
+                                        now_ns,
+                                        "ssr_plugin_disable",
+                                        &session.role,
+                                        plugin_id,
+                                        "DENY",
+                                    );
+                                    ("alert-bad", e.to_string())
+                                }
+                            }
+                        }
+                    }
+                    "/workspace/daemon/plugins/revoke" => {
+                        let plugin_id = form.get("plugin_id").map(String::as_str).unwrap_or("");
+                        let reason = form
+                            .get("reason")
+                            .map(|s| s.trim())
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or("web-ssr-revoke");
+                        if !is_valid_plugin_id_param(plugin_id) {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "ssr_plugin_revoke",
+                                &session.role,
+                                plugin_id,
+                                "DENY",
+                            );
+                            ("alert-bad", "Invalid plugin_id.".to_owned())
+                        } else if reason.len() > 256 || reason.chars().any(|c| c.is_control()) {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "ssr_plugin_revoke",
+                                &session.role,
+                                plugin_id,
+                                "DENY",
+                            );
+                            ("alert-bad", "Invalid revoke reason.".to_owned())
+                        } else {
+                            match revoke_daemon_plugin(sd, plugin_id, reason, 1) {
+                                Ok(r) => {
+                                    record_audit(
+                                        auth,
+                                        now_ns,
+                                        "ssr_plugin_revoke",
+                                        &session.role,
+                                        &r.plugin_id,
+                                        "OK",
+                                    );
+                                    (
+                                        "alert-ok",
+                                        format!(
+                                            "Revoked plugin {} ({}).",
+                                            r.plugin_id,
+                                            r.state.as_str()
+                                        ),
+                                    )
+                                }
+                                Err(e) => {
+                                    record_audit(
+                                        auth,
+                                        now_ns,
+                                        "ssr_plugin_revoke",
+                                        &session.role,
+                                        plugin_id,
+                                        "DENY",
+                                    );
+                                    ("alert-bad", e.to_string())
+                                }
+                            }
+                        }
+                    }
+                    "/workspace/daemon/plugins/remove" => {
+                        let plugin_id = form.get("plugin_id").map(String::as_str).unwrap_or("");
+                        if !is_valid_plugin_id_param(plugin_id) {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "ssr_plugin_remove",
+                                &session.role,
+                                plugin_id,
+                                "DENY",
+                            );
+                            ("alert-bad", "Invalid plugin_id.".to_owned())
+                        } else {
+                            match remove_daemon_plugin(sd, plugin_id) {
+                                Ok(r) => {
+                                    record_audit(
+                                        auth,
+                                        now_ns,
+                                        "ssr_plugin_remove",
+                                        &session.role,
+                                        &r.plugin_id,
+                                        "OK",
+                                    );
+                                    (
+                                        "alert-ok",
+                                        format!(
+                                            "Removed plugin {} ({}).",
+                                            r.plugin_id,
+                                            r.state.as_str()
+                                        ),
+                                    )
+                                }
+                                Err(e) => {
+                                    record_audit(
+                                        auth,
+                                        now_ns,
+                                        "ssr_plugin_remove",
+                                        &session.role,
+                                        plugin_id,
+                                        "DENY",
+                                    );
+                                    ("alert-bad", e.to_string())
+                                }
+                            }
                         }
                     }
                     "/workspace/daemon/voice/session" => {
