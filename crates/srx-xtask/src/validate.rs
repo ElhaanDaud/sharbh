@@ -13,6 +13,7 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
     check_allowed_signers(repo_root, &mut errors);
     check_gitmodules_allowlist(repo_root, &mut errors);
     check_zero_entitlement_boundary(repo_root, &mut errors);
+    check_trinity_nx_parity(repo_root, &mut errors);
     match crate::release::check_version_consistency(repo_root) {
         Ok(ver_errors) => errors.extend(ver_errors),
         Err(e) => errors.push(e),
@@ -889,6 +890,98 @@ fn walk_zero_entitlement_rs(repo_root: &Path, dir: &Path, depth: usize, errors: 
                 ));
             }
         }
+    }
+}
+
+fn check_trinity_nx_parity(repo_root: &Path, errors: &mut Vec<String>) {
+    const CANON_CSS: &str = "crates/srx-site/assets/nx.css";
+    const CANON_RS: &str = "crates/srx-site/src/nx.rs";
+    let Ok(canon_css) = fs::read(repo_root.join(CANON_CSS)) else {
+        return;
+    };
+    let Ok(canon_rs) = fs::read(repo_root.join(CANON_RS)) else {
+        return;
+    };
+    let targets: &[(&str, &str, &str)] = &[
+        (
+            "prangri/Cargo.toml",
+            "prangri/crates/pn-site/assets/nx.css",
+            "prangri/crates/pn-site/src/core/nx.rs",
+        ),
+        (
+            "shulni/Cargo.toml",
+            "shulni/crates/sn-site/assets/nx.css",
+            "shulni/crates/sn-site/src/nx.rs",
+        ),
+    ];
+    for &(sentinel, css_rel, rs_rel) in targets {
+        if !repo_root.join(sentinel).is_file() {
+            continue;
+        }
+        match fs::read(repo_root.join(css_rel)) {
+            Ok(bytes) if bytes == canon_css => {}
+            Ok(_) => errors.push(format!(
+                "Cross-Trinity nx.css drift: '{css_rel}' differs from '{CANON_CSS}'."
+            )),
+            Err(e) => errors.push(format!("Cannot read '{css_rel}': {e}")),
+        }
+        match fs::read(repo_root.join(rs_rel)) {
+            Ok(bytes) if bytes == canon_rs => {}
+            Ok(_) => errors.push(format!(
+                "Cross-Trinity nx.rs drift: '{rs_rel}' differs from '{CANON_RS}'."
+            )),
+            Err(e) => errors.push(format!("Cannot read '{rs_rel}': {e}")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod trinity_nx_parity_tests {
+    use super::check_trinity_nx_parity;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn nx_parity_passes_on_match_and_detects_drift() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!(
+            "srx-nx-parity-{}",
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+        fs::create_dir_all(dir.join("crates/srx-site/assets"))?;
+        fs::create_dir_all(dir.join("crates/srx-site/src"))?;
+        fs::write(dir.join("crates/srx-site/assets/nx.css"), b".nx{}\n")?;
+        fs::write(dir.join("crates/srx-site/src/nx.rs"), b"pub fn ok() {}\n")?;
+
+        // Skips uninitialized submodules cleanly.
+        let mut errs = Vec::new();
+        check_trinity_nx_parity(&dir, &mut errs);
+        assert!(errs.is_empty(), "unexpected errors: {errs:?}");
+
+        // Matching submodule copies pass.
+        fs::create_dir_all(dir.join("prangri/crates/pn-site/assets"))?;
+        fs::create_dir_all(dir.join("prangri/crates/pn-site/src/core"))?;
+        fs::write(dir.join("prangri/Cargo.toml"), "[workspace]\n")?;
+        fs::write(dir.join("prangri/crates/pn-site/assets/nx.css"), b".nx{}\n")?;
+        fs::write(
+            dir.join("prangri/crates/pn-site/src/core/nx.rs"),
+            b"pub fn ok() {}\n",
+        )?;
+        let mut errs = Vec::new();
+        check_trinity_nx_parity(&dir, &mut errs);
+        assert!(errs.is_empty(), "unexpected errors: {errs:?}");
+
+        // Drifted copy fails loudly.
+        fs::write(
+            dir.join("prangri/crates/pn-site/assets/nx.css"),
+            b".drift{}\n",
+        )?;
+        let mut errs = Vec::new();
+        check_trinity_nx_parity(&dir, &mut errs);
+        assert_eq!(errs.len(), 1, "expected 1 error, got: {errs:?}");
+        assert!(errs[0].contains("nx.css drift"));
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
 

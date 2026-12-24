@@ -1043,8 +1043,8 @@ fn render_policy_studio_page(resolver: &UrlResolver) -> String {
 <label class=\"srx-studio-field\" for=\"srx-egress\"><span>Egress Tier</span>\
 <select class=\"srx-studio-select\" id=\"srx-egress\">\
 <option value=\"0\">AirgapLocal</option>\
-<option value=\"1\" selected>PinnedProxy</option>\
-<option value=\"2\">Standard</option>\
+<option value=\"1\" selected>LanVpnMesh</option>\
+<option value=\"2\">InternetRelay</option>\
 </select></label>\n\
 </div>\n\
 <div class=\"srx-studio-checks\" role=\"group\" aria-label=\"Policy context flags\">\n\
@@ -1057,7 +1057,7 @@ fn render_policy_studio_page(resolver: &UrlResolver) -> String {
 <label class=\"srx-studio-check\"><input type=\"checkbox\" id=\"srx-declass\"><span>Declassified receipt</span></label>\n\
 </div>\n\
 <p class=\"muted\" id=\"studio-status\" role=\"status\" aria-live=\"polite\">{status_text}</p>\n\
-<pre class=\"srx-studio-out\" id=\"studio-out\" tabindex=\"0\"><code>{{\n  &quot;decision&quot;: &quot;DENY&quot;,\n  &quot;principal&quot;: &quot;Agent&quot;,\n  &quot;action&quot;: &quot;ExecCommand&quot;,\n  &quot;axes&quot;: {{\n    &quot;autonomyMode&quot;: &quot;DarkFactory&quot;,\n    &quot;sandboxTier&quot;: &quot;Tier3WorktreeOnly&quot;,\n    &quot;egressTier&quot;: &quot;PinnedProxy&quot;\n  }},\n  &quot;forbid_rules&quot;: [&quot;inv-2-dark-factory-tier3&quot;],\n  &quot;advice&quot;: [],\n  &quot;explanations&quot;: [{{\n    &quot;rule&quot;: &quot;inv-2-dark-factory-tier3&quot;,\n    &quot;reason&quot;: &quot;DarkFactory cannot run in Tier3WorktreeOnly without verified override.&quot;\n  }}]\n}}</code></pre>\n\
+<pre class=\"srx-studio-out\" id=\"studio-out\" tabindex=\"0\"><code>{{\n  &quot;decision&quot;: &quot;DENY&quot;,\n  &quot;principal&quot;: &quot;Agent&quot;,\n  &quot;action&quot;: &quot;ExecCommand&quot;,\n  &quot;axes&quot;: {{\n    &quot;autonomyMode&quot;: &quot;DarkFactory&quot;,\n    &quot;sandboxTier&quot;: &quot;Tier3WorktreeOnly&quot;,\n    &quot;egressTier&quot;: &quot;LanVpnMesh&quot;\n  }},\n  &quot;forbid_rules&quot;: [&quot;inv-2-dark-factory-tier3&quot;],\n  &quot;advice&quot;: [],\n  &quot;explanations&quot;: [{{\n    &quot;rule&quot;: &quot;inv-2-dark-factory-tier3&quot;,\n    &quot;reason&quot;: &quot;DarkFactory cannot run in Tier3WorktreeOnly without verified override.&quot;\n  }}]\n}}</code></pre>\n\
 </div>\n\
 <p class=\"btn-row\">\
 <a class=\"btn\" href=\"{}\">Open Attack vs. Contain</a>\

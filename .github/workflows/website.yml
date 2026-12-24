@@ -342,7 +342,7 @@ jobs:
             echo "ERROR: build-manifest.json did not match git_sha=${GITHUB_SHA}"
             exit 1
           fi
-          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/contain/" "/contain/exfil/" "/contain/replay/" "/assets/replay/verify.js" "/brand/" "/benchmarks/" "/labs/" "/investors/" "/showcase/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
+          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/studio/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/contain/" "/contain/exfil/" "/contain/replay/" "/assets/replay/verify.js" "/brand/" "/benchmarks/" "/labs/" "/investors/" "/showcase/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
             code="000"
             for route_try in 1 2 3 4 5 6; do
               code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}${path}")
@@ -362,6 +362,25 @@ jobs:
           for apath in "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/"; do
             hdrs=$(curl -sSI "${base}${apath}")
             echo "$hdrs" | grep -qi "script-src 'self' 'wasm-unsafe-eval'"
+          done
+          studio_hdrs=$(curl -sSI "${base}/learn/studio/")
+          echo "$studio_hdrs" | grep -qi "script-src 'self' 'wasm-unsafe-eval'"
+          echo "$studio_hdrs" | grep -qi "worker-src 'none'"
+          for isl_path in dist/website/assets/islands/*-srx_island.wasm dist/website/assets/islands/*-srx_island.js; do
+            [ -f "$isl_path" ] || continue
+            isl="$(basename "$isl_path")"
+            isl_code="000"
+            for isl_try in 1 2 3 4 5 6; do
+              isl_code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}/assets/islands/${isl}")
+              echo "${base}/assets/islands/${isl} -> HTTP ${isl_code} (attempt ${isl_try})"
+              if [ "$isl_code" -eq 200 ]; then
+                break
+              fi
+              sleep 5
+            done
+            test "$isl_code" -eq 200
+            isl_hdrs=$(curl -sSI "${base}/assets/islands/${isl}")
+            echo "$isl_hdrs" | grep -qi "immutable"
           done
           contain_hdrs=$(curl -sSI "${base}/contain/")
           echo "$contain_hdrs" | grep -qi "script-src 'none'"

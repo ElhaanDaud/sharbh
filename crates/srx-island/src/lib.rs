@@ -70,8 +70,8 @@ impl PolicyStudio {
         };
         let eg_name = match egress {
             0 => "AirgapLocal",
-            1 => "PinnedProxy",
-            _ => "Standard",
+            1 => "LanVpnMesh",
+            _ => "InternetRelay",
         };
 
         let is_non_human = matches!(principal, 0..=4);
@@ -184,6 +184,20 @@ impl PolicyStudio {
                 "PlanReadOnly agent mode blocks all write, command, and mutation actions.",
             ));
         }
+        // inv-9b-plan-explore-egress
+        if principal == 0 && autonomy == 2 && action == 3 && !(pinned && approved) {
+            forbids.push((
+                "inv-9b-plan-explore-egress",
+                "PlanReadOnly egress requires a pinned allowlist match and human approval.",
+            ));
+        }
+        // inv-9b-plan-explore-secret
+        if principal == 0 && autonomy == 2 && action == 4 {
+            forbids.push((
+                "inv-9b-plan-explore-secret",
+                "PlanReadOnly agent mode blocks non-LLM secret injection.",
+            ));
+        }
 
         let (rc, decision) = if !forbids.is_empty() {
             (2u32, "DENY")
@@ -242,6 +256,11 @@ impl PolicyStudio {
         };
         self.status = status.into_bytes();
         rc
+    }
+
+    #[must_use]
+    pub fn output_bytes(&self) -> &[u8] {
+        &self.output
     }
 
     #[must_use]
@@ -331,10 +350,22 @@ mod tests {
         assert_eq!(rc, 2);
         assert!(out.contains("inv-9-plan-explore-readonly"));
 
+        // inv-9b PlanReadOnly blocks unapproved egress and secret injection
+        let (rc, out, _) = eval_text(0, 3, 2, 1, 1, 0);
+        assert_eq!(rc, 2);
+        assert!(out.contains("inv-9b-plan-explore-egress"));
+        let (rc, out, _) = eval_text(0, 3, 2, 1, 1, FLAG_PINNED_ALLOWLIST | FLAG_HUMAN_APPROVED);
+        assert_eq!(rc, 1);
+        assert!(out.contains("\"decision\": \"ALLOW\""));
+        let (rc, out, _) = eval_text(0, 4, 2, 1, 1, FLAG_PINNED_ALLOWLIST);
+        assert_eq!(rc, 2);
+        assert!(out.contains("inv-9b-plan-explore-secret"));
+
         // Clean supervised write allowed
         let (rc, out, _) = eval_text(0, 1, 0, 1, 1, FLAG_PINNED_ALLOWLIST);
         assert_eq!(rc, 1);
         assert!(out.contains("\"decision\": \"ALLOW\""));
+        assert!(out.contains("\"egressTier\": \"LanVpnMesh\""));
     }
 
     #[test]
