@@ -903,97 +903,226 @@ pub fn render_code_pane(
             };
             let ide_symbols = view.shell.ide().lsp_overlay.doc_symbols.clone();
             let preview_mode = view.preview_mode;
-            let preview_strip = div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .h(px(24.0))
-                .px_3()
-                .bg(rgba8(chrome.bg_recessed))
-                .border_b_1()
-                .border_color(rgba8(border))
-                .child(
-                    div().flex().flex_row().items_center().gap_1().children(
-                        [
-                            (
-                                "Markdown",
-                                crate::subsystems::PreviewSurfaceMode::Markdown,
-                                "preview: markdown sync",
-                            ),
-                            (
-                                "PDF",
-                                crate::subsystems::PreviewSurfaceMode::Pdf,
-                                "preview: visual pdf",
-                            ),
-                            (
-                                "Media",
-                                crate::subsystems::PreviewSurfaceMode::Media,
-                                "preview: media carousel",
-                            ),
-                            (
-                                "Browser",
-                                crate::subsystems::PreviewSurfaceMode::Browser,
-                                "preview: simple browser",
-                            ),
-                        ]
-                        .into_iter()
-                        .map(|(lbl, mode, action)| {
-                            let active = preview_mode == mode;
-                            div()
-                                .id(SharedString::from(format!("code-preview-{lbl}")))
-                                .px_2()
-                                .rounded_sm()
-                                .text_xs()
-                                .text_color(rgba8(if active {
-                                    chrome.accent_primary
-                                } else {
-                                    chrome.fg_muted
-                                }))
-                                .when(active, |el| el.font_weight(FontWeight::SEMIBOLD))
-                                .when(!kiosk, |el| {
-                                    el.cursor_pointer().on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            let res = this.execute_palette_action(action);
-                                            this.apply_action_status(res);
-                                            cx.notify();
-                                        },
-                                    ))
-                                })
-                                .child(lbl)
-                        }),
-                    ),
-                )
-                .child(div().text_xs().text_color(rgba8(chrome.fg_muted)).child(
-                    match preview_mode {
-                        crate::subsystems::PreviewSurfaceMode::Markdown => {
-                            let sync = &view.shell.subsystems().markdown_sync;
-                            format!(
-                                "MD Sync {} · L{}",
-                                if sync.enabled { "ON" } else { "OFF" },
-                                sync.active_source_line
-                            )
-                        }
-                        crate::subsystems::PreviewSurfaceMode::Pdf => {
-                            let pdf = &view.shell.subsystems().pdf_viewer;
-                            format!(
-                                "PDF p.{}/{} · {}%",
-                                pdf.current_page, pdf.total_pages, pdf.zoom_pct
-                            )
-                        }
-                        crate::subsystems::PreviewSurfaceMode::Media => {
-                            let mc = &view.shell.subsystems().media_carousel;
-                            format!("Media ({} items)", mc.len())
-                        }
-                        crate::subsystems::PreviewSurfaceMode::Browser => {
-                            let br = &view.shell.subsystems().simple_browser;
-                            br.current_url
-                                .clone()
-                                .unwrap_or_else(|| "PreviewUrlGuard ready".to_owned())
-                        }
-                    },
-                ));
+            let preview_strip =
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .h(px(24.0))
+                    .px_3()
+                    .bg(rgba8(chrome.bg_recessed))
+                    .border_b_1()
+                    .border_color(rgba8(border))
+                    .child(
+                        div().flex().flex_row().items_center().gap_1().children(
+                            [
+                                (
+                                    "Markdown",
+                                    crate::subsystems::PreviewSurfaceMode::Markdown,
+                                    "preview: markdown sync",
+                                ),
+                                (
+                                    "PDF",
+                                    crate::subsystems::PreviewSurfaceMode::Pdf,
+                                    "preview: visual pdf",
+                                ),
+                                (
+                                    "Media",
+                                    crate::subsystems::PreviewSurfaceMode::Media,
+                                    "preview: media carousel",
+                                ),
+                                (
+                                    "Browser",
+                                    crate::subsystems::PreviewSurfaceMode::Browser,
+                                    "preview: simple browser",
+                                ),
+                            ]
+                            .into_iter()
+                            .map(|(lbl, mode, action)| {
+                                let active = preview_mode == mode;
+                                div()
+                                    .id(SharedString::from(format!("code-preview-{lbl}")))
+                                    .px_2()
+                                    .rounded_sm()
+                                    .text_xs()
+                                    .text_color(rgba8(if active {
+                                        chrome.accent_primary
+                                    } else {
+                                        chrome.fg_muted
+                                    }))
+                                    .when(active, |el| el.font_weight(FontWeight::SEMIBOLD))
+                                    .when(!kiosk, |el| {
+                                        el.cursor_pointer().on_click(cx.listener(
+                                            move |this, _, _, cx| {
+                                                let res = this.execute_palette_action(action);
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            },
+                                        ))
+                                    })
+                                    .child(lbl)
+                            }),
+                        ),
+                    )
+                    .child(div().flex().flex_row().items_center().gap_2().child(
+                        match preview_mode {
+                            crate::subsystems::PreviewSurfaceMode::Markdown => {
+                                let sync = &view.shell.subsystems().markdown_sync;
+                                let lbl = format!(
+                                    "MD Sync {} · L{}",
+                                    if sync.enabled { "ON" } else { "OFF" },
+                                    sync.active_source_line
+                                );
+                                div()
+                                    .id("code-md-sync-toggle")
+                                    .text_xs()
+                                    .text_color(rgba8(if sync.enabled {
+                                        chrome.accent_primary
+                                    } else {
+                                        chrome.fg_muted
+                                    }))
+                                    .when(!kiosk, |el| {
+                                        el.cursor_pointer().on_click(cx.listener(
+                                            |this, _, _, cx| {
+                                                let res = this.execute_palette_action(
+                                                    "preview: toggle markdown sync",
+                                                );
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            },
+                                        ))
+                                    })
+                                    .child(lbl)
+                                    .into_any_element()
+                            }
+                            crate::subsystems::PreviewSurfaceMode::Pdf => {
+                                let pdf = &view.shell.subsystems().pdf_viewer;
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_1()
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_muted))
+                                    .child(
+                                        div()
+                                            .id("code-pdf-prev")
+                                            .px_1()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                let res = this.execute_palette_action(
+                                                    "preview: pdf prev page",
+                                                );
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            }))
+                                            .child("Prev"),
+                                    )
+                                    .child(format!("p.{}/{}", pdf.current_page, pdf.total_pages))
+                                    .child(
+                                        div()
+                                            .id("code-pdf-next")
+                                            .px_1()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                let res = this.execute_palette_action(
+                                                    "preview: pdf next page",
+                                                );
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            }))
+                                            .child("Next"),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("code-pdf-zout")
+                                            .px_1()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                let res = this.execute_palette_action(
+                                                    "preview: pdf zoom out",
+                                                );
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            }))
+                                            .child("-"),
+                                    )
+                                    .child(format!("{}%", pdf.zoom_pct))
+                                    .child(
+                                        div()
+                                            .id("code-pdf-zin")
+                                            .px_1()
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                let res = this
+                                                    .execute_palette_action("preview: pdf zoom in");
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            }))
+                                            .child("+"),
+                                    )
+                                    .into_any_element()
+                            }
+                            crate::subsystems::PreviewSurfaceMode::Media => {
+                                let mc = &view.shell.subsystems().media_carousel;
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_muted))
+                                    .child(format!("Media ({} items)", mc.len()))
+                                    .when(!kiosk, |el| {
+                                        el.child(
+                                            div()
+                                                .id("code-media-next")
+                                                .px_1()
+                                                .text_color(rgba8(chrome.accent_primary))
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    let res = this.execute_palette_action(
+                                                        "preview: media next",
+                                                    );
+                                                    this.apply_action_status(res);
+                                                    cx.notify();
+                                                }))
+                                                .child("Next"),
+                                        )
+                                    })
+                                    .into_any_element()
+                            }
+                            crate::subsystems::PreviewSurfaceMode::Browser => {
+                                let br = &view.shell.subsystems().simple_browser;
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8(chrome.fg_muted))
+                                    .child(
+                                        br.current_url
+                                            .clone()
+                                            .unwrap_or_else(|| "PreviewUrlGuard ready".to_owned()),
+                                    )
+                                    .into_any_element()
+                            }
+                        },
+                    ));
+
+            let lsp_overlay = &view.shell.ide().lsp_overlay;
+            let show_lsp_popup = lsp_overlay.hover_card.is_some()
+                || lsp_overlay.signature_help.is_some()
+                || !lsp_overlay.completions.is_empty()
+                || !lsp_overlay.code_actions.is_empty();
+            let lsp_popup_summary = if let Some(ref h) = lsp_overlay.hover_card {
+                format!("Hover: {h}")
+            } else if let Some(ref s) = lsp_overlay.signature_help {
+                format!("Sig: {s}")
+            } else if !lsp_overlay.completions.is_empty() {
+                format!("{} completions", lsp_overlay.completions.len())
+            } else {
+                format!("{} code actions", lsp_overlay.code_actions.len())
+            };
 
             let side_strip = if view.minimap_visible || view.outline_visible {
                 let mut strip = div()
@@ -1074,6 +1203,85 @@ pub fn render_code_pane(
                     )
                 })
                 .child(preview_strip)
+                .when(conflict_count > 0 && !kiosk, |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .px_3()
+                            .py_1()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_b_1()
+                            .border_color(rgba8(chrome.status_fail))
+                            .text_xs()
+                            .child(
+                                div()
+                                    .text_color(rgba8(chrome.status_fail))
+                                    .child(format!("3-Way Merge: {conflict_count} unresolved")),
+                            )
+                            .child(
+                                div().flex().flex_row().items_center().gap_2().children(
+                                    [
+                                        ("Accept Ours", "editor: resolve conflict ours"),
+                                        ("Accept Theirs", "editor: resolve conflict theirs"),
+                                        ("Accept Both", "editor: resolve conflict both"),
+                                    ]
+                                    .into_iter()
+                                    .map(|(lbl, act)| {
+                                        div()
+                                            .id(SharedString::from(format!("merge-{lbl}")))
+                                            .px_2()
+                                            .rounded_sm()
+                                            .bg(rgba8(chrome.bg_canvas))
+                                            .text_color(rgba8(chrome.accent_primary))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let res = this.execute_palette_action(act);
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            }))
+                                            .child(lbl)
+                                    }),
+                                ),
+                            ),
+                    )
+                })
+                .when(show_lsp_popup, |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .px_3()
+                            .py_1()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_b_1()
+                            .border_color(rgba8(border))
+                            .text_xs()
+                            .child(
+                                div()
+                                    .text_color(rgba8(chrome.fg_secondary))
+                                    .child(lsp_popup_summary.clone()),
+                            )
+                            .child(
+                                div()
+                                    .id("code-lsp-dismiss")
+                                    .px_2()
+                                    .text_color(rgba8(chrome.accent_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res =
+                                            this.execute_palette_action("lsp: dismiss popups");
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Dismiss"),
+                            ),
+                    )
+                })
                 .child(find_bar)
                 .child(edit_bar)
                 .child(inline_assistant_bar)

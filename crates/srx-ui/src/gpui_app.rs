@@ -410,6 +410,8 @@ pub struct SharbhDesktopView {
     pub settings_raw_view: bool,
     pub keybindings_query: String,
     pub vscode_import_summary: Option<VsCodeImportUiSummary>,
+    pub problems_filter_severity: u8,
+    pub centered_layout_enabled: bool,
     pub approval_capsule_open: bool,
     pub approval_esc_hint_visible: bool,
     pub ime_state: crate::gpui::input::TextInputImeState,
@@ -699,6 +701,8 @@ impl SharbhDesktopView {
             settings_raw_view: false,
             keybindings_query: String::new(),
             vscode_import_summary: None,
+            problems_filter_severity: 0,
+            centered_layout_enabled: false,
             approval_capsule_open: false,
             approval_esc_hint_visible: false,
             ime_state: crate::gpui::input::TextInputImeState::default(),
@@ -2501,6 +2505,18 @@ impl SharbhDesktopView {
             ("Preview: Visual PDF", "Preview", "file"),
             ("Preview: Media Carousel", "Preview", "file"),
             ("Preview: Simple Browser", "Preview", "globe"),
+            ("View: Toggle Centered Layout", "Layout", "maximize"),
+            ("Layout: Save Current Named Layout", "Layout", "layers"),
+            ("Editor: Resolve Conflict (Ours)", "Merge", "check"),
+            ("Editor: Resolve Conflict (Theirs)", "Merge", "check"),
+            ("Editor: Resolve Conflict (Both)", "Merge", "check"),
+            ("LSP: Dismiss Popups", "LSP", "x"),
+            ("Preview: PDF Next Page", "Preview", "chevron-right"),
+            ("Preview: PDF Prev Page", "Preview", "chevron-left"),
+            ("Preview: PDF Zoom In", "Preview", "plus"),
+            ("Preview: PDF Zoom Out", "Preview", "minus"),
+            ("Preview: Next Media Item", "Preview", "chevron-right"),
+            ("Preview: Toggle Markdown Sync", "Preview", "refresh"),
             ("Workspace: Toggle Trust", "Trust", "shield"),
             ("Profile: Cycle Active Profile", "Profile", "layers"),
             ("Editor: Pin / Unpin Active Tab", "Tab", "layers"),
@@ -2775,6 +2791,54 @@ impl SharbhDesktopView {
             }
             "Preview: Simple Browser" => {
                 let res = self.execute_palette_action("preview: simple browser");
+                self.apply_action_status(res);
+            }
+            "View: Toggle Centered Layout" => {
+                let res = self.execute_palette_action("view: toggle centered layout");
+                self.apply_action_status(res);
+            }
+            "Layout: Save Current Named Layout" => {
+                let res = self.execute_palette_action("layout: save current");
+                self.apply_action_status(res);
+            }
+            "Editor: Resolve Conflict (Ours)" => {
+                let res = self.execute_palette_action("editor: resolve conflict ours");
+                self.apply_action_status(res);
+            }
+            "Editor: Resolve Conflict (Theirs)" => {
+                let res = self.execute_palette_action("editor: resolve conflict theirs");
+                self.apply_action_status(res);
+            }
+            "Editor: Resolve Conflict (Both)" => {
+                let res = self.execute_palette_action("editor: resolve conflict both");
+                self.apply_action_status(res);
+            }
+            "LSP: Dismiss Popups" => {
+                let res = self.execute_palette_action("lsp: dismiss popups");
+                self.apply_action_status(res);
+            }
+            "Preview: PDF Next Page" => {
+                let res = self.execute_palette_action("preview: pdf next page");
+                self.apply_action_status(res);
+            }
+            "Preview: PDF Prev Page" => {
+                let res = self.execute_palette_action("preview: pdf prev page");
+                self.apply_action_status(res);
+            }
+            "Preview: PDF Zoom In" => {
+                let res = self.execute_palette_action("preview: pdf zoom in");
+                self.apply_action_status(res);
+            }
+            "Preview: PDF Zoom Out" => {
+                let res = self.execute_palette_action("preview: pdf zoom out");
+                self.apply_action_status(res);
+            }
+            "Preview: Next Media Item" => {
+                let res = self.execute_palette_action("preview: media next");
+                self.apply_action_status(res);
+            }
+            "Preview: Toggle Markdown Sync" => {
+                let res = self.execute_palette_action("preview: toggle markdown sync");
                 self.apply_action_status(res);
             }
             "Workspace: Toggle Trust" => {
@@ -3853,6 +3917,122 @@ impl SharbhDesktopView {
                     summary.blocked_security_keys.len()
                 );
             }
+            "view: toggle centered layout" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                let next = !self.centered_layout_enabled;
+                self.shell
+                    .dispatch_ide_action(crate::ide::IdeAction::SetCenteredLayout {
+                        enabled: next,
+                        max_width_px: 1_040,
+                    })?;
+                self.centered_layout_enabled = next;
+                self.status_message = format!(
+                    "Centered layout {}.",
+                    if next { "enabled" } else { "disabled" }
+                );
+            }
+            "layout: save current" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                self.shell
+                    .dispatch_ide_action(crate::ide::IdeAction::SaveNamedLayout {
+                        name: "default".to_owned(),
+                    })?;
+                self.status_message = "Saved named layout 'default'.".to_owned();
+            }
+            "editor: resolve conflict ours" => {
+                let ok = self.resolve_first_active_conflict(srx_editor::MergeResolution::Ours)?;
+                self.status_message = if ok {
+                    "Resolved merge conflict using Ours.".to_owned()
+                } else {
+                    "No unresolved merge conflicts.".to_owned()
+                };
+            }
+            "editor: resolve conflict theirs" => {
+                let ok = self.resolve_first_active_conflict(srx_editor::MergeResolution::Theirs)?;
+                self.status_message = if ok {
+                    "Resolved merge conflict using Theirs.".to_owned()
+                } else {
+                    "No unresolved merge conflicts.".to_owned()
+                };
+            }
+            "editor: resolve conflict both" => {
+                let ok =
+                    self.resolve_first_active_conflict(srx_editor::MergeResolution::BothOursFirst)?;
+                self.status_message = if ok {
+                    "Resolved merge conflict using Both.".to_owned()
+                } else {
+                    "No unresolved merge conflicts.".to_owned()
+                };
+            }
+            "lsp: dismiss popups" => {
+                self.shell.ide_mut().lsp_overlay.dismiss_popups();
+                self.status_message = "Dismissed LSP popups.".to_owned();
+            }
+            "preview: pdf next page" => {
+                let cur = self.shell.subsystems().pdf_viewer.current_page;
+                let max = self.shell.subsystems().pdf_viewer.total_pages.max(1);
+                let next = cur.saturating_add(1).min(max);
+                self.shell.dispatch_subsystem_action(
+                    crate::subsystems::SubsystemAction::PdfGotoPage { page: next },
+                )?;
+                self.status_message = format!("PDF page {next}/{max}.");
+            }
+            "preview: pdf prev page" => {
+                let cur = self.shell.subsystems().pdf_viewer.current_page;
+                let prev = cur.saturating_sub(1).max(1);
+                self.shell.dispatch_subsystem_action(
+                    crate::subsystems::SubsystemAction::PdfGotoPage { page: prev },
+                )?;
+                self.status_message = format!("PDF page {prev}.");
+            }
+            "preview: pdf zoom in" => {
+                let cur = self.shell.subsystems().pdf_viewer.zoom_pct;
+                let next = self
+                    .shell
+                    .subsystems_mut()
+                    .pdf_viewer
+                    .set_zoom(cur.saturating_add(25));
+                self.status_message = format!("PDF zoom {next}%.");
+            }
+            "preview: pdf zoom out" => {
+                let cur = self.shell.subsystems().pdf_viewer.zoom_pct;
+                let next = self
+                    .shell
+                    .subsystems_mut()
+                    .pdf_viewer
+                    .set_zoom(cur.saturating_sub(25));
+                self.status_message = format!("PDF zoom {next}%.");
+            }
+            "preview: media next" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                let next = self
+                    .shell
+                    .subsystems_mut()
+                    .media_carousel
+                    .advance()
+                    .map(|i| i.label.clone());
+                self.status_message = match next {
+                    Some(lbl) => format!("Media: {lbl}."),
+                    None => "Media carousel empty.".to_owned(),
+                };
+            }
+            "preview: toggle markdown sync" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                let md = &mut self.shell.subsystems_mut().markdown_sync;
+                md.enabled = !md.enabled;
+                self.status_message = format!(
+                    "Markdown scroll sync {}.",
+                    if md.enabled { "enabled" } else { "disabled" }
+                );
+            }
             _ => {
                 return Err(SurfaceError::Platform(format!(
                     "unknown palette action: {action_id}"
@@ -3866,6 +4046,90 @@ impl SharbhDesktopView {
     pub fn set_settings_scope(&mut self, scope: srx_kit::SettingScope) {
         self.settings_scope = scope;
         self.status_message = format!("Settings scope: {scope:?}.");
+    }
+
+    /// Resolves a specific conflict ID in the active buffer's 3-way merge document.
+    pub fn resolve_active_merge_conflict(
+        &mut self,
+        conflict_id: u32,
+        resolution: srx_editor::MergeResolution,
+    ) -> Result<bool, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(rel) = self
+            .workspace
+            .active_doc
+            .as_ref()
+            .map(|d| d.rel_path.clone())
+        else {
+            return Err(SurfaceError::Platform(
+                "no active document for merge resolution".to_owned(),
+            ));
+        };
+        let Some(buf) = self.shell.ide_mut().buffers.get_mut(&rel) else {
+            return Ok(false);
+        };
+        Ok(buf.resolve_merge_conflict(conflict_id, resolution))
+    }
+
+    fn resolve_first_active_conflict(
+        &mut self,
+        resolution: srx_editor::MergeResolution,
+    ) -> Result<bool, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(rel) = self
+            .workspace
+            .active_doc
+            .as_ref()
+            .map(|d| d.rel_path.clone())
+        else {
+            return Err(SurfaceError::Platform(
+                "no active document for merge resolution".to_owned(),
+            ));
+        };
+        let first_id = self
+            .shell
+            .ide()
+            .buffers
+            .get(&rel)
+            .and_then(|b| b.merge_doc.as_ref())
+            .and_then(|m| {
+                m.regions.iter().find_map(|r| match r {
+                    srx_editor::MergeRegion::Conflict {
+                        id,
+                        resolution: srx_editor::MergeResolution::Unresolved,
+                        ..
+                    } => Some(*id),
+                    _ => None,
+                })
+            });
+        let Some(cid) = first_id else {
+            return Ok(false);
+        };
+        self.resolve_active_merge_conflict(cid, resolution)
+    }
+
+    /// Validates whether a declared task can run under current Workspace Trust and auto-run rules.
+    pub fn check_or_run_ui_task(&mut self, label: &str) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        self.shell.subsystems().tasks.can_run(label)?;
+        self.status_message = format!("Task '{label}' authorized for execution.");
+        Ok(())
+    }
+
+    /// Terminates a non-protected process entry inside the Process Explorer panel.
+    pub fn terminate_ui_process(&mut self, pid: u32) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        self.shell.subsystems_mut().processes.terminate(pid)?;
+        self.status_message = format!("Stopped worker process PID {pid}.");
+        Ok(())
     }
 
     /// Toggles modified-only filtering inside the Editor Settings view.
@@ -15217,6 +15481,143 @@ diff --git a/src/net.rs b/src/net.rs
             PacingTier::InteractiveNative {
                 refresh_mhz: 360_000
             }
+        );
+    }
+
+    #[test]
+    fn rscode_interactive_merge_lsp_previews_layouts_and_drawer_controls() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+
+        // Centered layout + named layout save.
+        view.execute_palette_action("view: toggle centered layout")
+            .unwrap_or_else(|e| panic!("centered: {e}"));
+        assert!(view.centered_layout_enabled);
+        view.execute_palette_action("layout: save current")
+            .unwrap_or_else(|e| panic!("save layout: {e}"));
+
+        // LSP popup dismiss.
+        view.shell.ide_mut().lsp_overlay.hover_card = Some("fn main()".to_owned());
+        view.execute_palette_action("lsp: dismiss popups")
+            .unwrap_or_else(|e| panic!("dismiss: {e}"));
+        assert!(view.shell.ide().lsp_overlay.hover_card.is_none());
+
+        // Preview controls (PDF page/zoom, Markdown sync toggle).
+        view.shell.subsystems_mut().pdf_viewer.open("spec.pdf", 5);
+        view.execute_palette_action("preview: pdf next page")
+            .unwrap_or_else(|e| panic!("pdf next: {e}"));
+        assert_eq!(view.shell.subsystems().pdf_viewer.current_page, 2);
+        view.execute_palette_action("preview: pdf prev page")
+            .unwrap_or_else(|e| panic!("pdf prev: {e}"));
+        assert_eq!(view.shell.subsystems().pdf_viewer.current_page, 1);
+        view.execute_palette_action("preview: pdf zoom in")
+            .unwrap_or_else(|e| panic!("zoom in: {e}"));
+        assert_eq!(view.shell.subsystems().pdf_viewer.zoom_pct, 125);
+        view.execute_palette_action("preview: pdf zoom out")
+            .unwrap_or_else(|e| panic!("zoom out: {e}"));
+        assert_eq!(view.shell.subsystems().pdf_viewer.zoom_pct, 100);
+        view.execute_palette_action("preview: toggle markdown sync")
+            .unwrap_or_else(|e| panic!("md sync: {e}"));
+        assert!(view.shell.subsystems().markdown_sync.enabled);
+
+        // 3-way merge conflict resolution on active document.
+        let tmp = std::env::temp_dir().join(format!("srx-rscode-merge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        std::fs::write(tmp.join("conflict.rs"), "let x = 1;\n")
+            .unwrap_or_else(|e| panic!("write: {e}"));
+        view.workspace = WorkspaceWorkbenchState::new(Some(tmp.clone()));
+        let _ = view.workspace.rescan();
+        view.open_workspace_file("conflict.rs")
+            .unwrap_or_else(|e| panic!("open: {e}"));
+        let _ = std::fs::remove_dir_all(&tmp);
+        if let Some(buf) = view.shell.ide_mut().buffers.get_mut("conflict.rs") {
+            buf.open_three_way_merge("base\n", "ours\n", "theirs\n");
+            assert_eq!(
+                buf.merge_doc.as_ref().map_or(0, |m| m.unresolved_count()),
+                1
+            );
+        }
+        view.execute_palette_action("editor: resolve conflict ours")
+            .unwrap_or_else(|e| panic!("resolve ours: {e}"));
+        assert_eq!(
+            view.shell
+                .ide()
+                .buffers
+                .get("conflict.rs")
+                .and_then(|b| b.merge_doc.as_ref())
+                .map_or(1, |m| m.unresolved_count()),
+            0
+        );
+
+        // Bottom drawer task trust gate + process explorer protection.
+        view.shell
+            .dispatch_subsystem_action(crate::subsystems::SubsystemAction::TaskRegister(
+                crate::subsystems::UiTaskEntry {
+                    label: "test".to_owned(),
+                    group: "test".to_owned(),
+                    depends_on: Vec::new(),
+                    source: ".srx/tasks.toml".to_owned(),
+                    auto_run_denied: false,
+                },
+            ))
+            .unwrap_or_else(|e| panic!("task reg: {e}"));
+        assert!(view.check_or_run_ui_task("test").is_err());
+        view.execute_palette_action("workspace: toggle trust")
+            .unwrap_or_else(|e| panic!("trust: {e}"));
+        assert!(view.check_or_run_ui_task("test").is_ok());
+
+        let _ = view
+            .shell
+            .subsystems_mut()
+            .processes
+            .upsert(crate::subsystems::UiProcessEntry {
+                pid: 100,
+                name: "srxd".to_owned(),
+                kind: "daemon".to_owned(),
+                protected_daemon: true,
+                rss_kib: 10_000,
+            });
+        let _ = view
+            .shell
+            .subsystems_mut()
+            .processes
+            .upsert(crate::subsystems::UiProcessEntry {
+                pid: 200,
+                name: "worker".to_owned(),
+                kind: "lsp".to_owned(),
+                protected_daemon: false,
+                rss_kib: 4_000,
+            });
+        assert!(view.terminate_ui_process(100).is_err());
+        assert!(view.terminate_ui_process(200).is_ok());
+
+        // TV kiosk denies mutating actions and allows read-only PDF navigation.
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        for act in [
+            "view: toggle centered layout",
+            "layout: save current",
+            "editor: resolve conflict ours",
+            "preview: media next",
+            "preview: toggle markdown sync",
+        ] {
+            assert_eq!(
+                kiosk.execute_palette_action(act),
+                Err(SurfaceError::TvKioskReadOnly),
+                "expected TvKioskReadOnly for {act}"
+            );
+        }
+        assert_eq!(
+            kiosk.check_or_run_ui_task("test"),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.terminate_ui_process(200),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert!(
+            kiosk
+                .execute_palette_action("preview: pdf next page")
+                .is_ok()
         );
     }
 }

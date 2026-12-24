@@ -524,22 +524,81 @@ pub fn render_terminal_pane(
             .text_xs();
         match view.bottom_drawer_tab {
             BottomDrawerTab::Problems => {
-                let diags = &view.shell.ide().lsp_overlay.diagnostics;
+                let filter = view.problems_filter_severity;
+                let filter_bar = div().flex().flex_row().items_center().gap_1().children(
+                    [(0u8, "All"), (1u8, "Errors"), (2u8, "Warnings")]
+                        .into_iter()
+                        .map(|(sev, lbl)| {
+                            let active = filter == sev;
+                            div()
+                                .id(SharedString::from(format!("prob-filter-{lbl}")))
+                                .px_2()
+                                .rounded_sm()
+                                .bg(rgba8(if active {
+                                    chrome.bg_selection
+                                } else {
+                                    chrome.bg_elevated
+                                }))
+                                .text_color(rgba8(if active {
+                                    chrome.accent_primary
+                                } else {
+                                    chrome.fg_muted
+                                }))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.problems_filter_severity = sev;
+                                    cx.notify();
+                                }))
+                                .child(lbl)
+                        }),
+                );
+                body = body.child(filter_bar);
+                let active_rel = view
+                    .workspace
+                    .active_doc
+                    .as_ref()
+                    .map(|d| d.rel_path.clone());
+                let diags: Vec<_> = view
+                    .shell
+                    .ide()
+                    .lsp_overlay
+                    .diagnostics
+                    .iter()
+                    .filter(|d| match filter {
+                        1 => d.severity <= 1,
+                        2 => d.severity == 2,
+                        _ => true,
+                    })
+                    .take(24)
+                    .collect();
                 if diags.is_empty() {
                     body = body.child(
                         div()
                             .text_color(rgba8(chrome.fg_muted))
-                            .child("No LSP problems reported."),
+                            .child("No LSP problems matching filter."),
                     );
                 } else {
-                    for d in diags.iter().take(24) {
+                    for (idx, d) in diags.into_iter().enumerate() {
+                        let d_path = d.path.clone();
+                        let d_line = d.line as usize;
+                        let can_jump = active_rel.as_deref() == Some(d_path.as_str());
                         body = body.child(
                             div()
+                                .id(SharedString::from(format!("prob-row-{idx}")))
                                 .text_color(rgba8(if d.severity <= 1 {
                                     chrome.status_fail
                                 } else {
                                     chrome.status_warn
                                 }))
+                                .when(can_jump, |el| {
+                                    el.cursor_pointer().on_click(cx.listener(
+                                        move |this, _, _, cx| {
+                                            let res = this.select_editor_line(d_line);
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        },
+                                    ))
+                                })
                                 .child(format!(
                                     "{}:{}:{} {}",
                                     d.path,
@@ -553,11 +612,69 @@ pub fn render_terminal_pane(
             }
             BottomDrawerTab::Output => {
                 let out = &view.shell.subsystems().output;
+                let chan_names: Vec<String> = out.channels.keys().cloned().collect();
+                let chan_bar = div().flex().flex_row().items_center().gap_1().children(
+                    chan_names.into_iter().take(6).map(|ch| {
+                        let active = out.active_channel == ch;
+                        let ch_click = ch.clone();
+                        div()
+                            .id(SharedString::from(format!("out-ch-{ch}")))
+                            .px_2()
+                            .rounded_sm()
+                            .bg(rgba8(if active {
+                                chrome.bg_selection
+                            } else {
+                                chrome.bg_elevated
+                            }))
+                            .text_color(rgba8(if active {
+                                chrome.accent_primary
+                            } else {
+                                chrome.fg_muted
+                            }))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.shell.subsystems_mut().output.active_channel =
+                                    ch_click.clone();
+                                cx.notify();
+                            }))
+                            .child(ch)
+                    }),
+                );
+                let level_bar = div().flex().flex_row().items_center().gap_1().children(
+                    [
+                        (crate::subsystems::OutputLogLevel::Trace, "Trace"),
+                        (crate::subsystems::OutputLogLevel::Info, "Info"),
+                        (crate::subsystems::OutputLogLevel::Warn, "Warn"),
+                        (crate::subsystems::OutputLogLevel::Error, "Error"),
+                    ]
+                    .into_iter()
+                    .map(|(lvl, lbl)| {
+                        let active = out.min_level == lvl;
+                        div()
+                            .id(SharedString::from(format!("out-lvl-{lbl}")))
+                            .px_1()
+                            .rounded_sm()
+                            .text_color(rgba8(if active {
+                                chrome.accent_primary
+                            } else {
+                                chrome.fg_muted
+                            }))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.shell.subsystems_mut().output.min_level = lvl;
+                                cx.notify();
+                            }))
+                            .child(lbl)
+                    }),
+                );
                 body = body.child(
                     div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgba8(chrome.fg_secondary))
-                        .child(format!("Channel: {}", out.active_channel)),
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(chan_bar)
+                        .child(level_bar),
                 );
                 let lines = out.visible_lines();
                 if lines.is_empty() {
@@ -610,18 +727,44 @@ pub fn render_terminal_pane(
                             "Tasks (Restricted Mode — execution blocked)"
                         }),
                 );
-                for task in tasks.tasks.iter().take(24) {
-                    body = body.child(div().text_color(rgba8(chrome.fg_primary)).child(format!(
-                        "{} [{}] · {}{}",
-                        task.label,
-                        task.group,
-                        task.source,
-                        if task.auto_run_denied {
-                            " · review required"
-                        } else {
-                            ""
-                        }
-                    )));
+                for (idx, task) in tasks.tasks.iter().take(24).enumerate() {
+                    let lbl_run = task.label.clone();
+                    body = body.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .text_color(rgba8(chrome.fg_primary))
+                            .child(format!(
+                                "{} [{}] · {}{}",
+                                task.label,
+                                task.group,
+                                task.source,
+                                if task.auto_run_denied {
+                                    " · review required"
+                                } else {
+                                    ""
+                                }
+                            ))
+                            .when(!kiosk, |el| {
+                                el.child(
+                                    div()
+                                        .id(SharedString::from(format!("task-run-{idx}")))
+                                        .px_2()
+                                        .rounded_sm()
+                                        .bg(rgba8(chrome.bg_elevated))
+                                        .text_color(rgba8(chrome.accent_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let res = this.check_or_run_ui_task(&lbl_run);
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Run"),
+                                )
+                            }),
+                    );
                 }
             }
             BottomDrawerTab::Processes => {
@@ -634,19 +777,41 @@ pub fn render_terminal_pane(
                     );
                 } else {
                     for proc_entry in procs.iter().take(24) {
-                        body =
-                            body.child(div().text_color(rgba8(chrome.fg_primary)).child(format!(
-                                "PID {} · {} ({}) · {} KiB{}",
-                                proc_entry.pid,
-                                proc_entry.name,
-                                proc_entry.kind,
-                                proc_entry.rss_kib,
-                                if proc_entry.protected_daemon {
-                                    " · protected"
-                                } else {
-                                    ""
-                                }
-                            )));
+                        let pid = proc_entry.pid;
+                        let protected = proc_entry.protected_daemon;
+                        body = body.child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .text_color(rgba8(chrome.fg_primary))
+                                .child(format!(
+                                    "PID {} · {} ({}) · {} KiB{}",
+                                    proc_entry.pid,
+                                    proc_entry.name,
+                                    proc_entry.kind,
+                                    proc_entry.rss_kib,
+                                    if protected { " · protected" } else { "" }
+                                ))
+                                .when(!kiosk && !protected, |el| {
+                                    el.child(
+                                        div()
+                                            .id(SharedString::from(format!("proc-stop-{pid}")))
+                                            .px_2()
+                                            .rounded_sm()
+                                            .bg(rgba8(chrome.bg_elevated))
+                                            .text_color(rgba8(chrome.status_fail))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let res = this.terminate_ui_process(pid);
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            }))
+                                            .child("Stop"),
+                                    )
+                                }),
+                        );
                     }
                 }
             }
