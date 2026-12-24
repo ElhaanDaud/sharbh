@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Command;
 
+const MAX_REMOVE_DEPTH: usize = 64;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const MAX_CLONE_DEPTH: usize = 64;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -132,6 +133,19 @@ pub(crate) fn remove_tree_clear_ro(
     path: &Path,
     report: &mut StagingCleanupReport,
 ) -> Result<(), VcsError> {
+    remove_tree_clear_ro_depth(path, 0, report)
+}
+
+fn remove_tree_clear_ro_depth(
+    path: &Path,
+    depth: usize,
+    report: &mut StagingCleanupReport,
+) -> Result<(), VcsError> {
+    if depth > MAX_REMOVE_DEPTH {
+        return Err(VcsError::Io(
+            "staging cleanup directory depth limit exceeded".to_owned(),
+        ));
+    }
     let target = to_windows_long_path(path);
     let meta = match fs::symlink_metadata(&target) {
         Ok(m) => m,
@@ -159,7 +173,7 @@ pub(crate) fn remove_tree_clear_ro(
             .map_err(|e| VcsError::Io(format!("read directory {} failed: {e}", target.display())))?
         {
             let entry = entry.map_err(|e| VcsError::Io(format!("directory entry failed: {e}")))?;
-            remove_tree_clear_ro(&entry.path(), report)?;
+            remove_tree_clear_ro_depth(&entry.path(), depth + 1, report)?;
         }
         fs::remove_dir(&target).map_err(|e| {
             VcsError::Io(format!("remove directory {} failed: {e}", target.display()))
@@ -175,6 +189,18 @@ pub(crate) fn remove_tree_clear_ro(
 
 /// Removes all children of `dir` except `.git` so fallback checkout starts clean.
 pub(crate) fn clear_dir_except_git(dir: &Path) -> Result<(), VcsError> {
+    let meta = fs::symlink_metadata(dir).map_err(|e| {
+        VcsError::Io(format!(
+            "inspect metadata for {} failed: {e}",
+            dir.display()
+        ))
+    })?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(VcsError::Io(format!(
+            "directory {} must be a real non-symlink directory",
+            dir.display()
+        )));
+    }
     let mut report = StagingCleanupReport::default();
     for entry in fs::read_dir(dir)
         .map_err(|e| VcsError::Io(format!("read directory {} failed: {e}", dir.display())))?
@@ -251,13 +277,19 @@ where
             detail: "directory recursion limit exceeded".to_owned(),
         });
     }
-    if let Ok(dmeta) = fs::symlink_metadata(dst)
-        && dmeta.file_type().is_symlink()
-    {
-        return Err(CowFailure {
-            kind: CowProbeError::SymlinkBlocked,
-            detail: format!("CoW destination is a symlink: {}", dst.display()),
-        });
+    if let Ok(dmeta) = fs::symlink_metadata(dst) {
+        if dmeta.file_type().is_symlink() {
+            return Err(CowFailure {
+                kind: CowProbeError::SymlinkBlocked,
+                detail: format!("CoW destination is a symlink: {}", dst.display()),
+            });
+        }
+        if !dmeta.is_dir() {
+            return Err(CowFailure {
+                kind: CowProbeError::Io,
+                detail: format!("CoW destination is not a directory: {}", dst.display()),
+            });
+        }
     }
     fs::create_dir_all(dst).map_err(|e| CowFailure {
         kind: classify_io_error(&e),
@@ -296,6 +328,17 @@ where
                 return Err(CowFailure {
                     kind: CowProbeError::Io,
                     detail: "file count limit exceeded during CoW clone".to_owned(),
+                });
+            }
+            if let Ok(dst_meta) = fs::symlink_metadata(&dst_path)
+                && (dst_meta.file_type().is_symlink() || !dst_meta.is_file())
+            {
+                return Err(CowFailure {
+                    kind: CowProbeError::SymlinkBlocked,
+                    detail: format!(
+                        "CoW destination file is symlink or non-file: {}",
+                        dst_path.display()
+                    ),
                 });
             }
             copy_file(&src_path, &dst_path)?;
@@ -377,5 +420,55 @@ fn classify_stderr(stderr: &str) -> CowProbeError {
         CowProbeError::Unsupported
     } else {
         CowProbeError::Io
+    }
+}
+
+#[cfg(test)]
+mod batch_ag_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("srx-vcs-cow-{tag}-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {}: {e}", dir.display()));
+        dir
+    }
+
+    #[test]
+    fn clear_dir_except_git_and_remove_tree_enforce_symlink_and_depth_guards() {
+        let dir = temp_dir("guards");
+        let victim = dir.join("victim");
+        fs::create_dir_all(&victim).unwrap_or_else(|e| panic!("mkdir victim: {e}"));
+        let keep = victim.join("keep.txt");
+        fs::write(&keep, b"stay").unwrap_or_else(|e| panic!("write keep: {e}"));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link_dir = dir.join("link_dir");
+            symlink(&victim, &link_dir).unwrap_or_else(|e| panic!("symlink dir: {e}"));
+            assert!(clear_dir_except_git(&link_dir).is_err());
+            assert!(keep.exists());
+
+            let mut report = StagingCleanupReport::default();
+            assert!(remove_tree_clear_ro(&link_dir, &mut report).is_ok());
+            assert!(!link_dir.exists());
+            assert!(keep.exists());
+        }
+
+        let mut deep = dir.join("deep");
+        for i in 0..=(MAX_REMOVE_DEPTH + 1) {
+            deep = deep.join(format!("d{i}"));
+        }
+        fs::create_dir_all(&deep).unwrap_or_else(|e| panic!("mkdir deep: {e}"));
+        let mut report = StagingCleanupReport::default();
+        assert!(remove_tree_clear_ro(&dir.join("deep"), &mut report).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

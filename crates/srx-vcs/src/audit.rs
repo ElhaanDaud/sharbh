@@ -452,7 +452,7 @@ pub(crate) fn read_file_nofollow_capped(
         use std::os::unix::fs::OpenOptionsExt;
         std::fs::OpenOptions::new()
             .read(true)
-            .custom_flags(unix_o_nofollow())
+            .custom_flags(unix_o_nofollow() | unix_o_nonblock())
             .open(path)
             .map_err(|e| VcsError::Io(format!("open {} failed: {e}", path.display())))?
     };
@@ -466,6 +466,21 @@ pub(crate) fn read_file_nofollow_capped(
         return Err(VcsError::UnsafeConfigBlocked {
             key: "config.symlink".to_owned(),
         });
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (opened_meta.dev(), opened_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(VcsError::UnsafeConfigBlocked {
+                key: "config.symlink".to_owned(),
+            });
+        }
+    }
+    if opened_meta.len() > max_bytes as u64 {
+        return Err(VcsError::Io(format!(
+            "config file {} exceeds {max_bytes} bytes",
+            path.display()
+        )));
     }
     let mut buf = Vec::new();
     let cap = (max_bytes as u64).saturating_add(1);
@@ -523,4 +538,74 @@ const fn unix_o_nofollow() -> i32 {
 ))]
 const fn unix_o_nofollow() -> i32 {
     0o400000
+}
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const fn unix_o_nonblock() -> i32 {
+    0x0004
+}
+
+#[cfg(target_os = "linux")]
+const fn unix_o_nonblock() -> i32 {
+    0o4000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const fn unix_o_nonblock() -> i32 {
+    0
+}
+
+#[cfg(test)]
+mod batch_ag_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn read_file_nofollow_capped_rejects_oversize_and_symlinks() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("srx-vcs-audit-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {}: {e}", dir.display()));
+        let ok = dir.join("cfg.toml");
+        std::fs::write(&ok, b"abcdef").unwrap_or_else(|e| panic!("write cfg: {e}"));
+        assert_eq!(
+            read_file_nofollow_capped(&ok, 16).ok(),
+            Some(b"abcdef".to_vec())
+        );
+        assert!(read_file_nofollow_capped(&ok, 4).is_err());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link = dir.join("link.toml");
+            symlink(&ok, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+            assert!(matches!(
+                read_file_nofollow_capped(&link, 16),
+                Err(VcsError::UnsafeConfigBlocked { .. })
+            ));
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
