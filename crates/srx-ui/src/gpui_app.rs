@@ -36,8 +36,9 @@ use crate::zed_runtime::{
 use gpui::point;
 use gpui::{
     App, AsyncApp, Bounds, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton,
-    MouseMoveEvent, MouseUpEvent, Pixels, Rgba, ScrollHandle, ScrollStrategy, SharedString,
-    UniformListScrollHandle, WeakEntity, Window, canvas, div, prelude::*, px, relative,
+    MouseMoveEvent, MouseUpEvent, Pixels, PowerMode, Rgba, ScrollHandle, ScrollStrategy,
+    SharedString, Subscription, ThermalState, UniformListScrollHandle, WeakEntity, Window,
+    WindowBackgroundAppearance, canvas, div, prelude::*, px, relative,
 };
 #[cfg(feature = "gpui-native")]
 use gpui::{TitlebarOptions, WindowBounds, WindowOptions, size};
@@ -475,6 +476,8 @@ pub struct SharbhDesktopView {
     run_counter: u32,
     plan_task_counter: u32,
     zen_saved_sidebar_collapsed: Option<bool>,
+    #[allow(dead_code)]
+    platform_subscriptions: Vec<Subscription>,
 }
 
 impl SharbhDesktopView {
@@ -762,6 +765,7 @@ impl SharbhDesktopView {
             run_counter: 1,
             plan_task_counter: 1,
             zen_saved_sidebar_collapsed: None,
+            platform_subscriptions: Vec::new(),
         }
     }
 
@@ -923,8 +927,48 @@ impl SharbhDesktopView {
         let background_stream = self.streaming_enabled
             && self.shell.live_state().connected
             && (!self.shell.live_state().sessions.is_empty() || self.shell.is_kiosk_tv());
+        self.shell.pacing_tier_native(
+            dormant,
+            interactive,
+            background_stream,
+            self.shell.host_snapshot.display_refresh_mhz,
+        )
+    }
+
+    /// Attaches live GPUI 0.3 display-refresh, thermal, and low-power observers.
+    pub fn attach_native_platform_probes(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        if let Some(interval) = window.refresh_interval(cx) {
+            self.shell
+                .update_display_refresh_mhz(DesktopShell::refresh_mhz_from_interval(interval), 0);
+        }
         self.shell
-            .pacing_tier(dormant, interactive, background_stream)
+            .update_platform_thermal_state(map_gpui_thermal(cx.thermal_state()), 0);
+        if cx.power_mode() == PowerMode::LowPower {
+            self.shell.update_platform_low_power(true, 0);
+        }
+        let weak_display = cx.entity().downgrade();
+        let display_sub = window.observe_window_display(move |window, cx| {
+            let Some(interval) = window.refresh_interval(cx) else {
+                return;
+            };
+            let mhz = DesktopShell::refresh_mhz_from_interval(interval);
+            let _ = weak_display.update(cx, |view, cx| {
+                view.shell.update_display_refresh_mhz(mhz, 0);
+                cx.notify();
+            });
+        });
+        let weak_thermal = cx.entity().downgrade();
+        let thermal_sub = cx.on_thermal_state_change(move |cx| {
+            let thermal = map_gpui_thermal(cx.thermal_state());
+            let low_power = cx.power_mode() == PowerMode::LowPower;
+            let _ = weak_thermal.update(cx, |view, cx| {
+                view.shell.update_platform_thermal_state(thermal, 0);
+                view.shell.update_platform_low_power(low_power, 0);
+                cx.notify();
+            });
+        });
+        self.platform_subscriptions.push(display_sub);
+        self.platform_subscriptions.push(thermal_sub);
     }
 
     /// Cycles to the next compiled `srx-icons` schema v2 theme while preserving CVD-safe mode.
@@ -12721,6 +12765,43 @@ pub fn run_native_window_with_fonts(
     )
 }
 
+/// Resolves the creation-latched [`WindowBackgroundAppearance`] from [`srx_kit::BackdropMode`].
+///
+/// Never toggled mid-session to preserve Direct-to-Display fast paths (`ADR-0021`).
+pub fn resolve_native_window_background(
+    backdrop_mode: srx_kit::BackdropMode,
+    refresh_mhz: u32,
+    requested_profile: Option<srx_proto::FidelityProfile>,
+    kiosk_tv: bool,
+    theme_id: ThemeId,
+    supports_verified_backdrop_blur: bool,
+) -> WindowBackgroundAppearance {
+    if kiosk_tv || theme_id.is_high_contrast() || theme_id == ThemeId::ShunyaDark {
+        return WindowBackgroundAppearance::Opaque;
+    }
+    let profile = requested_profile.unwrap_or(srx_proto::FidelityProfile::Full);
+    if srx_kit::resolve_backdrop_vibrancy(
+        backdrop_mode,
+        refresh_mhz,
+        None,
+        profile,
+        supports_verified_backdrop_blur,
+    ) {
+        WindowBackgroundAppearance::Blurred
+    } else {
+        WindowBackgroundAppearance::Opaque
+    }
+}
+
+fn map_gpui_thermal(state: ThermalState) -> srx_kit::ThermalLevel {
+    match state {
+        ThermalState::Nominal => srx_kit::ThermalLevel::Nominal,
+        ThermalState::Fair => srx_kit::ThermalLevel::Fair,
+        ThermalState::Serious => srx_kit::ThermalLevel::Serious,
+        ThermalState::Critical => srx_kit::ThermalLevel::Critical,
+    }
+}
+
 /// Launches the native GPUI desktop window with optional sidecar fonts, backdrop mode, and fidelity pin.
 #[cfg(feature = "gpui-native")]
 #[allow(clippy::too_many_arguments)]
@@ -12764,11 +12845,26 @@ pub fn run_native_window_with_morph(
                 title: Some(SharedString::from("Sharbh")),
                 ..Default::default()
             });
+            let initial_refresh_mhz = cx
+                .active_display()
+                .or_else(|| cx.primary_display())
+                .and_then(|d| d.refresh_interval())
+                .map(DesktopShell::refresh_mhz_from_interval)
+                .unwrap_or(srx_kit::DEFAULT_REFRESH_MHZ);
+            let window_background = resolve_native_window_background(
+                backdrop_mode,
+                initial_refresh_mhz,
+                requested_profile,
+                kiosk_tv,
+                theme_id,
+                cfg!(target_os = "macos"),
+            );
             let opening = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     window_min_size: Some(size(px(880.0), px(560.0))),
                     titlebar,
+                    window_background,
                     ..Default::default()
                 },
                 move |window, cx| {
@@ -12798,6 +12894,7 @@ pub fn run_native_window_with_morph(
                                     .set_morph_slider(false, pct, Some(profile), 0);
                             }
                         }
+                        view.attach_native_platform_probes(window, cx);
                         view.set_focus_handle(handle.clone());
                         view.bootstrap_interactive_window();
                         window.focus(&handle, cx);
@@ -14864,7 +14961,7 @@ diff --git a/src/net.rs b/src/net.rs
             .filtered_palette_entries()
             .iter()
             .position(|(label, _, _)| *label == "Set Morph Level")
-            .expect("Set Morph Level palette entry");
+            .unwrap_or_else(|| panic!("Set Morph Level palette entry"));
         view.execute_palette_index(idx);
         assert!(view.morph_popover_open);
         assert!(view.shell.overlays.contains(OverlayKind::MorphPopover));
@@ -14961,6 +15058,80 @@ diff --git a/src/net.rs b/src/net.rs
         assert_eq!(
             kiosk.run_passive_vscode_import(),
             Err(SurfaceError::TvKioskReadOnly)
+        );
+    }
+
+    #[test]
+    fn native_window_background_latches_opaque_above_144hz_and_for_hc_or_kiosk() {
+        assert_eq!(
+            resolve_native_window_background(
+                srx_kit::BackdropMode::Auto,
+                144_000,
+                None,
+                false,
+                ThemeId::SharbhDark,
+                true,
+            ),
+            WindowBackgroundAppearance::Blurred
+        );
+        assert_eq!(
+            resolve_native_window_background(
+                srx_kit::BackdropMode::Auto,
+                240_000,
+                None,
+                false,
+                ThemeId::SharbhDark,
+                true,
+            ),
+            WindowBackgroundAppearance::Opaque
+        );
+        assert_eq!(
+            resolve_native_window_background(
+                srx_kit::BackdropMode::Opaque,
+                120_000,
+                None,
+                false,
+                ThemeId::SharbhDark,
+                true,
+            ),
+            WindowBackgroundAppearance::Opaque
+        );
+        for (kiosk, theme) in [
+            (true, ThemeId::SharbhDark),
+            (false, ThemeId::HcDark),
+            (false, ThemeId::ShunyaDark),
+        ] {
+            assert_eq!(
+                resolve_native_window_background(
+                    srx_kit::BackdropMode::Vibrancy,
+                    120_000,
+                    None,
+                    kiosk,
+                    theme,
+                    true,
+                ),
+                WindowBackgroundAppearance::Opaque
+            );
+        }
+    }
+
+    #[test]
+    fn active_pacing_tier_uses_live_host_display_refresh_mhz() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.shell.update_display_refresh_mhz(360_000, 100);
+        let live = crate::daemon::DesktopLiveState {
+            connected: true,
+            ..Default::default()
+        };
+        view.shell.set_live_state_for_test(live);
+        view.streaming_enabled = true;
+        view.active_tab = DesktopTab::Sessions;
+        view.selected_session = Some("s-1".to_owned());
+        assert_eq!(
+            view.active_pacing_tier(),
+            PacingTier::InteractiveNative {
+                refresh_mhz: 360_000
+            }
         );
     }
 }

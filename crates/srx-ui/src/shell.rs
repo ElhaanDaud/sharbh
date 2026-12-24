@@ -615,6 +615,11 @@ impl DesktopShell {
         &self.live_state
     }
 
+    #[cfg(all(test, any(feature = "gpui-native", feature = "gpui-headless")))]
+    pub(crate) fn set_live_state_for_test(&mut self, state: DesktopLiveState) {
+        self.live_state = state;
+    }
+
     fn apply_daemon_posture(
         &mut self,
         egress_tier: Option<srx_proto::EgressTier>,
