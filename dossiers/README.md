@@ -401,6 +401,7 @@
 | SPIRE | [spire](./spire/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Keycloak | [keycloak](./keycloak/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Dex | [dex](./dex/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| OAuth2 Proxy | [oauth2-proxy](./oauth2-proxy/README.md) | Open-source, **MIT** | **Interop** |
 | Syft / Grype | [syft-grype](./syft-grype/README.md) | **`Apache-2.0`** *(separate Grype DB terms)* | **Interop** |
 | Gitleaks | [gitleaks](./gitleaks/README.md) | **`MIT`** *(v2+ Action commercial; `p/gitleaks` excluded)* | **Interop** |
 | Checkov | [checkov](./checkov/README.md) | **`Apache-2.0`** | **Interop** |
@@ -621,6 +622,7 @@
 | VictoriaMetrics | [victoriametrics](./victoriametrics/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Grafana Tempo | [tempo](./tempo/README.md) | Strong network copyleft, **`AGPL-3.0`** | **Disqualified** |
 | Kubeshark | [kubeshark](./kubeshark/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Thanos | [thanos](./thanos/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Hugging Face (Hub and Inference Providers) | [huggingface](./huggingface/README.md) | **Proprietary** hosted platform *(model weights carry individual upstream licenses)* | **Interop** |
 | OpenCode Zen / Go | [opencode-zen](./opencode-zen/README.md) | **Proprietary** commercial SaaS model gateway *(separate from `MIT` OpenCode CLI/ADE)* | **Interop** |
 
@@ -905,3 +907,9 @@
 | Argo Rollouts | [argo-rollouts](./argo-rollouts/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Rook | [rook](./rook/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Longhorn | [longhorn](./longhorn/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Kong | [kong](./kong/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Envoy Gateway | [envoy-gateway](./envoy-gateway/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| CoreDNS | [coredns](./coredns/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| ExternalDNS | [external-dns](./external-dns/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| MetalLB | [metallb](./metallb/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Apache APISIX | [apisix](./apisix/README.md) | Open-source, **Apache-2.0** | **Interop** |

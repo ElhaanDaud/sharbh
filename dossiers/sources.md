@@ -176,6 +176,14 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `coreos/dex` | [dex](./dex/README.md) | Transferred to `dexidp/dex` (verified 2026-12-24) |
 | `up9inc/mizu` | [kubeshark](./kubeshark/README.md) | Renamed to `kubeshark/kubeshark` (verified 2026-12-24) |
 | `youtube/vitess` | [vitess](./vitess/README.md) | Transferred to `vitessio/vitess` (verified 2026-12-24) |
+| `improbable-eng/thanos` | [thanos](./thanos/README.md) | Transferred to `thanos-io/thanos` (verified 2026-12-24) |
+| `pusher/oauth2_proxy` | [oauth2-proxy](./oauth2-proxy/README.md) | Transferred to `oauth2-proxy/oauth2-proxy` (verified 2026-12-24) |
+| `mashape/kong` | [kong](./kong/README.md) | Transferred to `Kong/kong` (verified 2026-12-24) |
+| `miekg/coredns` | [coredns](./coredns/README.md) | Transferred to `coredns/coredns` (verified 2026-12-24) |
+| `kubernetes-incubator/external-dns` | [external-dns](./external-dns/README.md) | Transferred to `kubernetes-sigs/external-dns` (verified 2026-12-24) |
+| `google/metallb` | [metallb](./metallb/README.md) | Transferred to `metallb/metallb` (verified 2026-12-24) |
+| `iresty/apisix` | [apisix](./apisix/README.md) | Transferred to `apache/apisix` (verified 2026-12-24) |
+| `apache/incubator-apisix` | [apisix](./apisix/README.md) | Graduated to `apache/apisix` (verified 2026-12-24) |
 
 ---
 

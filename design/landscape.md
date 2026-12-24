@@ -365,6 +365,7 @@
 | **SPIRE** (`spire`) | Open-source, **Apache-2.0** | Go (`go 1.27.5`) identity runtime | SVID attestation, `ml-dsa` KMS, `SO_PEERPIDFD` (`v1.17.0`, `2,682` stars). | **Interop** | Local Workload API socket in `srx-sandbox`/`srx-policy`; keep CA server out of `srxd` (see [spire](../dossiers/spire/README.md)). |
 | **Keycloak** (`keycloak`) | Open-source, **Apache-2.0** | Java / Quarkus `3.40.2` IAM | OIDC/SAML/LDAP/SCIM/AuthZEN IdP (`26.8.4`, `38,642` stars). | **Interop** | Optional external OIDC/PKCE issuer at `26.8.4+`; enforce `Cedar` locally (see [keycloak](../dossiers/keycloak/README.md)). |
 | **Dex** (`dex`) | Open-source, **Apache-2.0** | Go (`go 1.27.0`) OIDC broker | Federated OIDC connectors with CRD storage (`v2.46.1`, `11,337` stars). | **Interop** | Optional external OIDC/PKCE broker at `v2.46.1+`; enforce `Cedar` locally (see [dex](../dossiers/dex/README.md)). |
+| **OAuth2 Proxy** (`oauth2-proxy`) | Open-source, **MIT** | Go (`1.26.10`) OIDC proxy | Reverse-proxy auth shim; `v7.15.6` patched 18 CVEs (`v7.15.6`, `15,521` stars). | **Interop** | Optional edge shim at `v7.15.6+`; enforce `srx-auth` and `Cedar` locally (see [oauth2-proxy](../dossiers/oauth2-proxy/README.md)). |
 
 ---
 
@@ -578,6 +579,7 @@
 | **VictoriaMetrics** (`victoriametrics`) | Open-source, **Apache-2.0** | Go (`go 1.27.5`) + `vmui` TS | Cost-efficient `PromQL`/`MetricsQL` TSDB with `vm_max_map_count` (`v1.159.0`, `18,406` stars). | **Interop** | Opt-in loopback/TLS `OTLP` and `/metrics` backend with fixed enum labels (see [victoriametrics](../dossiers/victoriametrics/README.md)). |
 | **Grafana Tempo** (`tempo`) | Strong network copyleft, **`AGPL-3.0`** | Go (`go 1.27.4`) + Jsonnet | Object-store trace backend; `v3.1.2` patched `5` CVEs (`v3.1.2`, `5,633` stars). | **Disqualified** | Excluded by `AGPL-3.0` copyleft; store local spans in `srx-audit.db` and emit open `OTLP` (see [tempo](../dossiers/tempo/README.md)). |
 | **Kubeshark** (`kubeshark`) | Open-source, **Apache-2.0** | Go (`go 1.25.0`) eBPF + MCP | Sidecar-free TLS L4/L7 K8s traffic viewer with MCP (`v53.6.0`, `12,180` stars). | **Interop** | Sandboxed read-only `Interop` at `v53.6.0+`; gate MCP deploy/download tools (see [kubeshark](../dossiers/kubeshark/README.md)). |
+| **Thanos** (`thanos`) | Open-source, **Apache-2.0** | Go (`go 1.26.10`) PromQL TSDB | Federated HA Prometheus + S3 retention (`v0.42.5`, `14,317` stars). | **Interop** | Optional external metrics backend at `v0.42.5+`; bounded labels only (see [thanos](../dossiers/thanos/README.md)). |
 
 ---
 
@@ -876,6 +878,12 @@
 | **Argo Rollouts** (`argo-rollouts`) | Open-source, **Apache-2.0** | Go (`go 1.26.10`) K8s controller | Progressive delivery (`canary`/`blueGreen`, `AnalysisTemplate`, `v1.11.0`, `3,663` stars). | **Interop** | Offline CRD audit in `srx-sandbox`; human-gate live `promote`/`abort` (see [argo-rollouts](../dossiers/argo-rollouts/README.md)). |
 | **Rook** (`rook`) | Open-source, **Apache-2.0** | Go (`go 1.26.4`) Ceph operator | K8s block, CephFS, and S3 storage orchestrator (`v1.21.5`, `13,746` stars). | **Interop** | Read-only CRD audit at `v1.21.5+`; keep privileged storage daemons out of `srxd` (see [rook](../dossiers/rook/README.md)). |
 | **Longhorn** (`longhorn`) | Open-source, **Apache-2.0** | Helm/Shell umbrella (`kube >= 1.34`) | Replicated K8s block/`RWX` storage and web UI (`v1.13.1`, `8,120` stars). | **Interop** | Read-only chart audit blocking `v1.13.0`; keep node engines out of `srxd` (see [longhorn](../dossiers/longhorn/README.md)). |
+| **Kong** (`kong`) | Open-source, **Apache-2.0** | Lua / OpenResty `1.27.1.2` + Bazel | API and AI gateway with DB-less LMDB mode (`3.9.5`, `44,539` stars). | **Interop** | Read-only config audit at `3.9.5+`; keep OpenResty out of `srxd` (see [kong](../dossiers/kong/README.md)). |
+| **Envoy Gateway** (`envoy-gateway`) | Open-source, **Apache-2.0** | Go (`go 1.27.4`) Gateway API | CNCF Envoy control plane with `distroless` images (`v1.10.1`, `3,230` stars). | **Interop** | Read-only CRD/`ReferenceGrant` audit; track Dec 2026 patches (see [envoy-gateway](../dossiers/envoy-gateway/README.md)). |
+| **CoreDNS** (`coredns`) | Open-source, **Apache-2.0** | Go (`1.27.3`) chained-plugin DNS | Default K8s DNS with DoQ forwarding and JSON logs (`v1.15.0`, `14,534` stars). | **Interop** | Read-only `Corefile` audit at `v1.15.0+`; keep DNS out of `srxd` (see [coredns](../dossiers/coredns/README.md)). |
+| **ExternalDNS** (`external-dns`) | Open-source, **Apache-2.0** | Go (`go 1.27.5`) K8s controller | Syncs K8s routes/CRDs to external DNS (`v0.24.0`, `9,193` stars). | **Interop** | Read-only CRD audit preferring `upsert-only` and `--domain-filter` (see [external-dns](../dossiers/external-dns/README.md)). |
+| **MetalLB** (`metallb`) | Open-source, **Apache-2.0** | Go (`1.26.11`) + `frr-k8s v0.0.27` | Bare-metal K8s L2/BGP `LoadBalancer` (`v0.16.2`, `8,446` stars). | **Interop** | Read-only CRD audit at `v0.16.2+`; flag `insecureSkipVerify` (see [metallb](../dossiers/metallb/README.md)). |
+| **Apache APISIX** (`apisix`) | Open-source, **Apache-2.0** | Lua / OpenResty `1.31.8.1` + Runtime `1.4.3` | ASF API/AI gateway with `$ENC$v1$` config (`3.21.0`, `17,469` stars). | **Interop** | Read-only config/role audit at `3.21.0+`; keep OpenResty out of `srxd` (see [apisix](../dossiers/apisix/README.md)). |
 
 ---
 

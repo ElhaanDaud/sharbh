@@ -420,6 +420,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: apisix
+    name: Apache APISIX
+    track: "Section 16B. Cloud-Native Container, Orchestration & Infrastructure Targets"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/apisix/README.md
+    local_checkout: null
+    upstream_repo: null
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: apple-containerization
     name: Apple Containerization
     track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
@@ -1812,6 +1824,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: coredns
+    name: CoreDNS
+    track: "Section 16B. Cloud-Native Container, Orchestration & Infrastructure Targets"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/coredns/README.md
+    local_checkout: null
+    upstream_repo: coredns/coredns
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: corgea
     name: Corgea
     track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
@@ -2472,6 +2496,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: envoy-gateway
+    name: Envoy Gateway
+    track: "Section 16B. Cloud-Native Container, Orchestration & Infrastructure Targets"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/envoy-gateway/README.md
+    local_checkout: null
+    upstream_repo: envoyproxy/gateway
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: etcd
     name: etcd
     track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
@@ -2532,6 +2568,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: 2026-12-20
+  - slug: external-dns
+    name: ExternalDNS
+    track: "Section 16B. Cloud-Native Container, Orchestration & Infrastructure Targets"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/external-dns/README.md
+    local_checkout: null
+    upstream_repo: kubernetes-sigs/external-dns
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: external-secrets
     name: External Secrets Operator
     track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
@@ -4044,6 +4092,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: kong
+    name: Kong
+    track: "Section 16B. Cloud-Native Container, Orchestration & Infrastructure Targets"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/kong/README.md
+    local_checkout: null
+    upstream_repo: Kong/kong
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: ktransformers
     name: KTransformers
     track: Section 8A. Local LLM Inference Engines
@@ -4764,6 +4824,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: metallb
+    name: MetalLB
+    track: "Section 16B. Cloud-Native Container, Orchestration & Infrastructure Targets"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/metallb/README.md
+    local_checkout: null
+    upstream_repo: metallb/metallb
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: microsandbox
     name: Microsandbox
     track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
@@ -5216,6 +5288,18 @@ sources:
     dossier_path: dossiers/nx-mcp/README.md
     local_checkout: null
     upstream_repo: nrwl/nx
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: oauth2-proxy
+    name: OAuth2 Proxy
+    track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
+    verdict: Interop
+    license: "Open-source, MIT (LICENSE)"
+    dossier_path: dossiers/oauth2-proxy/README.md
+    local_checkout: null
+    upstream_repo: oauth2-proxy/oauth2-proxy
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -7364,6 +7448,18 @@ sources:
     dossier_path: dossiers/tetragon/README.md
     local_checkout: null
     upstream_repo: cilium/tetragon
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: thanos
+    name: Thanos
+    track: "Section 9. Observability, Tracing, Profiling & Benchmark Tooling"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/thanos/README.md
+    local_checkout: null
+    upstream_repo: thanos-io/thanos
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -20373,6 +20469,246 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d6f13c91ee53cad4
+  - id: FEAT-APISIX-001
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "APISIX Runtime 1.4.3 core (3.21.0, #14223)"
+    summary: "Pairs OpenResty 1.31.8.1 with NGINX 1.31.9 for dynamic HTTP, HTTP/2, HTTP/3, and stream routing."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 18f5e1e3b7aa57be
+  - id: FEAT-APISIX-002
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Ten NGINX security patches (3.21.0, #14223)"
+    summary: "Covers HTTP/2 (CVE-2026-123007, CVE-2026-123633), HTTP/3 (CVE-2026-121810), TLS bodies (CVE-2026-118899), DNS (CVE-2026-123634), Stream TLS/PROXY protocol (CVE-2026-123640, CVE-..."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: deedcb446a0173d4
+  - id: FEAT-APISIX-003
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Dynamic etcd control plane
+    summary: "Watches etcd keys to hot-reload routes, upstreams, SSL certs, and plugins without worker restarts."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1b427e00768ad4ff
+  - id: FEAT-APISIX-004
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Credential stripping fix (3.21.0, #14163)"
+    summary: "Under normalize_uri_like_servlet, preserves key-auth and jwt-auth query-arg stripping and applies data-mask to upstream_uri in access logs."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 026b20badd770dc2
+  - id: FEAT-APISIX-005
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Sensitive config redaction (3.21.0, #14157)"
+    summary: "Stops logging secret config values during etcd validation and plugin execution, and stops echoing submitted values in Admin API errors."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 00e672fe0eae6058
+  - id: FEAT-APISIX-006
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Encrypted storage marker (3.21.0, #14162)"
+    summary: Tags encrypted plugin config and metadata with $ENC$v1$ in etcd.
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa349139eb21470a
+  - id: FEAT-APISIX-007
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Admin API key RBAC (3.21.0, #14203)"
+    summary: Demands explicit admin or viewer roles on every key when admin_key_required is enabled.
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 04dcd5f29fec5e25
+  - id: FEAT-APISIX-008
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Stricter HTTP parsing (3.21.0, #14223)"
+    summary: Rejects header lines missing a colon (400 client / 502 upstream) and excessive chunked framing overhead.
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5e1c2bb770cc31db
+  - id: FEAT-APISIX-009
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Upstream recovery and loggers (3.21.0)
+    summary: "Restarts slow-start ramps on recovered round-robin nodes (#14188), isolates Elasticsearch logger batches per plugin config (#14004), and fixes Redis recovery TLS reuse (#14181)."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 54888c181b7a5bcb
+  - id: FEAT-APISIX-010
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: AI gateway and observability (3.21.0)
+    summary: "Routes LLM traffic alongside Prometheus metrics (apisix_stream_bandwidth fix #14101)."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b8bd03598e1aaa11
+  - id: FEAT-APISIX-011
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh checks APISIX route YAML, admin_key_required roles, and etcd backup posture read-only inside srx-verify (srx-policy, srxd, ADR-0008), keeping OpenResty/Lua gateways stric..."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L49
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 76567845e95daa7d
+  - id: FEAT-APISIX-012
+    kind: feature
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Delivers a fully open ASF Apache-2.0 API and AI gateway (17,469 stars, 3.21.0) with rap..."
+    summary: "Delivers a fully open ASF Apache-2.0 API and AI gateway (17,469 stars, 3.21.0) with rapid NGINX 1.31.9 security pickup and strong secret redaction."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L196
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 62b3850a4e40e52a
   - id: FEAT-APPLE-CONTAINERIZATION-001
     kind: feature
     source_slug: apple-containerization
@@ -60073,6 +60409,246 @@ items:
     approved_at: 2026-12-20
     decision_note: "Approved clean-room MIT pure-Rust concept from Disqualified dossier; zero code, prompt, or schema reuse."
     fingerprint: 899cf2f55956649c
+  - id: FEAT-COREDNS-001
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Chained-plugin DNS pipeline (core/, plugin/)"
+    summary: Routes queries through ordered plugins compiled over coredns/caddy (v1.1.4).
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8eb6c1d34352815b
+  - id: FEAT-COREDNS-002
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Kubernetes service discovery
+    summary: "Serves cluster DNS records for Services, Endpoints, and headless pods across Kubernetes clusters."
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9dec9cc7b282956c
+  - id: FEAT-COREDNS-003
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: DoQ upstream forwarding (v1.15.0)
+    summary: "Supports DNS-over-QUIC upstreams alongside UDP, TCP, DoT, DoH, and gRPC."
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ea25b5284b5cf372
+  - id: FEAT-COREDNS-004
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Cloud DNS integrations (go.mod)
+    summary: Pulls AWS Route53/Secrets Manager SDKs and Azure DNS SDKs directly into the server binary.
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 711d00236ee4306e
+  - id: FEAT-COREDNS-005
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Structured logging and dnstap (go.mod)
+    summary: Emits optional JSON query logs (v1.15.0) and dnstap frame streams (golang-dnstap v0.4.0).
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d46509fa9f1e0a8
+  - id: FEAT-COREDNS-006
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Expression templates and RFC 2136 (v1.15.0)
+    summary: "Adds expr-lang/expr (v1.18.1) template evaluation, SIIT support, and authenticated dynamic DNS updates."
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 64373bffaa3acd89
+  - id: FEAT-COREDNS-007
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Go 1.27.3 security sweep (v1.15.0)
+    summary: "Covers CVE-2026-56865, CVE-2026-56864, CVE-2026-33818, CVE-2026-97032, CVE-2026-78659, CVE-2026-97031, and CVE-2026-111943."
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0dae29883be68d51
+  - id: FEAT-COREDNS-008
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Custom transport auth and DoS fixes (2026-09)
+    summary: CVE-2026-86003 (GHSA-9gm5-9rfh-m6vx) bypassed UPDATE rejection on DoH/DoQ/gRPC; CVE-2026-82399 (GHSA-mrg3-qvqr-jw29) caused unauth memory exhaustion.
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fabb7a4f04bc74a2
+  - id: FEAT-COREDNS-009
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Packet-panic and rewrite fixes (2026-07)
+    summary: CVE-2026-62309 (GHSA-9rvv-m5g5-wc8r) crashed proxyproto on a 28-byte packet; CVE-2026-62299 (GHSA-9pmm-cxww-rrr7) panicked rewrite EDNS0 revert.
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 67b86eaf12b808a3
+  - id: FEAT-COREDNS-010
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "TSIG, DoQ, and ACL fixes (2026-04)"
+    summary: CVE-2026-35579 bypassed TSIG on gRPC/QUIC/DoH/DoH3; CVE-2026-32934 left DoQ backlog unbounded; CVE-2026-33489 bypassed transfer subzone ACLs.
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e60a074f1095e984
+  - id: FEAT-COREDNS-011
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh validates Corefile policies read-only inside srx-verify (srx-policy, srxd, ADR-0008) without embedding a Go DNS server or cloud SDK tree inside the ADE."
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L49
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 98275d359cc5ba05
+  - id: FEAT-COREDNS-012
+    kind: feature
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Serves as the CNCF-graduated Apache-2.0 DNS standard (14,533 stars, v1.15.0) with chain..."
+    summary: "Serves as the CNCF-graduated Apache-2.0 DNS standard (14,533 stars, v1.15.0) with chained plugins, DoQ forwarding, and JSON logging."
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L201
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a60cf7c4be96f0ba
   - id: FEAT-CORGEA-001
     kind: feature
     source_slug: corgea
@@ -78673,6 +79249,246 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f5dc0f7ab3dd11aa
+  - id: FEAT-ENVOY-GATEWAY-001
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Kubernetes Gateway API control plane (internal/, pkg/)"
+    summary: "Translates GatewayClass, Gateway, HTTPRoute, and extension policies into Envoy xDS configs."
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9abde7a302f50919
+  - id: FEAT-ENVOY-GATEWAY-002
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Envoy xDS translation stack (go.mod)
+    summary: Uses envoyproxy/go-control-plane (v0.15.0) and envoyproxy/go-control-plane/envoy (v1.40.1).
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: de6e4b935d1c6e3a
+  - id: FEAT-ENVOY-GATEWAY-003
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Policy extensions (api/)
+    summary: "Adds SecurityPolicy, BackendTrafficPolicy, and ClientTrafficPolicy alongside cel.dev/expr (v0.27.0)."
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a0429868e48e3e51
+  - id: FEAT-ENVOY-GATEWAY-004
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Integrated rate limiting (envoyproxy/ratelimit)
+    summary: Couples an external gRPC rate-limit service directly into Envoy filter chains.
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bfa035a601c8ab73
+  - id: FEAT-ENVOY-GATEWAY-005
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Standalone and K8s modes
+    summary: Runs either inside Kubernetes clusters or as a standalone Envoy management plane.
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e4c2e33801f9e4c9
+  - id: FEAT-ENVOY-GATEWAY-006
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Certificate host mismatch flaw (GHSA-hj9h-c8g8-hvq5)
+    summary: High-severity 2026-12-16 advisory reports improper certificate hostname validation.
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 26b4d72cd0da53a0
+  - id: FEAT-ENVOY-GATEWAY-007
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "DFP loopback RBAC bypasses (GHSA-4mhq-wpmx-f3h2, GHSA-2v8f-fr4q-h3h5)"
+    summary: Two High advisories bypass dynamic-forward-proxy loopback RBAC via case/trailing-dot or duplicated host-rewrite headers.
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b63080e20924989a
+  - id: FEAT-ENVOY-GATEWAY-008
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Cross-tenant TCP listener DoS (GHSA-gh7q-fc5g-jqj5)
+    summary: High-severity 2026-09-03 flaw lets SecurityPolicy targeting an unprogrammed TCP listener stall the control plane.
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dc82487c4ad503b1
+  - id: FEAT-ENVOY-GATEWAY-009
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Token Optimization
+    title: "Rate-limit and TokenReview flaws (GHSA-96cx-jxxx-xq9c, GHSA-498c-phfc-22mm)"
+    summary: Medium advisories leave gRPC ShouldRateLimit unauthenticated and omit namespace checks in TokenReview.
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ea85183359d4ba55
+  - id: FEAT-ENVOY-GATEWAY-010
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "ReferenceGrant and xDS panic flaws (GHSA-w8pq-w3vf-3w7r, GHSA-f6cj-6hq3-w6jp)"
+    summary: Medium advisories let telemetry sinks bypass ReferenceGrant and crash xDS on all-zero-weight external backendRefs.
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7297465132a544a7
+  - id: FEAT-ENVOY-GATEWAY-011
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh validates Gateway API and Envoy Gateway CRDs read-only inside srx-verify (srx-policy, srxd, ADR-0008), keeping Go xDS controllers outside the pure-Rust ADE."
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L49
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4dd6329501b8725b
+  - id: FEAT-ENVOY-GATEWAY-012
+    kind: feature
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Offers the official CNCF/EnvoyProxy Apache-2.0 Gateway API controller (v1.10.1, 3,230 s..."
+    summary: "Offers the official CNCF/EnvoyProxy Apache-2.0 Gateway API controller (v1.10.1, 3,230 stars) with distroless builds and OSV PR scanning (#10640)."
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L201
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6916c827c61fd527
   - id: FEAT-ETCD-001
     kind: feature
     source_slug: etcd
@@ -80253,6 +81069,246 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 9f7f9667ea077b9e
+  - id: FEAT-EXTERNAL-DNS-001
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Source-plan-registry-provider loop (controller/, plan/)"
+    summary: "Watches Kubernetes Services, Ingresses, Gateway API routes, and DNSEndpoint CRDs, computes diffs, and updates external DNS."
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 14139346184c8ed3
+  - id: FEAT-EXTERNAL-DNS-002
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Multi-provider SDK footprint (go.mod)
+    summary: "Bundles AWS Route53/STS, Azure DNS, Google metadata, F5 BIG-IP, Alibaba Cloud, and bodgit/tsig (v1.3.1) on go 1.27.5."
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5b88865d2e40f0a7
+  - id: FEAT-EXTERNAL-DNS-003
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Ownership registries (registry/)
+    summary: Tracks record ownership via TXT records (or noop) so multiple controllers avoid overwriting unrelated zones.
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aa27fa179e0484c1
+  - id: FEAT-EXTERNAL-DNS-004
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Gateway API v1 migration (v0.24.0, #6755)"
+    summary: Migrates TCPRoute source support to Gateway API v1.
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0dc4128d32be1c26
+  - id: FEAT-EXTERNAL-DNS-005
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Hostname listener override (v0.24.0, #6746)"
+    summary: "Lets a hostname annotation suppress listener fallback; under --policy=sync, old wildcard records get deleted."
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bfffce7071acba50
+  - id: FEAT-EXTERNAL-DNS-006
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: DNSEndpoint CRD hardening (v0.24.0)
+    summary: "Adds admission validation (#6620) and status-writer reporting (#6767, #6760)."
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f19eefa6f1f9780d
+  - id: FEAT-EXTERNAL-DNS-007
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "CoreDNS TXT cleanup (v0.24.0, #6747)"
+    summary: Deletes the matching TXT registry entry when deleting a CoreDNS record (earlier orphaned TXT entries require manual cleanup).
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2033b24ee8435d1e
+  - id: FEAT-EXTERNAL-DNS-008
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Dual-stack and apex record fixes (v0.24.0)
+    summary: Adds dual-stack AWS Cloud Map aliases (#6665) and Scaleway apex ALIAS support (#6543).
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 877acdeb03b515f7
+  - id: FEAT-EXTERNAL-DNS-009
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: "Empty-target crash fix (v0.24.0, #6752)"
+    summary: Skips endpoints without targets instead of crashing provider reconciliation.
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f0270e48daa6371c
+  - id: FEAT-EXTERNAL-DNS-010
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Multi-value namespace scoping (#6763, #6764)"
+    summary: "Allows --namespace=a,b on service and crd sources cleanly."
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e010e557cdcc2603
+  - id: FEAT-EXTERNAL-DNS-011
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh validates DNSEndpoint manifests, --domain-filter guards, and --policy flags read-only inside srx-verify (srx-policy, srxd, ADR-0008), avoiding cloud DNS SDK bloat inside ..."
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L49
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2a96c9b2c7c6e550
+  - id: FEAT-EXTERNAL-DNS-012
+    kind: feature
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Leads Kubernetes-native Apache-2.0 DNS automation (9,193 stars, binary v0.24.0 / chart ..."
+    summary: "Leads Kubernetes-native Apache-2.0 DNS automation (9,193 stars, binary v0.24.0 / chart 1.24.0) with Gateway API v1 and admission-validated DNSEndpoint CRDs."
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L196
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 12a540f39be8cdae
   - id: FEAT-EXTERNAL-SECRETS-001
     kind: feature
     source_slug: external-secrets
@@ -120493,6 +121549,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: df03de9d48c5dba7
+  - id: FEAT-KONG-001
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: OpenResty and NGINX data plane (.requirements)
+    summary: "Builds on OpenResty 1.27.1.2, OpenSSL 3.5.8, and PCRE 10.48 for high-throughput HTTP/gRPC proxying."
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0c08a8d077abdbec
+  - id: FEAT-KONG-002
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: API and AI gateway positioning
+    summary: Routes standard REST/gRPC traffic alongside LLM and AI gateway plugins inside kong/.
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4ba252e5fbbcae4
+  - id: FEAT-KONG-003
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: DB-less LMDB config engine (lua-resty-lmdb)
+    summary: Uses lua-resty-lmdb (1.6.1) for fast declarative configuration swaps without external PostgreSQL.
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 614c940969496dc6
+  - id: FEAT-KONG-004
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Worker event bus (lua-resty-events)
+    summary: Coordinates config updates and cache invalidation across NGINX workers via lua-resty-events (0.3.1).
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6988736f733c4352
+  - id: FEAT-KONG-005
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Native NGINX bindings (lua-kong-nginx-module)
+    summary: Extends NGINX C hooks through lua-kong-nginx-module (0.18.0) for TLS and routing control.
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9fc2acb222a3be8
+  - id: FEAT-KONG-006
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: OpenAPI Admin schema (kong-admin-api.yml)
+    summary: Documents administrative REST endpoints alongside kong.conf.default.
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b72c9f1e4fb573a0
+  - id: FEAT-KONG-007
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: URL and XML native libraries (.requirements)
+    summary: "Pins Ada 2.9.2 and libexpat 2.8.4 inside the Bazel-driven runtime build (MODULE.bazel, crate_locks/)."
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cd423bba4e3faa7f
+  - id: FEAT-KONG-008
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: NGINX HTTP/2 security patches (3.9.5)
+    summary: Applies upstream patches for CVE-2026-123007 and CVE-2026-123633 (#15072).
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b7f63ce65ed9a8cd
+  - id: FEAT-KONG-009
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Declarative configuration and CI (spec/, t/)"
+    summary: "Validates routes, services, and Lua plugins with busted test harnesses (.busted, .luacheckrc)."
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: afbdea8094e4ede2
+  - id: FEAT-KONG-010
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh validates Kong declarative YAML and plugin configs read-only inside srx-verify (srx-policy, srxd, ADR-0008), keeping OpenResty/Lua/OpenSSL gateways strictly outside the p..."
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a264cb6fb3c376e0
+  - id: FEAT-KONG-011
+    kind: feature
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Leads OSS API gateway adoption (44,539 stars, Apache-2.0, 3.9.5) with DB-less LMDB conf..."
+    summary: "Leads OSS API gateway adoption (44,539 stars, Apache-2.0, 3.9.5) with DB-less LMDB config and a broad plugin ecosystem."
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L195
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 287643b1fb596c8b
   - id: FEAT-KTRANSFORMERS-001
     kind: feature
     source_slug: ktransformers
@@ -138833,6 +140109,246 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: afe81de87ab48cdc
+  - id: FEAT-METALLB-001
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Controller and speaker split (controller/, speaker/)"
+    summary: Allocates external IPs from IPAddressPool CRDs and advertises them from node speakers via L2 or BGP.
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 10b3101db06d83f9
+  - id: FEAT-METALLB-002
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: L2 ARP/NDP announcement (go.mod)
+    summary: "Uses mdlayher/arp, mdlayher/ndp, and mdlayher/ethernet with hashicorp/memberlist (v0.6.0) leader election."
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c515b4cebd714602
+  - id: FEAT-METALLB-003
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: BGP and frr-k8s integration (go.mod)
+    summary: Pairs with metallb/frr-k8s (v0.0.27) and adds BGP AS-Path Prepending (#3162) for inbound traffic engineering.
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb67ed8fec82a65e
+  - id: FEAT-METALLB-004
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Secret passthrough mode (v0.16.2, #3077)"
+    summary: "--frrk8s-secret-passthrough keeps BGP secrets referenced rather than resolved to cleartext."
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1722f8a02556beb7
+  - id: FEAT-METALLB-005
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "gRPC auth-bypass fix (v0.16.2, #3093)"
+    summary: Bumps google.golang.org/grpc to v1.79.3 to fix CVE-2026-33186.
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b3a4525f0fd0c05
+  - id: FEAT-METALLB-006
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Memberlist key-derivation fix (v0.16.2, #3143)"
+    summary: Repairs a bug that left part of the gossip encryption key constant instead of hashing the configured secret.
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aca4b3e1defbb8e3
+  - id: FEAT-METALLB-007
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Weighted L2 node election (v0.16.2, #3044)"
+    summary: Extends L2Advertisement with PreferredNodeSelectors for deterministic speaker placement.
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d31c6260a953e9ac
+  - id: FEAT-METALLB-008
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Hardened FRR sidecar options (v0.16.2, #3096)"
+    summary: "Exposes speaker.frr.securityContext, tiniPath, and dockerStartPath for hardened images."
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 863749a5f8c34889
+  - id: FEAT-METALLB-009
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Non-root and parser fixes (v0.16.2)
+    summary: "Fixes non-root speaker startup (#3130), rejects mixed-family IP ranges like ::-0.0.0.0 (#3144), and denies allow-shared-ip with ServiceSelectors on L2 (#3032)."
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c593054f98f78767
+  - id: FEAT-METALLB-010
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Build and observability additions (v0.16.2)
+    summary: "Adds RISC-V builds (#2964), periodic ARP/NDP refresh (#3125), and metrics disablement via port 0 (#3101)."
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b30ec7c3dd815b12
+  - id: FEAT-METALLB-011
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh validates IPAddressPool, L2Advertisement, and BGPAdvertisement CRDs read-only inside srx-verify (srx-policy, srxd, ADR-0008), keeping privileged network speakers outside ..."
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L49
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7af511d7cc73ace2
+  - id: FEAT-METALLB-012
+    kind: feature
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Solves bare-metal Kubernetes LoadBalancer services cleanly under Apache-2.0 (8,445 star..."
+    summary: "Solves bare-metal Kubernetes LoadBalancer services cleanly under Apache-2.0 (8,445 stars, v0.16.2) using L2 and BGP/frr-k8s."
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L197
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4c655774bf8e0072
   - id: FEAT-MICROSANDBOX-001
     kind: feature
     source_slug: microsandbox
@@ -151213,6 +152729,246 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c79e45bc50b75fc4
+  - id: FEAT-OAUTH2-PROXY-001
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Reverse-proxy auth gate (pkg/, providers/)"
+    summary: "Intercepts HTTP requests, runs OAuth2/OIDC sign-in flows, and injects identity headers upstream or serves Nginx auth_request checks."
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 914d5e5f585c75be
+  - id: FEAT-OAUTH2-PROXY-002
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: OIDC and JOSE core (go.mod)
+    summary: "Relies on coreos/go-oidc/v3 (v3.21.0), go-jose/v4 (v4.1.9), and golang-jwt/jwt/v5 (v5.3.1)."
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 76eb12844a305ebd
+  - id: FEAT-OAUTH2-PROXY-003
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Redis session backing (redislock)
+    summary: Supports stateless cookie sessions or Redis-backed sessions with distributed locking via bsm/redislock (v0.10.0).
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5d605e4878346257
+  - id: FEAT-OAUTH2-PROXY-004
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Token Optimization
+    title: Entra ID tid extraction (#3584)
+    summary: Validates tenant identity from the tid token claim for sovereign and national clouds.
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 491584a338645a88
+  - id: FEAT-OAUTH2-PROXY-005
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Token Optimization
+    title: "Stricter HTTP 403 responses (#3583, #3573)"
+    summary: Returns 403 instead of 500 on invalid ID token audience or unverified email callbacks.
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d9a6de3b49994953
+  - id: FEAT-OAUTH2-PROXY-006
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Redirect query preservation (#3587, #3219)"
+    summary: Escapes OAuth state redirect URLs and keeps trailing-slash query strings intact.
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cde8950269c9c10f
+  - id: FEAT-OAUTH2-PROXY-007
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Go 1.26.10 security rollup (v7.15.6)
+    summary: "Patches 18 Go and dependency CVEs including CVE-2026-111943, CVE-2026-116585, CVE-2026-116586, and CVE-2026-97030/31/32/45."
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cca413125f4cfc96
+  - id: FEAT-OAUTH2-PROXY-008
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Critical path and IP bypasses (2026-10)
+    summary: Advisories cover skip-auth path confusion (GHSA-63jm-59jj-478j) and spoofed client-IP headers (GHSA-wr5q-7wxw-x568).
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c939b3c25ead74dc
+  - id: FEAT-OAUTH2-PROXY-009
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Critical auth_request and header bypasses (2026-04)
+    summary: Covers X-Forwarded-Uri spoofing (CVE-2026-40575) and Health Check User-Agent bypass (CVE-2026-34457).
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9f5f5fb7f2581fcd
+  - id: FEAT-OAUTH2-PROXY-010
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Fragment and email claim validation flaws
+    summary: Covers skip_auth_routes/skip_auth_regex fragment confusion (CVE-2026-41059) and multi-@ email bypass (CVE-2026-40574).
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 22f977972b342e1a
+  - id: FEAT-OAUTH2-PROXY-011
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh uses external oauth2-proxy deployments strictly in front of team web surfaces when organizations already operate it, while enforcing local srx-auth and Cedar policies ins..."
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L49
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4dda55efecc9277
+  - id: FEAT-OAUTH2-PROXY-012
+    kind: feature
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Offers a mature MIT drop-in OIDC proxy (15,521 stars, v7.15.6) covering Google, OIDC, a..."
+    summary: "Offers a mature MIT drop-in OIDC proxy (15,521 stars, v7.15.6) covering Google, OIDC, and sovereign Entra ID clouds (#3584)."
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L201
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8d7dd197f469e48e
   - id: FEAT-OFFICIAL-MCP-REGISTRY-001
     kind: feature
     source_slug: official-mcp-registry
@@ -212873,6 +214629,246 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c38a64e34b782b1c
+  - id: FEAT-THANOS-001
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Global query federation (query, query-frontend)"
+    summary: Merges live Prometheus sidecar streams with historical object-store blocks behind one PromQL API.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 130b99c2fa03fd6e
+  - id: FEAT-THANOS-002
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Object-store long-term retention (store, compact)"
+    summary: Ships immutable TSDB blocks to S3-compatible buckets with downsampling and retention enforcement.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a6c8d1c37dde6506
+  - id: FEAT-THANOS-003
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Remote-write ingestion (receive)
+    summary: Accepts multi-tenant Prometheus remote-write streams with hash-ring replication when sidecars are impractical.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 42197546baff30c0
+  - id: FEAT-THANOS-004
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Alert and recording evaluation (rule)
+    summary: Evaluates PromQL rules globally against federated queries and forwards alerts to Alertmanager.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L42
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3bbf6dc87b4afcb2
+  - id: FEAT-THANOS-005
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "StoreAPI RPC and Cap'n Proto (go.mod)"
+    summary: Uses gRPC StoreAPI contracts and pulls capnproto.org/go/capnp/v3 (v3.1.0-alpha.1) for efficient serialization paths.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L43
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f3746e44fbf95723
+  - id: FEAT-THANOS-006
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Hedged HTTP requests (hedgedhttp)
+    summary: Pulls github.com/cristalhq/hedgedhttp (v0.9.1) to cut tail latency on fanned-out object-store reads.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L44
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 35c72444ef5f6906
+  - id: FEAT-THANOS-007
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Cgroup-aware GC (automemlimit)
+    summary: Uses KimMachineGun/automemlimit (v1.0.2) so GOMEMLIMIT tracks container memory limits cleanly.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L45
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1e63df5eef69349d
+  - id: FEAT-THANOS-008
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: PromQL fuzz and property tooling (promqlsmith)
+    summary: Includes github.com/cortexproject/promqlsmith for synthetic PromQL query generation in tests.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L46
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 65e94222815c12d8
+  - id: FEAT-THANOS-009
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Tracing and OpenTelemetry (go.mod)
+    summary: Integrates cloud.google.com/go/trace and OpenTelemetry exporters for distributed query span visibility.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L47
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 51d558b82f8dad4c
+  - id: FEAT-THANOS-010
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Monitoring mixins (mixin/)
+    summary: "Ships reusable alert rules, recording rules, and dashboard definitions for operating Thanos itself."
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L48
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1b5e610a365feb33
+  - id: FEAT-THANOS-011
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps local metrics lightweight and emits loopback /metrics or OTLP telemetry (srx-telemetry, srx-verify, srxd, ADR-0008), treating external Thanos clusters strictly as o..."
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L49
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0f52fcb3d2ee3f6c
+  - id: FEAT-THANOS-012
+    kind: feature
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Scales existing Prometheus estates globally under Apache-2.0 (14,317 stars, v0.42.5) wi..."
+    summary: "Scales existing Prometheus estates globally under Apache-2.0 (14,317 stars, v0.42.5) with immutable S3 blocks, downsampling, and hedgedhttp."
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L197
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9c3000d924ab097
   - id: FEAT-THEIA-IDE-001
     kind: feature
     source_slug: theia-ide
@@ -245293,6 +247289,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6c554247478bbe04
+  - id: PAIN-APISIX-001
+    kind: pain-point
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Fully open Apache governance vs. OpenResty/etcd footprint
+    summary: "APISIX keeps core API/AI gateway features under pure Apache-2.0 without open-core lockouts, yet carries both OpenResty/NGINX C code and optional etcd operational weight."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L103
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8539713c74f2f6b3
+  - id: PAIN-APISIX-002
+    kind: pain-point
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: External edge gateway
+    summary: "Sharbh never embeds OpenResty, LuaJIT, or etcd inside srxd."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L104
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1970ea556699b244
+  - id: PAIN-APISIX-003
+    kind: pain-point
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Echoing raw secret values inside validation errors or etcd logs (< 3.21.0, #14157)."
+    summary: "Echoing raw secret values inside validation errors or etcd logs (< 3.21.0, #14157)."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L206
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dfe79fc0952b5ccf
+  - id: PAIN-APISIX-004
+    kind: pain-point
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Leaving auth credentials inside rewritten upstream query strings (< 3.21.0, #14163)."
+    summary: "Leaving auth credentials inside rewritten upstream query strings (< 3.21.0, #14163)."
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L207
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9abad2866279d7e
+  - id: PAIN-APISIX-005
+    kind: pain-point
+    source_slug: apisix
+    source_name: Apache APISIX
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Shipping C-layer HTTP/2/3/TLS parser exposure inside local developer tooling (#14223).
+    summary: Shipping C-layer HTTP/2/3/TLS parser exposure inside local developer tooling (#14223).
+    origin: dossier
+    origin_ref: dossiers/apisix/README.md#L208
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c14db2ca07a4f9f3
   - id: PAIN-APPLE-CONTAINERIZATION-001
     kind: pain-point
     source_slug: apple-containerization
@@ -268653,6 +270749,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Enforced by deny.toml allowlist and clean-room license boundary.
     fingerprint: 90dc2a0c38faa2a7
+  - id: PAIN-COREDNS-001
+    kind: pain-point
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Modular Go DNS server vs. transport parity surface
+    summary: "CoreDNS keeps Kubernetes DNS simple and extensible, yet adding DoQ, DoH, DoH3, and gRPC exposed repeated auth/DoS parity bugs relative to UDP/TCP."
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L108
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0bde19be3ef8436a"
+  - id: PAIN-COREDNS-002
+    kind: pain-point
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: External cluster DNS
+    summary: Sharbh never embeds DNS servers or cloud DNS SDKs inside srxd.
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L109
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fac753ca30df5786
+  - id: PAIN-COREDNS-003
+    kind: pain-point
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Enforcing UPDATE or TSIG checks on UDP/TCP while skipping them on DoH, DoQ, or gRPC (CV..."
+    summary: "Enforcing UPDATE or TSIG checks on UDP/TCP while skipping them on DoH, DoQ, or gRPC (CVE-2026-86003, CVE-2026-35579)."
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L211
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b0b9d97b91c9718a
+  - id: PAIN-COREDNS-004
+    kind: pain-point
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Leaving custom transport or DoQ worker pools without strict memory and backlog bounds (...
+    summary: "Leaving custom transport or DoQ worker pools without strict memory and backlog bounds (CVE-2026-82399, CVE-2026-32934)."
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L212
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4d1bb5eb16e79493
+  - id: PAIN-COREDNS-005
+    kind: pain-point
+    source_slug: coredns
+    source_name: CoreDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Panicking DNS parsers on malformed 28-byte packets (CVE-2026-62309).
+    summary: Panicking DNS parsers on malformed 28-byte packets (CVE-2026-62309).
+    origin: dossier
+    origin_ref: dossiers/coredns/README.md#L213
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9fb02c257ddd6cac
   - id: PAIN-CORGEA-001
     kind: pain-point
     source_slug: corgea
@@ -278713,6 +280909,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: ad18545f2cab8a8c
+  - id: PAIN-ENVOY-GATEWAY-001
+    kind: pain-point
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Clean Gateway API ergonomics vs. Envoy/xDS complexity
+    summary: "Envoy Gateway hides raw Envoy YAML behind standard Kubernetes CRDs, yet inherits subtle xDS translation, hostname-normalization, and cross-namespace RBAC edge cases."
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L108
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 97459552cb7ebc3a
+  - id: PAIN-ENVOY-GATEWAY-002
+    kind: pain-point
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: External control plane
+    summary: Sharbh never embeds xDS translation controllers inside srxd.
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L109
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: faf5b924562ebc36
+  - id: PAIN-ENVOY-GATEWAY-003
+    kind: pain-point
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Failing to canonicalize hostnames (case, trailing dot, duplicate headers) before RBAC e..."
+    summary: "Failing to canonicalize hostnames (case, trailing dot, duplicate headers) before RBAC evaluation (GHSA-4mhq-wpmx-f3h2, GHSA-2v8f-fr4q-h3h5)."
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L211
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9e191968d54086e9
+  - id: PAIN-ENVOY-GATEWAY-004
+    kind: pain-point
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Allowing telemetry sink backendRefs to skip ReferenceGrant validation (GHSA-w8pq-w3vf-3...
+    summary: Allowing telemetry sink backendRefs to skip ReferenceGrant validation (GHSA-w8pq-w3vf-3w7r).
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L212
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c6aeb23f1728d30d
+  - id: PAIN-ENVOY-GATEWAY-005
+    kind: pain-point
+    source_slug: envoy-gateway
+    source_name: Envoy Gateway
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Panicking translation pipelines on all-zero-weight external references (GHSA-f6cj-6hq3-...
+    summary: Panicking translation pipelines on all-zero-weight external references (GHSA-f6cj-6hq3-w6jp).
+    origin: dossier
+    origin_ref: dossiers/envoy-gateway/README.md#L213
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c621429cd674f5f9
   - id: PAIN-ETCD-001
     kind: pain-point
     source_slug: etcd
@@ -279513,6 +281809,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 43c2312b21a02fd1
+  - id: PAIN-EXTERNAL-DNS-001
+    kind: pain-point
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Universal multi-cloud DNS syncer vs. giant SDK graph
+    summary: "ExternalDNS eliminates manual DNS tickets across dozens of providers, at the cost of massive cloud SDK dependencies and elevated zone-write blast radius."
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L103
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 836d0ef5e1fbe4d3
+  - id: PAIN-EXTERNAL-DNS-002
+    kind: pain-point
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: External controller
+    summary: Sharbh never embeds cloud DNS controllers inside srxd.
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L104
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c94577ad13ee7692
+  - id: PAIN-EXTERNAL-DNS-003
+    kind: pain-point
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Destructive default-style sync behavior that wipes live records on annotation or config...
+    summary: "Destructive default-style sync behavior that wipes live records on annotation or config changes (#6746, #6543)."
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L206
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 39e330b1c3db4878
+  - id: PAIN-EXTERNAL-DNS-004
+    kind: pain-point
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Bundling five major cloud-vendor DNS SDKs inside one controller binary.
+    summary: Bundling five major cloud-vendor DNS SDKs inside one controller binary.
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L207
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5c5acba1c1be2b55
+  - id: PAIN-EXTERNAL-DNS-005
+    kind: pain-point
+    source_slug: external-dns
+    source_name: ExternalDNS
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Diverging binary (v0.24.0) and Helm chart (1.24.0) release numbering that confuses vers...
+    summary: Diverging binary (v0.24.0) and Helm chart (1.24.0) release numbering that confuses version checks.
+    origin: dossier
+    origin_ref: dossiers/external-dns/README.md#L208
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ac5836ad4393323e
   - id: PAIN-EXTERNAL-SECRETS-001
     kind: pain-point
     source_slug: external-secrets
@@ -302653,6 +305049,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 7bcc3138888c756b
+  - id: PAIN-KONG-001
+    kind: pain-point
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Massive plugin ecosystem vs. C/Lua runtime weight
+    summary: "Kong gives mature API/AI gateway plugins under Apache-2.0, yet carries OpenResty, OpenSSL 3.5.8, PCRE 10.48, and LuaJIT maintenance overhead."
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L102
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 47591bd82d3f33e0
+  - id: PAIN-KONG-002
+    kind: pain-point
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: External edge target
+    summary: Sharbh keeps rustls/quinn inside srxd and never embeds OpenResty or OpenSSL.
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L103
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f519fe350063f9e4
+  - id: PAIN-KONG-003
+    kind: pain-point
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Carrying C/LuaJIT/OpenSSL native attack surface inside local developer tools (CVE-2026-...
+    summary: "Carrying C/LuaJIT/OpenSSL native attack surface inside local developer tools (CVE-2026-123007, CVE-2026-123633)."
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L205
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 47343a589d3b6d32
+  - id: PAIN-KONG-004
+    kind: pain-point
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Exposing mutable runtime Admin APIs without mandatory GitOps review.
+    summary: Exposing mutable runtime Admin APIs without mandatory GitOps review.
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L206
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: be38f9344046cdd3
+  - id: PAIN-KONG-005
+    kind: pain-point
+    source_slug: kong
+    source_name: Kong
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Relying on split open-core feature gates for baseline governance.
+    summary: Relying on split open-core feature gates for baseline governance.
+    origin: dossier
+    origin_ref: dossiers/kong/README.md#L207
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 048af1d76b94aa95
   - id: PAIN-KTRANSFORMERS-001
     kind: pain-point
     source_slug: ktransformers
@@ -312813,6 +315309,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 06c645f23ed66de9
+  - id: PAIN-METALLB-001
+    kind: pain-point
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Simple bare-metal LoadBalancer vs. privileged speaker pods
+    summary: "MetalLB fills the bare-metal Kubernetes gap cleanly, yet requires privileged ARP/NDP or BGP speakers and careful FRR container hardening."
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L104
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eb1c85aff38efc4f
+  - id: PAIN-METALLB-002
+    kind: pain-point
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: External network infrastructure
+    summary: Sharbh never embeds L2/BGP speakers inside srxd.
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L105
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b6d288eb16885693
+  - id: PAIN-METALLB-003
+    kind: pain-point
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Leaving constant bytes inside derived cluster encryption keys (#3143).
+    summary: Leaving constant bytes inside derived cluster encryption keys (#3143).
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L207
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 87baf9f11a51f553
+  - id: PAIN-METALLB-004
+    kind: pain-point
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Shipping default metrics monitoring templates with insecureSkipVerify
+    summary: true (#3081).
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L208
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 299051267c4a0898
+  - id: PAIN-METALLB-005
+    kind: pain-point
+    source_slug: metallb
+    source_name: MetalLB
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Panicking configuration parsers on mixed-family IP ranges (#3144).
+    summary: Panicking configuration parsers on mixed-family IP ranges (#3144).
+    origin: dossier
+    origin_ref: dossiers/metallb/README.md#L209
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e64b9e110c4e7c86
   - id: PAIN-MICROSANDBOX-001
     kind: pain-point
     source_slug: microsandbox
@@ -319153,6 +321749,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: addde2191be781b0
+  - id: PAIN-OAUTH2-PROXY-001
+    kind: pain-point
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Drop-in HTTP SSO shim vs. application-aware AuthZ
+    summary: "oauth2-proxy protects legacy internal dashboards quickly, yet cannot reason about fine-grained application capabilities and suffers repeated header/path-normalization bypasses."
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L108
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1de528167e06a78f
+  - id: PAIN-OAUTH2-PROXY-002
+    kind: pain-point
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: External edge shim
+    summary: Sharbh never relies on oauth2-proxy headers as sole trust inside srxd.
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L109
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a6f2a23848dc2601
+  - id: PAIN-OAUTH2-PROXY-003
+    kind: pain-point
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Bypassing authentication through inconsistent skip-auth path or fragment parsing (GHSA-...
+    summary: "Bypassing authentication through inconsistent skip-auth path or fragment parsing (GHSA-63jm-59jj-478j, CVE-2026-41059)."
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L211
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 99dc438f81405d80
+  - id: PAIN-OAUTH2-PROXY-004
+    kind: pain-point
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Trusting spoofable X-Forwarded-Uri, client-IP, or User-Agent headers (CVE-2026-40575, C..."
+    summary: "Trusting spoofable X-Forwarded-Uri, client-IP, or User-Agent headers (CVE-2026-40575, CVE-2026-34457, GHSA-wr5q-7wxw-x568)."
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L212
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a41b7a1375f51c22
+  - id: PAIN-OAUTH2-PROXY-005
+    kind: pain-point
+    source_slug: oauth2-proxy
+    source_name: OAuth2 Proxy
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Logging sensitive OAuth callback credentials on error paths (GHSA-hhqp-vx7f-5c6m).
+    summary: Logging sensitive OAuth callback credentials on error paths (GHSA-hhqp-vx7f-5c6m).
+    origin: dossier
+    origin_ref: dossiers/oauth2-proxy/README.md#L213
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da01a2c1788a31d6
   - id: PAIN-OFFICIAL-MCP-REGISTRY-001
     kind: pain-point
     source_slug: official-mcp-registry
@@ -354153,6 +356849,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: dcc24cdfa7200dc2
+  - id: PAIN-THANOS-001
+    kind: pain-point
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Modular Prometheus federation vs. operational sprawl
+    summary: "Thanos keeps Prometheus core unmodified and scales cheaply on object storage, yet demands coordinating multiple stateful and stateless Go services."
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L104
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 49af6b588610bd30
+  - id: PAIN-THANOS-002
+    kind: pain-point
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: External metrics backend
+    summary: Sharbh never embeds a Go TSDB or distributed compactor inside srxd.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L105
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cb58f4294c48c217
+  - id: PAIN-THANOS-003
+    kind: pain-point
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Requiring six cooperating daemons to inspect local runtime metrics.
+    summary: Requiring six cooperating daemons to inspect local runtime metrics.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L207
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0b7e1b5311144cbe"
+  - id: PAIN-THANOS-004
+    kind: pain-point
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Unbounded dynamic metric labels that crash query engines.
+    summary: Unbounded dynamic metric labels that crash query engines.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L208
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0276f43bd02aef62
+  - id: PAIN-THANOS-005
+    kind: pain-point
+    source_slug: thanos
+    source_name: Thanos
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Shipping stale container CA roots vulnerable to compromised intermediates.
+    summary: Shipping stale container CA roots vulnerable to compromised intermediates.
+    origin: dossier
+    origin_ref: dossiers/thanos/README.md#L209
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6d8b299606e7531b
   - id: PAIN-THEIA-IDE-001
     kind: pain-point
     source_slug: theia-ide
