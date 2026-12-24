@@ -6,6 +6,7 @@
 pub mod antigravity;
 pub mod app;
 pub mod daemon;
+pub mod editor;
 pub mod opencode;
 pub mod render;
 pub mod report;
@@ -31,14 +32,18 @@ pub use app::{
     sanitize_terminal_text, verify_nerd_font_glyph_palette,
 };
 pub use daemon::DaemonBridge;
+pub use editor::{
+    DEFAULT_ESC_TIMEOUT_MS, TUI_MAX_EDITABLE_BYTES, TUI_SPLIT_MIN_COLS, TuiEditorState,
+};
 pub use render::{
     render_app, render_plugin_approval_lines, render_plugin_slot_lines, smoke_render_mini_summary,
     smoke_render_summary,
 };
 pub use report::{ReportComposerModal, ReportField};
 pub use runtime::{
-    MAX_COMPOSER_BUF_BYTES, TuiLoopAction, TuiRunOptions, dispatch_submitted_line,
-    handle_key_event, run_interactive, write_user_surface_profile,
+    MAX_COMPOSER_BUF_BYTES, TuiLoopAction, TuiRunOptions, apply_kkp_attach,
+    dispatch_submitted_line, handle_key_event, resolve_esc_timeout, run_interactive,
+    write_user_surface_profile,
 };
 pub use theme::{
     BUILTIN_JSON_THEME_COUNT, MAX_THEME_JSON_BYTES, MIN_THEME_CONTRAST_RATIO, ThemeSchemaColors,

@@ -1623,6 +1623,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 nerd_font: cli.nerd_font,
                 font_profile: cli.font_profile,
                 state_dir: cli.state_dir,
+                esc_timeout_ms: srx_tui::DEFAULT_ESC_TIMEOUT_MS,
+                enable_kkp: true,
             })
             .map_err(|e| e.to_string())?;
             return Ok(ExitCode::SUCCESS);

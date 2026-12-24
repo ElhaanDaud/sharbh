@@ -32,7 +32,7 @@ const MAX_REPORT_BODY_BYTES: usize = 8_192;
 const MAX_SEARCH_DISPLAY_HITS: usize = 15;
 
 /// Options passed from the unified `srx` binary into the interactive TUI loop.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct TuiRunOptions {
     pub mini: bool,
     pub theme: Option<String>,
@@ -41,6 +41,44 @@ pub struct TuiRunOptions {
     pub nerd_font: bool,
     pub font_profile: Option<String>,
     pub state_dir: Option<PathBuf>,
+    pub esc_timeout_ms: u64,
+    pub enable_kkp: bool,
+}
+
+impl Default for TuiRunOptions {
+    fn default() -> Self {
+        Self {
+            mini: false,
+            theme: None,
+            cvd_safe: None,
+            ascii_icons: false,
+            nerd_font: false,
+            font_profile: None,
+            state_dir: None,
+            esc_timeout_ms: crate::editor::DEFAULT_ESC_TIMEOUT_MS,
+            enable_kkp: true,
+        }
+    }
+}
+
+/// Returns the static Escape-sequence disambiguation duration (`0 ms` bypasses delay).
+pub const fn resolve_esc_timeout(esc_timeout_ms: u64) -> Duration {
+    Duration::from_millis(esc_timeout_ms)
+}
+
+/// Pushes or pops the Kitty Keyboard Protocol disambiguation flag on `writer` (best-effort).
+pub fn apply_kkp_attach<W: io::Write>(writer: &mut W, enable: bool) -> bool {
+    if enable {
+        execute!(
+            writer,
+            crossterm::event::PushKeyboardEnhancementFlags(
+                crossterm::event::KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+            )
+        )
+        .is_ok()
+    } else {
+        execute!(writer, crossterm::event::PopKeyboardEnhancementFlags).is_ok()
+    }
 }
 
 /// Control action returned by [`handle_key_event`].
@@ -56,6 +94,7 @@ impl Drop for RawTerminalGuard {
     fn drop(&mut self) {
         let _ = disable_raw_mode();
         let mut stdout = io::stdout();
+        let _ = apply_kkp_attach(&mut stdout, false);
         let _ = execute!(stdout, LeaveAlternateScreen, crossterm::cursor::Show);
     }
 }
@@ -360,6 +399,49 @@ pub fn handle_key_event(
         return TuiLoopAction::Continue;
     }
 
+    if app.active_pane == crate::app::TuiPane::Editor
+        && app.composer.buffer.is_empty()
+        && !app.leader_hud.active
+    {
+        match (key.code, key.modifiers) {
+            // Isolate Tab (0x09) inside Editor pane so it inserts a literal tab instead of FF-139 cycling.
+            (KeyCode::Tab, KeyModifiers::NONE) => {
+                let _ = app.editor.insert_tab();
+                return TuiLoopAction::Continue;
+            }
+            (KeyCode::Backspace, KeyModifiers::NONE) => {
+                let _ = app.editor.backspace();
+                return TuiLoopAction::Continue;
+            }
+            (KeyCode::Char('z'), mods) if mods.contains(KeyModifiers::CONTROL) => {
+                let _ = app.editor.undo();
+                return TuiLoopAction::Continue;
+            }
+            (KeyCode::Char('y'), mods) if mods.contains(KeyModifiers::CONTROL) => {
+                let _ = app.editor.redo();
+                return TuiLoopAction::Continue;
+            }
+            (KeyCode::Char('u'), mods) if mods.contains(KeyModifiers::CONTROL) => {
+                let _ = app.editor.soft_undo();
+                return TuiLoopAction::Continue;
+            }
+            (KeyCode::F(2), _) => {
+                let _ = app.editor.toggle_bookmark(0);
+                return TuiLoopAction::Continue;
+            }
+            (KeyCode::Char(c), mods)
+                if !mods.contains(KeyModifiers::CONTROL)
+                    && !mods.contains(KeyModifiers::ALT)
+                    && !c.is_control()
+                    && !crate::app::is_bidi_control(c) =>
+            {
+                let _ = app.editor.insert_char(c);
+                return TuiLoopAction::Continue;
+            }
+            _ => {}
+        }
+    }
+
     match (key.code, key.modifiers) {
         (KeyCode::Char('q'), mods) if mods.contains(KeyModifiers::CONTROL) => {
             return TuiLoopAction::Quit;
@@ -457,6 +539,32 @@ pub fn dispatch_submitted_line(
     };
 
     match cmd {
+        "/editor" => {
+            app.active_pane = crate::app::TuiPane::Editor;
+            if rest == "split" {
+                app.editor.split_enabled = !app.editor.split_enabled;
+                app.push_chat_line(&format!("[editor] split={}", app.editor.split_enabled));
+            } else {
+                app.push_chat_line(&format!("[editor] active={}", app.editor.rel_path));
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/import-sublime" => {
+            if rest.is_empty() {
+                app.push_chat_line("[sublime] usage: /import-sublime <jsonc-keymap>");
+            } else {
+                match app.editor.import_sublime_keymap(rest) {
+                    Ok(rep) => app.push_chat_line(&format!(
+                        "[sublime] imported={} skipped={} blocked={}",
+                        rep.imported_count,
+                        rep.skipped_commands.len(),
+                        rep.blocked_safety_chords.len()
+                    )),
+                    Err(e) => app.push_chat_line(&format!("[sublime] {e}")),
+                }
+            }
+            return TuiLoopAction::Continue;
+        }
         "/agents" => {
             app.overlay = crate::app::TuiOverlay::Agents;
             #[cfg(unix)]
@@ -2059,6 +2167,7 @@ pub fn run_interactive(opts: &TuiRunOptions) -> io::Result<()> {
     let _guard = RawTerminalGuard;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
+    let kkp_enabled = apply_kkp_attach(&mut stdout, opts.enable_kkp);
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
     let layout_mode = if opts.mini {
@@ -2070,6 +2179,8 @@ pub fn run_interactive(opts: &TuiRunOptions) -> io::Result<()> {
         .with_theme(resolved, output_cap, icon_mode)
         .with_font_profile(resolved_font)
         .with_layout_mode(layout_mode);
+    app.esc_timeout_ms = opts.esc_timeout_ms;
+    app.kkp_enabled = kkp_enabled;
 
     let workspace_root = env::current_dir().ok();
     let default_ctx = PathRedactionContext {
@@ -2262,4 +2373,36 @@ pub fn write_user_surface_profile(path: &std::path::Path, profile: &str) -> Resu
     }
     std::fs::rename(&tmp_path, path).map_err(|e| format!("rename config failed: {e}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod sublime_runtime_tests {
+    use super::*;
+
+    #[test]
+    fn kkp_attach_detach_esc_timeout_and_editor_tab_isolation() {
+        assert_eq!(resolve_esc_timeout(0), Duration::from_millis(0));
+        assert_eq!(
+            resolve_esc_timeout(crate::editor::DEFAULT_ESC_TIMEOUT_MS),
+            Duration::from_millis(50)
+        );
+        let mut buf = Vec::new();
+        assert!(apply_kkp_attach(&mut buf, true));
+        assert!(apply_kkp_attach(&mut buf, false));
+        assert!(!buf.is_empty());
+
+        let mut app = TuiApp::new();
+        let ctx = PathRedactionContext::default();
+        app.active_pane = crate::app::TuiPane::Editor;
+        let _ = handle_key_event(
+            &mut app,
+            KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+            &ctx,
+            None,
+            None,
+        );
+        // Tab stays inside Editor and inserts literal '\t' instead of cycling pane.
+        assert_eq!(app.active_pane, crate::app::TuiPane::Editor);
+        assert_eq!(app.editor.text(), "\t");
+    }
 }

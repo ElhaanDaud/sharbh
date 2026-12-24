@@ -46,6 +46,9 @@ fn renders_all_five_panes_and_scrubs_secrets() {
     let screen = buffer_text(&terminal);
 
     for pane in TuiPane::ALL {
+        if pane == TuiPane::Editor {
+            continue;
+        }
         assert!(
             screen.contains(pane.title()),
             "missing pane {}",
@@ -56,6 +59,14 @@ fn renders_all_five_panes_and_scrubs_secrets() {
     assert!(screen.contains("Rows: 3 passed, 0 failed"));
     assert!(screen.contains("[REDACTED:SRX]"));
     assert!(!screen.contains("sk-proj-secret1234567890"));
+
+    // Verify the Editor pane renders when active.
+    app.active_pane = TuiPane::Editor;
+    match terminal.draw(|f| render_app(f, &app)) {
+        Ok(_) => {}
+        Err(e) => match e {},
+    }
+    assert!(buffer_text(&terminal).contains(TuiPane::Editor.title()));
     assert!(smoke_render_summary().is_ok());
 }
 

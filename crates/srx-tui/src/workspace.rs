@@ -74,13 +74,7 @@ pub struct TuiFileExcerpt {
 
 /// Returns `true` for sensitive paths excluded from terminal search and file viewing.
 pub fn is_sensitive_path(rel_path: &str) -> bool {
-    rel_path.split(['/', '\\']).any(|seg| {
-        let lower = seg.to_ascii_lowercase();
-        matches!(
-            lower.as_str(),
-            ".git" | ".srx" | ".env" | ".ssh" | ".aws" | ".gnupg" | ".netrc" | ".npmrc" | ".pypirc"
-        ) || lower.starts_with(".env.")
-    })
+    srx_policy::is_sensitive_search_path(rel_path)
 }
 
 /// Runs bounded two-pass workspace search via `srx-editor`, skipping ignored and sensitive paths.

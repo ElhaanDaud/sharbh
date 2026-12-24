@@ -12,12 +12,18 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, Sparkline, Wrap};
 use srx_icons::{DefaultIconRegistry, IconRegistry};
 
-/// Renders the full 5-pane layout or compact `srx mini` layout into `frame`.
+/// Renders the full pane layout or compact `srx mini` layout into `frame`.
 pub fn render_app(frame: &mut Frame<'_>, app: &TuiApp) {
     let area = frame.area();
-    let use_mini = app.layout_mode == LayoutMode::Mini || area.width < 96 || area.height < 28;
+    let use_mini = app.layout_mode == LayoutMode::Mini
+        || area.width < crate::editor::TUI_SPLIT_MIN_COLS
+        || area.height < 28;
     if app.zen_mode {
-        render_chat(frame, area, app);
+        if app.active_pane == TuiPane::Editor {
+            render_editor(frame, area, app);
+        } else {
+            render_chat(frame, area, app);
+        }
     } else if use_mini {
         render_mini_layout(frame, area, app);
     } else {
@@ -42,7 +48,11 @@ pub fn render_app(frame: &mut Frame<'_>, app: &TuiApp) {
             .split(vertical[1]);
 
         render_sessions(frame, middle[0], app);
-        render_chat(frame, middle[1], app);
+        if app.active_pane == TuiPane::Editor {
+            render_editor(frame, middle[1], app);
+        } else {
+            render_chat(frame, middle[1], app);
+        }
 
         let right = Layout::default()
             .direction(Direction::Vertical)
@@ -205,6 +215,7 @@ fn render_mini_layout(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         TuiPane::DagPlan => render_dag(frame, vertical[1], app),
         TuiPane::DiffReview => render_diff(frame, vertical[1], app),
         TuiPane::McpApp => render_mcp_app(frame, vertical[1], app),
+        TuiPane::Editor => render_editor(frame, vertical[1], app),
     }
 
     let footer_text = format!(
@@ -570,6 +581,57 @@ fn render_mcp_app(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         .block(pane_block(TuiPane::McpApp, app))
         .wrap(Wrap { trim: true });
     frame.render_widget(widget, area);
+}
+
+fn render_editor(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
+    let ed = &app.editor;
+    let dirty_mark = if ed.dirty { "*" } else { "" };
+    let macro_badge = if ed.macro_recording { " [REC]" } else { "" };
+    let large_badge = if ed.is_large_file_mode() {
+        " [LargeFileMode]"
+    } else {
+        ""
+    };
+    let cursors = ed.session.cursors.selections.len();
+    let bookmarks = ed.session.bookmarks.list().len();
+    let header = format!(
+        "{}{dirty_mark}{macro_badge}{large_badge} | cursors={cursors} bookmarks={bookmarks} | {}",
+        app.scrub_text(&ed.rel_path),
+        app.scrub_text(&ed.status_message)
+    );
+    let mut lines = vec![Line::from(header)];
+    if !ed.is_large_file_mode() {
+        let content = ed.text();
+        for (idx, line) in content
+            .lines()
+            .take(area.height.saturating_sub(3) as usize)
+            .enumerate()
+        {
+            lines.push(Line::from(format!(
+                "{:>4} | {}",
+                idx + 1,
+                app.scrub_text(line)
+            )));
+        }
+    } else {
+        lines.push(Line::from("Read-only viewport pager active (> 4 MiB)."));
+    }
+
+    if ed.split_enabled && crate::editor::TuiEditorState::can_split_two_panes(area.width) {
+        let panes = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+            .split(area);
+        let primary = Paragraph::new(lines).block(pane_block(TuiPane::Editor, app));
+        frame.render_widget(primary, panes[0]);
+        let secondary_label = ed.secondary_path.as_deref().unwrap_or("(empty split)");
+        let secondary = Paragraph::new(Line::from(app.scrub_text(secondary_label)))
+            .block(Block::default().title("Editor Split").borders(Borders::ALL));
+        frame.render_widget(secondary, panes[1]);
+    } else {
+        let widget = Paragraph::new(lines).block(pane_block(TuiPane::Editor, app));
+        frame.render_widget(widget, area);
+    }
 }
 
 fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {

@@ -1144,7 +1144,6 @@ pub fn parse_theme_slug(slug: &str) -> Option<ThemeId> {
 }
 
 #[cfg(test)]
-<<<<<<< HEAD
 mod mesh_tests {
     use super::*;
     use crate::backend::HeadlessDesktopBackend;

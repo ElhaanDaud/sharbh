@@ -162,6 +162,8 @@ pub enum TuiError {
     ReportRejected { detail: String },
     #[error("invalid theme schema: {detail}")]
     InvalidThemeSchema { detail: String },
+    #[error("editor operation failed: {detail}")]
+    EditorError { detail: String },
 }
 
 /// Terminal layout mode (`FF-063`: full 5-pane workspace or compact `srx mini` mode).
@@ -249,7 +251,7 @@ pub enum SlashCommandResult {
     ConnectCmd(String),
 }
 
-/// Five canonical `srx-tui` panes.
+/// Six canonical `srx-tui` panes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TuiPane {
     Sessions,
@@ -257,16 +259,18 @@ pub enum TuiPane {
     DagPlan,
     DiffReview,
     McpApp,
+    Editor,
 }
 
 impl TuiPane {
-    /// Returns all five panes in canonical cycle order.
-    pub const ALL: [Self; 5] = [
+    /// Returns all six panes in canonical cycle order.
+    pub const ALL: [Self; 6] = [
         Self::Sessions,
         Self::ChatPty,
         Self::DagPlan,
         Self::DiffReview,
         Self::McpApp,
+        Self::Editor,
     ];
 
     /// Returns the ASD-STE100 pane title.
@@ -277,6 +281,7 @@ impl TuiPane {
             Self::DagPlan => "DAG Plan",
             Self::DiffReview => "Diff Review",
             Self::McpApp => "MCP App",
+            Self::Editor => "Editor",
         }
     }
 
@@ -287,7 +292,20 @@ impl TuiPane {
             Self::ChatPty => Self::DagPlan,
             Self::DagPlan => Self::DiffReview,
             Self::DiffReview => Self::McpApp,
-            Self::McpApp => Self::Sessions,
+            Self::McpApp => Self::Editor,
+            Self::Editor => Self::Sessions,
+        }
+    }
+
+    /// Moves focus to the previous pane.
+    pub fn prev(self) -> Self {
+        match self {
+            Self::Sessions => Self::Editor,
+            Self::ChatPty => Self::Sessions,
+            Self::DagPlan => Self::ChatPty,
+            Self::DiffReview => Self::DagPlan,
+            Self::McpApp => Self::DiffReview,
+            Self::Editor => Self::McpApp,
         }
     }
 }
@@ -827,6 +845,9 @@ pub struct TuiApp {
     pub pending_device_approvals: usize,
     pub settings_model: srx_kit::WorkspaceSettingsModel,
     pub morph_slider: srx_kit::MorphSliderState,
+    pub editor: crate::editor::TuiEditorState,
+    pub esc_timeout_ms: u64,
+    pub kkp_enabled: bool,
     secrets: LinearSecretMatcher,
 }
 
@@ -899,6 +920,9 @@ impl TuiApp {
                 active_profile: srx_proto::FidelityProfile::Terminal,
                 ..srx_kit::MorphSliderState::default()
             },
+            editor: crate::editor::TuiEditorState::new_scratch(),
+            esc_timeout_ms: crate::editor::DEFAULT_ESC_TIMEOUT_MS,
+            kkp_enabled: false,
             secrets: LinearSecretMatcher::new(),
         }
     }
