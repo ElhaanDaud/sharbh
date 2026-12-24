@@ -1,7 +1,7 @@
 # Sharbh Enterprise Security and Pilot FAQ
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-23
+* **Date:** 2026-12-24
 * **Version:** `0.1.0-alpha.1`
 * **Status:** Active (M0 Enterprise Security and Pilot FAQ)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
@@ -75,6 +75,16 @@ Run `srx audit export --via-daemon --format dsse-bundle --signing-key <key> --ou
 
 Auditors run `srx audit verify-bundle proof.json --verifying-key-hex <pk> --json` offline. The command checks the pinned key, payload signature, row digest, and prints the verified policy digests.
 
+### How do pull requests carry verifiable agent provenance (`V-INV-21`)?
+
+Run `srx audit pr-receipt --commit-oid <oid> --signing-key <key> --out pr-receipt.dsse.json` to emit a signed `https://sharbh.dev/attestation/agent-session/v1` receipt. The predicate enforces a strict metadata allowlist with zero raw prompts, zero file paths, zero source code, and zero personal data.
+
+CI pipelines verify receipts offline with `srx verify pr-receipt pr-receipt.dsse.json --verifying-key-hex <pk> --expected-commit <oid> --require-pass --json`.
+
+### How can FinOps teams measure local compute savings without vendor telemetry?
+
+Run `srx audit roi --rate-card <file> --signing-key <key> --out roi.dsse.json` to compute a local 3-bucket receipt from `srx-audit.db`. The receipt reports `measured_direct_api_avoidance` (`API-Only Avoided Spend; Excludes Local Hardware/Power`), `measured_context_pruning_delta`, and unpriced `prevented_runaway_events_unpriced`. It sends zero telemetry, charges `0%` `BYOK` markup, and rejects unmeasured percentage claims (`P-06`).
+
 ---
 
 ## 3. Licensing, IP Cleanliness, and Zero-Entitlement Guarantee
@@ -105,7 +115,11 @@ Local `srxd`, active `OrgMdm` rules, emergency freeze commands, and `srx-audit.d
 
 ### What is included in a Design Partner pilot?
 
-A `90-day` fixed-scope pilot targets `$15k–$50k` (`Target Model`), credited `100%` to Year-1 licensing. Support stays capped at `4` hours per week. Deliverables include notarized bundles, `srx-advisory.db`, curated `Cedar` packs, and `SOC 2` `DSSE` export workflows.
+A `90-day` fixed-scope pilot targets `$15k–$50k` (`Target Model`), credited `100%` to Year-1 licensing. Support stays capped at `4` hours per week. `H1` deliverables include notarized bundles, weekly `srx-advisory.db`, Top-`15–25` `MCP` capability-pinned `Cedar`/digest data packs, and `SOC 2` `DSSE` export workflows. Permissive `ADD-CATALOG` binary rebuilds (`<= 15` servers, zero third-party IP indemnity) gate to `H2` at `>= $2M` ARR and `>= 2` FTEs.
+
+### Is there a self-serve team plan (`SRX-TEAM`)?
+
+`SRX-TEAM` (`$499/mo` or `$399/mo` annual flat up to `20` unique `90`-day committers, `1` enclave) gates to `H2` after `v0.1.0` GA and `>= 5` paid `H1` pilots. An external Merchant of Record bills on a disjoint origin and issues a CI pull token. This design keeps `0 B` JavaScript on `sharbh.dev` and zero runtime DRM inside `srxd`.
 
 ### Does Sharbh charge a markup on API tokens?
 

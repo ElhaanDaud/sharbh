@@ -2796,8 +2796,16 @@ fn dual_targets_emit_proof_showcase_testing_and_faq_guides() {
                 "srx policy sign",
                 "srx policy validate",
                 "srx audit verify-bundle",
+                "srx audit roi",
+                "srx audit pr-receipt",
+                "srx verify pr-receipt",
             ] {
                 assert!(html.contains(cmd), "gh pilot guide missing '{cmd}'");
+            }
+        }
+        if slug == "faq" {
+            for needle in ["srx audit roi", "srx verify pr-receipt", "SRX-TEAM"] {
+                assert!(html.contains(needle), "gh faq guide missing '{needle}'");
             }
         }
     }
@@ -2849,8 +2857,16 @@ fn dual_targets_emit_proof_showcase_testing_and_faq_guides() {
                 "srx policy sign",
                 "srx policy validate",
                 "srx audit verify-bundle",
+                "srx audit roi",
+                "srx audit pr-receipt",
+                "srx verify pr-receipt",
             ] {
                 assert!(html.contains(cmd), "web pilot guide missing '{cmd}'");
+            }
+        }
+        if slug == "faq" {
+            for needle in ["srx audit roi", "srx verify pr-receipt", "SRX-TEAM"] {
+                assert!(html.contains(needle), "web faq guide missing '{needle}'");
             }
         }
     }

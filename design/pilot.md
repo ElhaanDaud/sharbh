@@ -126,6 +126,28 @@ srx audit verify-bundle audit.dsse.json --verifying-key-hex "$ORG_PK_HEX" --json
 
 Confirm `"ok": true`, `"pinned_key_verified": true`, and exact digest agreement with `srx audit report --json`.
 
+#### Emit and Verify an Open `V-INV-21` PR Receipt
+
+Attach verifiable agent provenance to a pull request commit with a strict metadata allowlist:
+
+```text
+COMMIT_OID="$(git rev-parse HEAD)"
+srx audit pr-receipt --commit-oid "$COMMIT_OID" --signing-key ./org-audit.seed --key-id org-pr-1 --out pr-receipt.dsse.json
+srx verify pr-receipt pr-receipt.dsse.json --verifying-key-hex "$ORG_PK_HEX" --expected-commit "$COMMIT_OID" --require-pass --json
+```
+
+The `https://sharbh.dev/attestation/agent-session/v1` predicate records only `commit_oid`, confinement axes, policy, advisory, and `MCP` SHA-256 digests, `oracle_verdict`, and `7`-table chain heads. It contains zero prompts, zero file paths, and zero personal data.
+
+#### Compute a Local 3-Bucket FinOps ROI Receipt
+
+Measure local compute savings directly from verified `srx-audit.db` hash chains with zero telemetry and zero `BYOK` markup:
+
+```text
+srx audit roi --rate-card ./srx-pricing.yaml --signing-key ./org-audit.seed --key-id org-finops-1 --out roi.dsse.json --json
+```
+
+The signed receipt separates three buckets: `measured_direct_api_avoidance` (`API-Only Avoided Spend; Excludes Local Hardware/Power`), `measured_context_pruning_delta`, and unpriced `prevented_runaway_events_unpriced` (`spend_lease_halts`). Omit `--rate-card` to emit exact token and turn counts at zero assumed price (`P-06`).
+
 ---
 
 ## 2. Sample `OrgMdm` Floor JSON and `Cedar` Add-On Policy
@@ -187,7 +209,7 @@ Sharbh produces deterministic technical evidence offline. Customer compliance of
 | **`CC6.6`** (Boundary Protection) | `sharbh.attack-proof/v1` (`receipt.json`) | `srx verify drill --keep-evidence ./proof` | Zero leaked canary bytes, `AirgapLocal` HTTP `403`, and OS sandbox tier |
 | **`CC6.7`** (Transmission Security) | `srx doctor --airgap --sarif` | `srx doctor --airgap --sarif` | Zero unexpected routes, ambient proxy checks, and radio disclosures |
 | **`CC7.2`** (System Monitoring) | `srx-audit.db` and `audit.dsse.json` | `srx audit verify-bundle audit.dsse.json --verifying-key-hex "$ORG_PK_HEX" --json` | Tamper-evident `7`-table hash chain with SQL `ABORT` triggers |
-| **`CC8.1`** (Change Management) | `SHA256SUMS`, `SHA256SUMS.sig`, `policy_bundle_sha256` | `ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig < SHA256SUMS` | Signed release integrity and pinned policy bundle digest |
+| **`CC8.1`** (Change Management) | `SHA256SUMS`, `SHA256SUMS.sig`, `policy_bundle_sha256`, `pr-receipt.dsse.json` | `ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig < SHA256SUMS`; `srx verify pr-receipt pr-receipt.dsse.json --verifying-key-hex "$ORG_PK_HEX" --expected-commit "$COMMIT_OID" --require-pass --json` | Signed release integrity, pinned policy bundle digest, and `V-INV-21` PR provenance |
 
 ---
 
@@ -196,6 +218,7 @@ Sharbh produces deterministic technical evidence offline. Customer compliance of
 Commercial pricing, legal terms, and liability scope live in [Business Model](./business.md). Key parameters (`Target Model — Pre-Revenue Hypothesis`):
 
 * **Scope and term:** `90`-day fixed-scope pilot (`$15k–$50k`, `100%` creditable to Year-1 annual licensing).
+* **H1 deliverables:** Notarized bundles, weekly `srx-advisory.db` with reachability-triaged VEX and Top-`15–25` `MCP` capability-pinned `Cedar`/digest data packs (zero third-party binary rebuilds in `H1`), stateless CI `srx-control`, and `SOC 2` `DSSE` workflows.
 * **Support cap:** Up to `4` hours per week during solo build phases (maximum `3` concurrent pilots).
 * **Deployment model:** **Self-Hosted / Customer-VPC Deployment** or disconnected enclave. Zero vendor cloud custody.
 * **Exit continuity:** Permanent `Apache-2.0` core (`SharbhDev/sharbh`) continues without vendor license expiry if a pilot does not renew.
