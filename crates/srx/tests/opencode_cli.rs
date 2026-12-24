@@ -207,6 +207,85 @@ mod unix_opencode_cli_tests {
         ]);
         assert!(revert_out.status.success());
 
+        // `srx sessions fork`, `interrupt`, and `cancel-inbox` (Wave 7).
+        let fork_out = run_srx(&[
+            "sessions",
+            "fork",
+            &sid,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            fork_out.status.success(),
+            "sessions fork failed: {}",
+            String::from_utf8_lossy(&fork_out.stderr)
+        );
+        let fork_json: Value =
+            serde_json::from_slice(&fork_out.stdout).unwrap_or_else(|e| panic!("parse fork: {e}"));
+        assert_eq!(fork_json["parent_session_id"].as_str(), Some(sid.as_str()));
+        let fork_id = fork_json["session_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(!fork_id.is_empty());
+        let fork_show = run_srx(&[
+            "sessions",
+            "show",
+            &fork_id,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(fork_show.status.success());
+        let fork_detail: Value = serde_json::from_slice(&fork_show.stdout)
+            .unwrap_or_else(|e| panic!("parse fork show: {e}"));
+        let parent_show_now = run_srx(&[
+            "sessions",
+            "show",
+            &sid,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        let parent_detail_now: Value = serde_json::from_slice(&parent_show_now.stdout)
+            .unwrap_or_else(|e| panic!("parse parent show: {e}"));
+        assert_eq!(
+            fork_detail["nodes"].as_array().map_or(0, Vec::len),
+            parent_detail_now["nodes"].as_array().map_or(0, Vec::len),
+            "forked session must clone parent transcript nodes"
+        );
+        let int_out = run_srx(&[
+            "sessions",
+            "interrupt",
+            &sid,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            int_out.status.success(),
+            "sessions interrupt failed: {}",
+            String::from_utf8_lossy(&int_out.stderr)
+        );
+        let cancel_out = run_srx(&[
+            "sessions",
+            "cancel-inbox",
+            &sid,
+            "1",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            cancel_out.status.success(),
+            "sessions cancel-inbox failed: {}",
+            String::from_utf8_lossy(&cancel_out.stderr)
+        );
+        let cancel_json: Value = serde_json::from_slice(&cancel_out.stdout)
+            .unwrap_or_else(|e| panic!("parse cancel-inbox: {e}"));
+        assert!(cancel_json.get("cancelled").is_some());
+
         // `srx stats --json`.
         let stats_out = run_srx(&["stats", "--state-dir", &state_str, "--json"]);
         assert!(stats_out.status.success());

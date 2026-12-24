@@ -960,6 +960,57 @@ pub fn dispatch_submitted_line(
             ));
             return TuiLoopAction::Continue;
         }
+        "/fork" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[fork] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            let parent_id = if !rest.is_empty() {
+                rest.to_owned()
+            } else {
+                match b.list_chat_sessions() {
+                    Ok(rows) => match rows.first() {
+                        Some(first) => first.session_id.clone(),
+                        None => {
+                            app.push_chat_line("[fork] No active durable session.");
+                            return TuiLoopAction::Continue;
+                        }
+                    },
+                    Err(e) => {
+                        app.push_chat_line(&format!("[fork] {e}"));
+                        return TuiLoopAction::Continue;
+                    }
+                }
+            };
+            match b.create_chat_session(&srx_proto::ChatSessionCreateReq {
+                parent_session_id: Some(parent_id.clone()),
+                ..srx_proto::ChatSessionCreateReq::default()
+            }) {
+                Ok(child) => app.push_chat_line(&format!(
+                    "[fork] forked {} -> {}",
+                    app.scrub_text(&parent_id),
+                    app.scrub_text(&child.session_id)
+                )),
+                Err(e) => app.push_chat_line(&format!("[fork] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/stats" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[stats] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            let sessions_n = b.list_chat_sessions().map_or(0, |v| v.len());
+            let pins_n = b
+                .sync_pins(&srx_proto::PinSyncReq::default())
+                .map_or(0, |r| r.pinned_ids.len());
+            let comments_n = b.list_diff_comments(None).map_or(0, |v| v.len());
+            let machines_n = b.list_machines().map_or(0, |v| v.len());
+            app.push_chat_line(&format!(
+                "[stats] sessions={sessions_n} pins={pins_n} comments={comments_n} machines={machines_n}"
+            ));
+            return TuiLoopAction::Continue;
+        }
         "/sessions" => {
             let Some(b) = bridge else {
                 app.push_chat_line("[sessions] Offline: connect with `--state-dir <path>`.");

@@ -5,17 +5,17 @@
 use crate::client;
 use clap::{Args, Subcommand};
 use srx_proto::{
-    AuthProviderReq, AuthProviderResp, CMD_AUTH_PROVIDER, CMD_CHAT_COMPACT, CMD_CHAT_PROMPT,
-    CMD_CHAT_REVERT, CMD_CHAT_SESSION_CREATE, CMD_CHAT_SESSION_DELETE, CMD_CHAT_SESSION_EXPORT,
-    CMD_CHAT_SESSION_GET, CMD_CHAT_SESSION_IMPORT, CMD_CHAT_SESSION_LIST, CMD_CHAT_SESSION_MOVE,
-    CMD_DIFF_COMMENT_ADD, CMD_DIFF_COMMENT_LIST, CMD_MACHINE_LIST, CMD_MACHINE_MANAGE,
-    CMD_PAIR_CREATE, CMD_PIN_SYNC, CMD_USAGE_SUMMARY, CMD_VOICE_SESSION, ChatCompactReq,
-    ChatCompactResp, ChatPromptReq, ChatPromptResp, ChatRevertReq, ChatRevertResp,
-    ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionExportResp, ChatSessionIdReq,
-    ChatSessionMoveReq, ChatSessionRecord, DiffCommentAddReq, DiffCommentListReq,
-    DiffCommentRecord, InboxDeliveryMode, MachineManageReq, MachineRecord, PairCreateReq,
-    PairedDeviceRecord, PinSyncAction, PinSyncReq, PinSyncResp, RevertPhaseDto, SocketPlane,
-    UsageSummaryResp, VoiceSessionReq, VoiceSessionResp,
+    AuthProviderReq, AuthProviderResp, CMD_AUTH_PROVIDER, CMD_CHAT_COMPACT, CMD_CHAT_INBOX_CANCEL,
+    CMD_CHAT_INTERRUPT, CMD_CHAT_PROMPT, CMD_CHAT_REVERT, CMD_CHAT_SESSION_CREATE,
+    CMD_CHAT_SESSION_DELETE, CMD_CHAT_SESSION_EXPORT, CMD_CHAT_SESSION_GET,
+    CMD_CHAT_SESSION_IMPORT, CMD_CHAT_SESSION_LIST, CMD_CHAT_SESSION_MOVE, CMD_DIFF_COMMENT_ADD,
+    CMD_DIFF_COMMENT_LIST, CMD_MACHINE_LIST, CMD_MACHINE_MANAGE, CMD_PAIR_CREATE, CMD_PIN_SYNC,
+    CMD_USAGE_SUMMARY, CMD_VOICE_SESSION, ChatCompactReq, ChatCompactResp, ChatInboxCancelReq,
+    ChatPromptReq, ChatPromptResp, ChatRevertReq, ChatRevertResp, ChatSessionCreateReq,
+    ChatSessionDetailResp, ChatSessionExportResp, ChatSessionIdReq, ChatSessionMoveReq,
+    ChatSessionRecord, DiffCommentAddReq, DiffCommentListReq, DiffCommentRecord, InboxDeliveryMode,
+    MachineManageReq, MachineRecord, PairCreateReq, PairedDeviceRecord, PinSyncAction, PinSyncReq,
+    PinSyncResp, RevertPhaseDto, SocketPlane, UsageSummaryResp, VoiceSessionReq, VoiceSessionResp,
 };
 use std::path::{Path, PathBuf};
 
@@ -83,6 +83,33 @@ pub enum SessionsAction {
         ratio_pct: Option<u8>,
         #[arg(long)]
         state_dir: Option<PathBuf>,
+    },
+    /// Fork a chat session, cloning all parent transcript nodes.
+    Fork {
+        id: String,
+        #[arg(long)]
+        agent_mode: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Interrupt an active turn on a chat session.
+    Interrupt {
+        id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Cancel a pending `session_inbox` entry.
+    CancelInbox {
+        id: String,
+        inbox_id: i64,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -414,6 +441,78 @@ pub fn run_sessions(action: SessionsAction) -> Result<(), String> {
                 },
             )?;
             println!("{}", resp.summary);
+        }
+        SessionsAction::Fork {
+            id,
+            agent_mode,
+            state_dir,
+            json,
+        } => {
+            let dir = default_state_dir(state_dir);
+            let forked: ChatSessionRecord = client::rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_CHAT_SESSION_CREATE,
+                &ChatSessionCreateReq {
+                    repo_id: None,
+                    agent_mode,
+                    parent_session_id: Some(id.clone()),
+                },
+            )?;
+            if json {
+                let text = serde_json::to_string_pretty(&forked).map_err(|e| e.to_string())?;
+                println!("{text}");
+            } else {
+                println!("Forked session {} (parent={id})", forked.session_id);
+            }
+        }
+        SessionsAction::Interrupt {
+            id,
+            state_dir,
+            json,
+        } => {
+            let dir = default_state_dir(state_dir);
+            let resp: serde_json::Value = client::rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_CHAT_INTERRUPT,
+                &ChatSessionIdReq {
+                    session_id: id.clone(),
+                },
+            )?;
+            if json {
+                let text = serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?;
+                println!("{text}");
+            } else {
+                println!("Interrupt requested for {id}.");
+            }
+        }
+        SessionsAction::CancelInbox {
+            id,
+            inbox_id,
+            state_dir,
+            json,
+        } => {
+            let dir = default_state_dir(state_dir);
+            let resp: serde_json::Value = client::rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_CHAT_INBOX_CANCEL,
+                &ChatInboxCancelReq {
+                    session_id: id.clone(),
+                    inbox_id,
+                },
+            )?;
+            if json {
+                let text = serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?;
+                println!("{text}");
+            } else {
+                let cancelled = resp
+                    .get("cancelled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                println!("Cancelled inbox item {inbox_id} for {id} (cancelled={cancelled}).");
+            }
         }
     }
     Ok(())

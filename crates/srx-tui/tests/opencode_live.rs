@@ -270,12 +270,34 @@ mod unix_tui_opencode_tests {
         );
         let _ = dispatch_submitted_line(
             &mut app,
+            &format!("/fork {sid}"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(&mut app, "/stats", &ctx, Some(&work_dir), Some(&bridge));
+        let all_after_fork = bridge
+            .list_chat_sessions()
+            .unwrap_or_else(|e| panic!("list_chat_sessions after fork: {e}"));
+        assert!(
+            all_after_fork
+                .iter()
+                .any(|s| s.parent_session_id.as_deref() == Some(sid.as_str())),
+            "expected forked session linked to {sid}"
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
             &format!("/delete {sid}"),
             &ctx,
             Some(&work_dir),
             Some(&bridge),
         );
         let w6_log = app.chat_lines.join("\n");
+        assert!(
+            w6_log.contains(&format!("[fork] forked {sid} -> ")),
+            "{w6_log}"
+        );
+        assert!(w6_log.contains("[stats] sessions="), "{w6_log}");
         assert!(
             w6_log.contains("[diff-comments] 1 diff comment(s):"),
             "{w6_log}"
@@ -316,6 +338,8 @@ mod unix_tui_opencode_tests {
             "/delete",
             "/import",
             "/cancel-inbox",
+            "/fork",
+            "/stats",
         ] {
             let _ = dispatch_submitted_line(&mut offline_app, cmd, &ctx, Some(&work_dir), None);
         }
@@ -342,6 +366,8 @@ mod unix_tui_opencode_tests {
             offline_log.contains("[cancel-inbox] Offline:"),
             "{offline_log}"
         );
+        assert!(offline_log.contains("[fork] Offline:"), "{offline_log}");
+        assert!(offline_log.contains("[stats] Offline:"), "{offline_log}");
 
         // `/btw` slash command stays strictly in the read-only drawer without mutating chat_lines.
         let before_btw = app.chat_lines.len();
