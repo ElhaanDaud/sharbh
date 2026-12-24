@@ -11,7 +11,7 @@ use srx_proto::TrustRank;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::io::Read as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Active `plugin.toml` schema version (`ADR-0015`, `FF-167`).
 pub const PLUGIN_MANIFEST_SCHEMA_VERSION: u32 = 1;
@@ -1657,6 +1657,45 @@ fn validate_safe_bundle_rel_path(rel: &str) -> Result<(), McpError> {
     Ok(())
 }
 
+fn resolve_confined_bundle_file(
+    bundle_root: &Path,
+    rel: &str,
+    label: &str,
+) -> Result<PathBuf, McpError> {
+    let root_meta = fs::metadata(bundle_root)
+        .map_err(|e| deny(format!("cannot stat bundle root for {label} '{rel}': {e}")))?;
+    if !root_meta.is_dir() {
+        return Err(deny(format!(
+            "bundle root for {label} '{rel}' must be a directory"
+        )));
+    }
+    let segments: Vec<&str> = rel.split('/').collect();
+    let mut cursor = bundle_root.to_path_buf();
+    for (idx, seg) in segments.iter().enumerate() {
+        cursor.push(seg);
+        let meta = fs::symlink_metadata(&cursor)
+            .map_err(|e| deny(format!("cannot stat {label} '{rel}': {e}")))?;
+        let is_last = idx + 1 == segments.len();
+        if meta.file_type().is_symlink() {
+            return Err(deny(format!(
+                "{label} '{rel}' must not traverse or reference symlinks"
+            )));
+        }
+        if is_last {
+            if !meta.file_type().is_file() {
+                return Err(deny(format!(
+                    "{label} '{rel}' must be a regular non-symlink file"
+                )));
+            }
+        } else if !meta.file_type().is_dir() {
+            return Err(deny(format!(
+                "{label} '{rel}' intermediate component must be a regular directory"
+            )));
+        }
+    }
+    Ok(cursor)
+}
+
 /// Validates declared `wasm_components` files on disk against symlinks and disguised
 /// native or precompiled `.cwasm` binaries (`WASM-01`, `FF-172`).
 pub fn validate_wasm_components_bundle(
@@ -1670,24 +1709,7 @@ pub fn validate_wasm_components_bundle(
                 "wasm component '{rel}' must use portable .wasm extension"
             )));
         }
-        let full = bundle_root.join(rel);
-        let meta = fs::symlink_metadata(&full)
-            .map_err(|e| deny(format!("cannot stat wasm component '{rel}': {e}")))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err(deny(format!(
-                "wasm component '{rel}' must be a regular non-symlink file"
-            )));
-        }
-        if meta.len() < 8 {
-            return Err(deny(format!(
-                "wasm component '{rel}' is too short to be a valid portable WebAssembly binary"
-            )));
-        }
-        if meta.len() > MAX_BUNDLE_TOTAL_BYTES {
-            return Err(deny(format!(
-                "wasm component '{rel}' exceeds {MAX_BUNDLE_TOTAL_BYTES} bytes"
-            )));
-        }
+        let full = resolve_confined_bundle_file(bundle_root, rel, "wasm component")?;
         let mut opts = OpenOptions::new();
         opts.read(true);
         #[cfg(unix)]
@@ -1700,6 +1722,24 @@ pub fn validate_wasm_components_bundle(
         let mut file = opts
             .open(&full)
             .map_err(|e| deny(format!("cannot open wasm component '{rel}': {e}")))?;
+        let opened_meta = file
+            .metadata()
+            .map_err(|e| deny(format!("cannot stat opened wasm component '{rel}': {e}")))?;
+        if !opened_meta.file_type().is_file() {
+            return Err(deny(format!(
+                "wasm component '{rel}' must be a regular non-symlink file"
+            )));
+        }
+        if opened_meta.len() < 8 {
+            return Err(deny(format!(
+                "wasm component '{rel}' is too short to be a valid portable WebAssembly binary"
+            )));
+        }
+        if opened_meta.len() > MAX_BUNDLE_TOTAL_BYTES {
+            return Err(deny(format!(
+                "wasm component '{rel}' exceeds {MAX_BUNDLE_TOTAL_BYTES} bytes"
+            )));
+        }
         let mut header = [0u8; 8];
         file.read_exact(&mut header)
             .map_err(|e| deny(format!("cannot read wasm component '{rel}' header: {e}")))?;
@@ -1711,6 +1751,7 @@ pub fn validate_wasm_components_bundle(
                 | [0xFE, 0xED, 0xFA, 0xCF]
                 | [0xCF, 0xFA, 0xED, 0xFE]
                 | [0xCA, 0xFE, 0xBA, 0xBE]
+                | [0xBE, 0xBA, 0xFE, 0xCA]
         );
         let is_pe = header[0..2] == *b"MZ";
         if is_elf || is_macho || is_pe {
@@ -1738,19 +1779,7 @@ pub fn validate_theme_plugin_bundle(
     validate_theme_plugin_manifest(parsed)?;
     for rel in &parsed.manifest.themes {
         validate_safe_bundle_rel_path(rel)?;
-        let full = bundle_root.join(rel);
-        let meta = fs::symlink_metadata(&full)
-            .map_err(|e| deny(format!("cannot stat theme file '{rel}': {e}")))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err(deny(format!(
-                "theme file '{rel}' must be a regular non-symlink file"
-            )));
-        }
-        if meta.len() > MAX_THEME_FILE_BYTES as u64 {
-            return Err(deny(format!(
-                "theme file '{rel}' exceeds {MAX_THEME_FILE_BYTES} bytes"
-            )));
-        }
+        let full = resolve_confined_bundle_file(bundle_root, rel, "theme file")?;
         let mut opts = OpenOptions::new();
         opts.read(true);
         #[cfg(unix)]
@@ -1763,7 +1792,20 @@ pub fn validate_theme_plugin_bundle(
         let file = opts
             .open(&full)
             .map_err(|e| deny(format!("cannot open theme file '{rel}': {e}")))?;
-        let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+        let opened_meta = file
+            .metadata()
+            .map_err(|e| deny(format!("cannot stat opened theme file '{rel}': {e}")))?;
+        if !opened_meta.file_type().is_file() {
+            return Err(deny(format!(
+                "theme file '{rel}' must be a regular non-symlink file"
+            )));
+        }
+        if opened_meta.len() > MAX_THEME_FILE_BYTES as u64 {
+            return Err(deny(format!(
+                "theme file '{rel}' exceeds {MAX_THEME_FILE_BYTES} bytes"
+            )));
+        }
+        let mut bytes = Vec::with_capacity(usize::try_from(opened_meta.len()).unwrap_or(0));
         file.take((MAX_THEME_FILE_BYTES as u64) + 1)
             .read_to_end(&mut bytes)
             .map_err(|e| deny(format!("cannot read theme file '{rel}': {e}")))?;
@@ -2973,5 +3015,65 @@ wasm_components = ["bin/plugin.wasm"]
         }
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn wasm_and_theme_validators_reject_intermediate_symlink_dirs() {
+        let base = std::env::temp_dir().join(format!("srx-mcp-int-sym-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let bundle = base.join("bundle");
+        let outside = base.join("outside");
+        if let Err(e) = fs::create_dir_all(&bundle) {
+            panic!("create bundle dir failed: {e}");
+        }
+        if let Err(e) = fs::create_dir_all(&outside) {
+            panic!("create outside dir failed: {e}");
+        }
+        if let Err(e) = fs::write(
+            outside.join("plugin.wasm"),
+            [0x00u8, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00],
+        ) {
+            panic!("write outside wasm failed: {e}");
+        }
+        if let Err(e) = fs::write(
+            outside.join("colors.toml"),
+            "foreground = \"#111111\"\nbackground = \"#ffffff\"\n",
+        ) {
+            panic!("write outside theme failed: {e}");
+        }
+        if let Err(e) = std::os::unix::fs::symlink(&outside, bundle.join("sub")) {
+            panic!("create symlink dir failed: {e}");
+        }
+
+        let wasm_toml = r#"
+schema_version = 1
+id = "acme/wasm-symdir"
+name = "Wasm Symdir"
+version = "0.1.0"
+spdx_license = "MIT"
+wasm_components = ["sub/plugin.wasm"]
+"#;
+        let wasm_parsed = match parse_plugin_toml(wasm_toml, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse wasm manifest failed: {e}"),
+        };
+        assert!(validate_wasm_components_bundle(&bundle, &wasm_parsed).is_err());
+
+        let theme_toml = r#"
+schema_version = 1
+id = "acme/theme-symdir"
+name = "Theme Symdir"
+version = "0.1.0"
+spdx_license = "MIT"
+themes = ["sub/colors.toml"]
+"#;
+        let theme_parsed = match parse_plugin_toml(theme_toml, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse theme manifest failed: {e}"),
+        };
+        assert!(validate_theme_plugin_bundle(&bundle, &theme_parsed).is_err());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }
