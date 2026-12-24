@@ -274,6 +274,38 @@ pub fn sha256_hex_lower(bytes: &[u8]) -> String {
     encode_hex_lower(&digest)
 }
 
+/// Streams `reader` through SHA-256 using a fixed `64 KiB` buffer, capped at `max_bytes`.
+pub fn sha256_hex_lower_reader<R: std::io::Read>(
+    reader: &mut R,
+    max_bytes: u64,
+) -> Result<(String, u64), HubTrustError> {
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut total: u64 = 0;
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| HubTrustError::InvalidEncoding {
+                detail: format!("stream read failed: {e}"),
+            })?;
+        if n == 0 {
+            break;
+        }
+        total = total
+            .checked_add(n as u64)
+            .ok_or_else(|| HubTrustError::InvalidEncoding {
+                detail: "stream length overflow".to_owned(),
+            })?;
+        if total > max_bytes {
+            return Err(HubTrustError::InvalidEncoding {
+                detail: format!("stream exceeds {max_bytes}-byte limit"),
+            });
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok((encode_hex_lower(&hasher.finalize()), total))
+}
+
 fn encode_hex_lower(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -1988,6 +2020,28 @@ mod dsse_seed_tests {
                 1024,
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn sha256_reader_matches_slice_and_enforces_cap() {
+        let empty = &[][..];
+        let (digest, len) =
+            sha256_hex_lower_reader(&mut &empty[..], 0).unwrap_or_else(|e| panic!("empty: {e}"));
+        assert_eq!(len, 0);
+        assert_eq!(digest, sha256_hex_lower(empty));
+
+        let multi_chunk: Vec<u8> = (0..(150 * 1024)).map(|i| (i % 251) as u8).collect();
+        let expected = sha256_hex_lower(&multi_chunk);
+        let (actual, actual_len) =
+            sha256_hex_lower_reader(&mut multi_chunk.as_slice(), multi_chunk.len() as u64)
+                .unwrap_or_else(|e| panic!("exact cap: {e}"));
+        assert_eq!(actual_len, multi_chunk.len() as u64);
+        assert_eq!(actual, expected);
+
+        assert!(
+            sha256_hex_lower_reader(&mut multi_chunk.as_slice(), (multi_chunk.len() - 1) as u64)
+                .is_err()
         );
     }
 }

@@ -43,7 +43,7 @@ use srx_kernel::{
 use srx_policy::{
     CEDAR_BASELINE_POLICIES_SRC, CEDAR_SCHEMA_SRC, CedarPolicyEngine, LinearSecretMatcher,
     PolicyDecision, PolicyEngine, PolicyRequest, PolicyVerdict, ScrubStatus, SecretMatcher,
-    sha256_hex_lower,
+    sha256_hex_lower, sha256_hex_lower_reader,
 };
 use srx_proto::rpc_kind::{
     CMD_AUDIT_ENVELOPE, CMD_LEASE_RELEASE, CMD_LEASE_REQUEST, CMD_LEASE_STATUS, CMD_LLM_POOL_SYNC,
@@ -142,8 +142,8 @@ impl DaemonConfig {
     }
 }
 
-/// Maximum accepted byte size for `srx-advisory.db` digest probing (`16 MiB`).
-const MAX_ADVISORY_DB_BYTES: u64 = 16 * 1024 * 1024;
+/// Maximum accepted byte size for streaming `srx-advisory.db` digest probing (`512 MiB`).
+const MAX_ADVISORY_DB_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Returns the SHA-256 hex digest of the compiled baseline `Cedar` schema and policy bundle.
 pub fn baseline_policy_bundle_sha256() -> String {
@@ -191,8 +191,148 @@ fn probe_advisory_db_sha256(state_dir: &Path) -> Result<Option<String>, DaemonEr
             "srx-advisory.db exceeds {MAX_ADVISORY_DB_BYTES} byte limit"
         )));
     }
-    let bytes = std::fs::read(&path).map_err(|e| DaemonError::Io(e.to_string()))?;
-    Ok(Some(sha256_hex_lower(&bytes)))
+    let confined = ConfinedDir::open(state_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+    let mut file = NativeFs
+        .open_read_nofollow_under(&confined, "srx-advisory.db")
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    let (digest, _) = sha256_hex_lower_reader(&mut file, MAX_ADVISORY_DB_BYTES)
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    Ok(Some(digest))
+}
+
+/// Atomically imports `src` into `state_dir/advisory-cas/<sha256>.db` (`0400` on Unix)
+/// and swaps `state_dir/srx-advisory.db` using `O_NOFOLLOW` streaming verification (`SEAM-01`).
+pub fn import_advisory_db_atomic(
+    state_dir: &Path,
+    src: &Path,
+) -> Result<(PathBuf, String), DaemonError> {
+    use sha2::{Digest, Sha256};
+    use std::io::{Read, Write};
+
+    let src_parent = src
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .ok_or_else(|| {
+            DaemonError::Io("advisory source path has no parent directory".to_owned())
+        })?;
+    let src_name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| DaemonError::Io("advisory source path must be valid UTF-8".to_owned()))?;
+
+    let src_dir = ConfinedDir::open(src_parent).map_err(|e| DaemonError::Io(e.to_string()))?;
+    let mut src_file = NativeFs
+        .open_read_nofollow_under(&src_dir, src_name)
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+
+    let cas_dir = state_dir.join("advisory-cas");
+    std::fs::create_dir_all(&cas_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+    let nonce = uuid::Uuid::now_v7();
+    let cas_tmp = cas_dir.join(format!(".tmp-{nonce}"));
+
+    let stream_res = (|| -> Result<String, DaemonError> {
+        let mut out = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&cas_tmp)
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; 64 * 1024];
+        let mut total: u64 = 0;
+        loop {
+            let n = src_file
+                .read(&mut buf)
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+            if n == 0 {
+                break;
+            }
+            total = total
+                .checked_add(n as u64)
+                .ok_or_else(|| DaemonError::Io("advisory source length overflow".to_owned()))?;
+            if total > MAX_ADVISORY_DB_BYTES {
+                return Err(DaemonError::Io(format!(
+                    "srx-advisory.db exceeds {MAX_ADVISORY_DB_BYTES} byte limit"
+                )));
+            }
+            hasher.update(&buf[..n]);
+            out.write_all(&buf[..n])
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+        }
+        out.sync_all().map_err(|e| DaemonError::Io(e.to_string()))?;
+        let raw = hasher.finalize();
+        let mut hex = String::with_capacity(64);
+        for b in raw {
+            hex.push_str(&format!("{b:02x}"));
+        }
+        Ok(hex)
+    })();
+
+    let digest = match stream_res {
+        Ok(d) => d,
+        Err(e) => {
+            let _ = std::fs::remove_file(&cas_tmp);
+            return Err(e);
+        }
+    };
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&cas_tmp, std::fs::Permissions::from_mode(0o400)).map_err(
+            |e| {
+                let _ = std::fs::remove_file(&cas_tmp);
+                DaemonError::Io(e.to_string())
+            },
+        )?;
+    }
+
+    let cas_path = cas_dir.join(format!("{digest}.db"));
+    if cas_path.exists() {
+        let _ = std::fs::remove_file(&cas_tmp);
+    } else {
+        std::fs::rename(&cas_tmp, &cas_path).map_err(|e| {
+            let _ = std::fs::remove_file(&cas_tmp);
+            DaemonError::Io(e.to_string())
+        })?;
+    }
+
+    // Stage active srx-advisory.db atomically via temp copy + rename so reads stay regular non-symlink.
+    let active_tmp = state_dir.join(format!(".srx-advisory.tmp-{nonce}"));
+    let active_path = state_dir.join("srx-advisory.db");
+    let copy_res = (|| -> Result<(), DaemonError> {
+        let mut cas_in = NativeFs
+            .open_read_nofollow_under(
+                &ConfinedDir::open(&cas_dir).map_err(|e| DaemonError::Io(e.to_string()))?,
+                &format!("{digest}.db"),
+            )
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let mut active_out = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&active_tmp)
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        std::io::copy(&mut cas_in, &mut active_out).map_err(|e| DaemonError::Io(e.to_string()))?;
+        active_out
+            .sync_all()
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&active_tmp, std::fs::Permissions::from_mode(0o400))
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+        }
+        Ok(())
+    })();
+    if let Err(e) = copy_res {
+        let _ = std::fs::remove_file(&active_tmp);
+        return Err(e);
+    }
+    std::fs::rename(&active_tmp, &active_path).map_err(|e| {
+        let _ = std::fs::remove_file(&active_tmp);
+        DaemonError::Io(e.to_string())
+    })?;
+
+    Ok((cas_path, digest))
 }
 
 /// Status payload returned by `CMD_PING`.

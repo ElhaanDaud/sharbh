@@ -61,9 +61,9 @@ pub use hub::{
     HubSnapshotSigningKeys, HubSnapshotVersions, HubTrustError, HubVerifyOptions,
     VerifiedHubSnapshot, VerifiedManifestEntry, authorize_user_pinned_weight,
     build_signed_hub_snapshot, decode_base64_bounded, dsse_pae, encode_base64, is_allowed_hub_spdx,
-    mirror_locator, sha256_hex_lower, sign_dsse_envelope, sign_dsse_envelope_from_seed,
-    validate_wasi_capability_proof, verify_dsse_threshold, verify_single_dsse_ed25519,
-    verify_static_hub_snapshot, verify_wasi_plugin_capability_proof,
+    mirror_locator, sha256_hex_lower, sha256_hex_lower_reader, sign_dsse_envelope,
+    sign_dsse_envelope_from_seed, validate_wasi_capability_proof, verify_dsse_threshold,
+    verify_single_dsse_ed25519, verify_static_hub_snapshot, verify_wasi_plugin_capability_proof,
 };
 pub use paths::{
     ActorPrincipal, FileMeta, PathCheckFs, PathPolicyError, TRANSIENT_GIT_RELPATH_ALLOWLIST,

@@ -595,4 +595,120 @@ mod unix_enterprise_e2e_tests {
         let _ = fs::remove_dir_all(&base);
         cli_result.map_err(|e| e.into())
     }
+
+    #[tokio::test]
+    async fn advisory_db_streaming_over_32mib_and_atomic_swap() -> TestResult {
+        let base = temp_dir("a")?;
+        let state_dir = base.join("s");
+        let work_dir = base.join("w");
+        fs::create_dir_all(&work_dir)?;
+        fs::create_dir_all(&state_dir)?;
+
+        // Build a 33 MiB synthetic advisory fixture (> legacy 16 MiB cap).
+        let src_v1 = base.join("adv-v1.db");
+        let chunk = vec![0xA5u8; 1024 * 1024];
+        {
+            use std::io::Write;
+            let mut f = fs::File::create(&src_v1)?;
+            for _ in 0..33 {
+                f.write_all(&chunk)?;
+            }
+            f.sync_all()?;
+        }
+
+        let (cas_v1, sha_v1) = srxd::import_advisory_db_atomic(&state_dir, &src_v1)?;
+        let cas_mode = fs::metadata(&cas_v1)?.permissions().mode() & 0o777;
+        assert_eq!(cas_mode, 0o400, "CAS advisory file must be mode 0400");
+
+        let rt = Arc::new(DaemonRuntime::open(DaemonConfig::zero_config(
+            state_dir.clone(),
+            work_dir,
+        ))?);
+        let client_sock = rt.client_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let mut server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+        wait_for_client_sock(&client_sock, &mut server_task).await?;
+
+        let sha_v1_expected = sha_v1.clone();
+        let sock_v1 = client_sock.clone();
+        tokio::task::spawn_blocking(move || -> Result<(), String> {
+            let mut client = LocalRpcClient::connect(&sock_v1, SocketPlane::Client)
+                .map_err(|e| format!("connect v1: {e}"))?;
+            let ping: DaemonStatus = serde_json::from_slice(
+                &client
+                    .call_raw(CMD_PING, Vec::new())
+                    .map_err(|e| format!("ping v1: {e}"))?,
+            )
+            .map_err(|e| format!("decode ping v1: {e}"))?;
+            if ping.advisory_db_sha256.as_deref() != Some(sha_v1_expected.as_str()) {
+                return Err(format!(
+                    "expected v1 advisory digest {sha_v1_expected}, got {:?}",
+                    ping.advisory_db_sha256
+                ));
+            }
+            let diag: DiagBundleDto = serde_json::from_slice(
+                &client
+                    .call_raw(CMD_DIAG_BUNDLE, Vec::new())
+                    .map_err(|e| format!("diag v1: {e}"))?,
+            )
+            .map_err(|e| format!("decode diag v1: {e}"))?;
+            if diag.advisory_db_sha256.as_deref() != Some(sha_v1_expected.as_str()) {
+                return Err(format!(
+                    "expected diag v1 digest {sha_v1_expected}, got {:?}",
+                    diag.advisory_db_sha256
+                ));
+            }
+            Ok(())
+        })
+        .await??;
+
+        // Atomic swap to a second advisory fixture updates the reported digest.
+        let src_v2 = base.join("adv-v2.db");
+        fs::write(&src_v2, b"srx-advisory-v2-fixture")?;
+        let (_, sha_v2) = srxd::import_advisory_db_atomic(&state_dir, &src_v2)?;
+        assert_ne!(sha_v1, sha_v2);
+        let status_v2 = rt.status()?;
+        assert_eq!(
+            status_v2.advisory_db_sha256.as_deref(),
+            Some(sha_v2.as_str())
+        );
+
+        shutdown.notify_waiters();
+        let _ = server_task.await?;
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn advisory_db_rejects_symlink_and_fifo() -> TestResult {
+        let base = temp_dir("f")?;
+        let state_dir = base.join("s");
+        let work_dir = base.join("w");
+        fs::create_dir_all(&work_dir)?;
+        fs::create_dir_all(&state_dir)?;
+
+        let rt = DaemonRuntime::open(DaemonConfig::zero_config(state_dir.clone(), work_dir))?;
+        let adv_path = state_dir.join("srx-advisory.db");
+
+        // Symlink target fails closed.
+        let real_file = base.join("real.db");
+        fs::write(&real_file, b"symlink-target")?;
+        std::os::unix::fs::symlink(&real_file, &adv_path)?;
+        assert!(
+            rt.status().is_err(),
+            "symlink srx-advisory.db must fail closed"
+        );
+        let _ = fs::remove_file(&adv_path);
+
+        // Unix FIFO fails closed without blocking.
+        let mkfifo_ok = Command::new("mkfifo").arg(&adv_path).status()?.success();
+        assert!(mkfifo_ok, "mkfifo failed");
+        assert!(
+            rt.status().is_err(),
+            "FIFO srx-advisory.db must fail closed"
+        );
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
 }
