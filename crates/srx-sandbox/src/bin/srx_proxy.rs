@@ -34,6 +34,7 @@ fn is_bidi_or_invisible_control(ch: char) -> bool {
             | '\u{2028}'..='\u{202E}'
             | '\u{2060}'..='\u{2069}'
             | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
@@ -79,6 +80,37 @@ const fn unix_o_nofollow() -> i32 {
 ))]
 const fn unix_o_nofollow() -> i32 {
     0o400000
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
 }
 
 fn print_help() {
@@ -274,7 +306,7 @@ fn read_bounded_regular_config(path: &str, flag_name: &str) -> Result<String, St
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow());
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
     }
     let file = opts
         .open(path)
@@ -755,6 +787,106 @@ struct OciPullSpecFile {
 }
 
 #[cfg(feature = "oci-fetch")]
+fn write_oci_blob_atomic_0400(dest_path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::path::Component;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let dest_str = dest_path.to_string_lossy();
+    if dest_path.as_os_str().is_empty()
+        || dest_path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+        || dest_str.chars().any(is_bidi_or_invisible_control)
+    {
+        return Err("invalid dest_path".to_owned());
+    }
+    let Some(parent) = dest_path.parent().filter(|p| !p.as_os_str().is_empty()) else {
+        return Err("dest_path must have a non-empty parent directory".to_owned());
+    };
+    match fs::symlink_metadata(parent) {
+        Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_dir() => {}
+        Ok(_) => {
+            return Err("dest_path parent must be a real non-symlink directory".to_owned());
+        }
+        Err(err) => {
+            return Err(format!("failed to stat dest_path parent: {err}"));
+        }
+    }
+    if let Ok(meta) = fs::symlink_metadata(dest_path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err("dest_path must not be a symlink or special file".to_owned());
+    }
+    let Some(filename) = dest_path.file_name().and_then(|n| n.to_str()) else {
+        return Err("dest_path must have a valid UTF-8 filename".to_owned());
+    };
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let mut created = None;
+    for attempt in 0u32..16 {
+        let candidate =
+            dest_path.with_file_name(format!(".{filename}.{pid}.{nanos}.{attempt}.tmp"));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(unix_o_nofollow() | unix_o_nonblock())
+                .mode(0o600);
+        }
+        match opts.open(&candidate) {
+            Ok(file) => {
+                created = Some((candidate, file));
+                break;
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(format!("failed to create temp output: {err}")),
+        }
+    }
+    let Some((tmp_path, mut file)) = created else {
+        return Err("failed to allocate unique temp output path".to_owned());
+    };
+    let meta = match file.metadata() {
+        Ok(m) => m,
+        Err(err) => {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("failed to stat temp output: {err}"));
+        }
+    };
+    if !meta.file_type().is_file() {
+        let _ = fs::remove_file(&tmp_path);
+        return Err("temporary output path must be a regular file".to_owned());
+    }
+    if let Err(err) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("failed to write verified OCI blob: {err}"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(err) = file.set_permissions(fs::Permissions::from_mode(0o400)) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("failed to set 0400 mode on OCI blob: {err}"));
+        }
+    }
+    drop(file);
+    if let Ok(meta) = fs::symlink_metadata(dest_path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        let _ = fs::remove_file(&tmp_path);
+        return Err("dest_path must not be a symlink or special file".to_owned());
+    }
+    if let Err(err) = fs::rename(&tmp_path, dest_path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("failed to finalize OCI blob: {err}"));
+    }
+    Ok(())
+}
+
+#[cfg(feature = "oci-fetch")]
 fn run_oci_pull(spec_path: &str) -> ExitCode {
     let raw = match read_bounded_regular_config(spec_path, "--oci-pull-json") {
         Ok(s) => s,
@@ -770,11 +902,16 @@ fn run_oci_pull(spec_path: &str) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if spec.dest_path.is_empty() || spec.dest_path.chars().any(is_bidi_or_invisible_control) {
+    let dest_path = Path::new(&spec.dest_path);
+    if spec.dest_path.is_empty()
+        || dest_path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        || spec.dest_path.chars().any(is_bidi_or_invisible_control)
+    {
         eprintln!("ERROR: invalid dest_path");
         return ExitCode::FAILURE;
     }
-    let dest_path = Path::new(&spec.dest_path);
     let Some(parent) = dest_path.parent().filter(|p| !p.as_os_str().is_empty()) else {
         eprintln!("ERROR: dest_path must have a non-empty parent directory");
         return ExitCode::FAILURE;
@@ -796,10 +933,10 @@ fn run_oci_pull(spec_path: &str) -> ExitCode {
         eprintln!("ERROR: dest_path must not be a symlink or special file");
         return ExitCode::FAILURE;
     }
-    let Some(filename) = dest_path.file_name().and_then(|n| n.to_str()) else {
+    if dest_path.file_name().and_then(|n| n.to_str()).is_none() {
         eprintln!("ERROR: dest_path must have a valid UTF-8 filename");
         return ExitCode::FAILURE;
-    };
+    }
     let policy = srx_sandbox::OciFetchPolicy {
         egress_tier: spec.egress_tier,
         allow_lan_rfc1918: spec.allow_lan_rfc1918,
@@ -829,45 +966,8 @@ fn run_oci_pull(spec_path: &str) -> ExitCode {
         }
     };
 
-    let tmp_path = dest_path.with_file_name(format!(".{filename}.{}.tmp", std::process::id()));
-    if let Ok(tmp_meta) = fs::symlink_metadata(&tmp_path)
-        && tmp_meta.file_type().is_symlink()
-    {
-        eprintln!("ERROR: temporary output path must not be a symlink");
-        return ExitCode::FAILURE;
-    }
-    let mut opts = OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow()).mode(0o600);
-    }
-    let mut file = match opts.open(&tmp_path) {
-        Ok(f) => f,
-        Err(err) => {
-            eprintln!("ERROR: failed to open temp output: {err}");
-            return ExitCode::FAILURE;
-        }
-    };
-    if let Err(err) = file.write_all(&pulled.bytes).and_then(|()| file.sync_all()) {
-        let _ = fs::remove_file(&tmp_path);
-        eprintln!("ERROR: failed to write verified OCI blob: {err}");
-        return ExitCode::FAILURE;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Err(err) = file.set_permissions(fs::Permissions::from_mode(0o400)) {
-            let _ = fs::remove_file(&tmp_path);
-            eprintln!("ERROR: failed to set 0400 mode on OCI blob: {err}");
-            return ExitCode::FAILURE;
-        }
-    }
-    drop(file);
-    if let Err(err) = fs::rename(&tmp_path, dest_path) {
-        let _ = fs::remove_file(&tmp_path);
-        eprintln!("ERROR: failed to finalize OCI blob: {err}");
+    if let Err(err) = write_oci_blob_atomic_0400(dest_path, &pulled.bytes) {
+        eprintln!("ERROR: {err}");
         return ExitCode::FAILURE;
     }
 
@@ -1008,5 +1108,78 @@ mod tests {
                 "expected conflict for {conflict}"
             );
         }
+    }
+
+    #[test]
+    fn config_reader_rejects_unicode_tag_and_symlink() -> Result<(), Box<dyn std::error::Error>> {
+        assert!(
+            super::read_bounded_regular_config("/tmp/bad\u{E0061}.json", "--config-json").is_err()
+        );
+
+        #[cfg(unix)]
+        {
+            let base =
+                std::env::temp_dir().join(format!("srx-proxy-cfg-sym-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&base);
+            std::fs::create_dir_all(&base)?;
+            let real = base.join("real.json");
+            std::fs::write(&real, "{}")?;
+            let link = base.join("link.json");
+            std::os::unix::fs::symlink(&real, &link)?;
+            assert!(
+                super::read_bounded_regular_config(&link.to_string_lossy(), "--config-json")
+                    .is_err()
+            );
+            let _ = std::fs::remove_dir_all(&base);
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "oci-fetch")]
+    #[test]
+    fn write_oci_blob_atomic_0400_guards_and_leaves_no_temps()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let base = std::env::temp_dir().join(format!("srx-proxy-oci-wr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base)?;
+
+        let out = base.join("blob.wasm");
+        super::write_oci_blob_atomic_0400(&out, b"verified-bytes")?;
+        assert_eq!(std::fs::read(&out)?, b"verified-bytes");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&out)?.permissions().mode() & 0o777;
+            assert_eq!(mode, 0o400);
+        }
+
+        // Parent traversal rejected.
+        assert!(super::write_oci_blob_atomic_0400(&base.join("../escape.wasm"), b"x").is_err());
+
+        // No leftover .tmp files.
+        let temps: Vec<_> = std::fs::read_dir(&base)?
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(temps.is_empty(), "leftover tmp files: {temps:?}");
+
+        #[cfg(unix)]
+        {
+            let outside = base.join("outside");
+            std::fs::create_dir_all(&outside)?;
+            let sym_parent = base.join("sym_parent");
+            std::os::unix::fs::symlink(&outside, &sym_parent)?;
+            assert!(
+                super::write_oci_blob_atomic_0400(&sym_parent.join("blob.wasm"), b"x").is_err()
+            );
+
+            let sym_dest = base.join("sym_dest.wasm");
+            std::os::unix::fs::symlink(outside.join("target.wasm"), &sym_dest)?;
+            assert!(super::write_oci_blob_atomic_0400(&sym_dest, b"x").is_err());
+        }
+
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
     }
 }
