@@ -314,41 +314,89 @@ impl DaemonRuntime {
     }
 
     /// Creates a durable chat session (`CMD_CHAT_SESSION_CREATE`).
+    /// When `parent_session_id` is set, verifies the parent exists, inherits missing
+    /// `repo_id`/`agent_mode`, and clones all parent `session_nodes` into the child.
     pub fn handle_chat_session_create(
         &self,
         req: &ChatSessionCreateReq,
     ) -> Result<ChatSessionRecord, DaemonError> {
         let sid = *uuid::Uuid::now_v7().as_bytes();
-        let parent = req
+        let parent_raw = req
             .parent_session_id
             .as_deref()
-            .filter(|s| !s.trim().is_empty())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let parent = parent_raw
             .map(|s| parse_uuid16(s, "parent_session_id"))
             .transpose()?;
-        let repo_id = req
-            .repo_id
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| self.config.workspace_root.to_string_lossy().into_owned());
-        let mode = req.agent_mode.as_deref().unwrap_or("Build");
         let now_ns = SystemClock.now_ns();
         let db = self
             .kernel_db
             .lock()
             .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+        let parent_row = if let Some(parent_sid) = parent {
+            Some(
+                db.get_chat_session(parent_sid)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?
+                    .ok_or_else(|| {
+                        DaemonError::BadRequest(format!(
+                            "parent session not found: {}",
+                            parent_raw.unwrap_or_default()
+                        ))
+                    })?,
+            )
+        } else {
+            None
+        };
+        let repo_id = req
+            .repo_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(|| parent_row.as_ref().map(|p| p.repo_id.clone()))
+            .unwrap_or_else(|| self.config.workspace_root.to_string_lossy().into_owned());
+        let mode = req
+            .agent_mode
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(|| parent_row.as_ref().map(|p| p.agent_mode.clone()))
+            .unwrap_or_else(|| "Build".to_owned());
         let row = db
             .create_chat_session(
                 sid,
                 parent,
                 &repo_id,
-                mode,
+                &mode,
                 &format!("{:?}", self.axes.autonomy),
                 &format!("{:?}", self.axes.sandbox),
                 &format!("{:?}", self.axes.egress),
                 now_ns,
             )
             .map_err(|e| DaemonError::Store(e.to_string()))?;
+        if let Some(parent_sid) = parent {
+            let parent_nodes = db
+                .list_session_nodes(parent_sid)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            let mut prev_nid = None;
+            for (idx, pnode) in parent_nodes.into_iter().enumerate() {
+                let new_nid = *uuid::Uuid::now_v7().as_bytes();
+                db.append_session_node(
+                    new_nid,
+                    sid,
+                    prev_nid,
+                    pnode.turn_index,
+                    pnode.trust_rank,
+                    pnode.tainted,
+                    pnode.payload_cas,
+                    now_ns.saturating_add(i64::try_from(idx).unwrap_or(0)),
+                )
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+                prev_nid = Some(new_nid);
+            }
+        }
         Ok(to_session_record(row))
     }
 
@@ -1593,6 +1641,73 @@ mod tests {
         })?;
         assert!(decided.verified_signature);
         assert_eq!(decided.approval.status, "allowed");
+
+        // Forking clones parent transcript nodes verbatim, isolates follow-up turns,
+        // and rejects nonexistent parent session IDs.
+        let parent_sess = rt.handle_chat_session_create(&ChatSessionCreateReq {
+            repo_id: Some("repo-fork".to_owned()),
+            agent_mode: Some("Plan".to_owned()),
+            parent_session_id: None,
+        })?;
+        let _ = rt.handle_chat_prompt(&ChatPromptReq {
+            session_id: parent_sess.session_id.clone(),
+            prompt: "parent turn one".to_owned(),
+            delivery: InboxDeliveryMode::Steer,
+            agent_mode: "Plan".to_owned(),
+            model_id: None,
+            attachments: Vec::new(),
+            btw: false,
+        })?;
+        let parent_before = rt.handle_chat_session_get(&ChatSessionIdReq {
+            session_id: parent_sess.session_id.clone(),
+        })?;
+        let forked = rt.handle_chat_session_create(&ChatSessionCreateReq {
+            repo_id: None,
+            agent_mode: None,
+            parent_session_id: Some(parent_sess.session_id.clone()),
+        })?;
+        assert_eq!(
+            forked.parent_session_id.as_deref(),
+            Some(parent_sess.session_id.as_str())
+        );
+        assert_eq!(forked.repo_id, "repo-fork");
+        assert_eq!(forked.agent_mode, "Plan");
+        let forked_before = rt.handle_chat_session_get(&ChatSessionIdReq {
+            session_id: forked.session_id.clone(),
+        })?;
+        assert_eq!(forked_before.nodes.len(), parent_before.nodes.len());
+        for (child_n, parent_n) in forked_before.nodes.iter().zip(parent_before.nodes.iter()) {
+            assert_eq!(child_n.role, parent_n.role);
+            assert_eq!(child_n.content, parent_n.content);
+            assert_eq!(child_n.tainted, parent_n.tainted);
+            assert_eq!(child_n.trust_rank, parent_n.trust_rank);
+        }
+        let _ = rt.handle_chat_prompt(&ChatPromptReq {
+            session_id: forked.session_id.clone(),
+            prompt: "child only turn".to_owned(),
+            delivery: InboxDeliveryMode::Steer,
+            agent_mode: "Plan".to_owned(),
+            model_id: None,
+            attachments: Vec::new(),
+            btw: false,
+        })?;
+        let parent_after = rt.handle_chat_session_get(&ChatSessionIdReq {
+            session_id: parent_sess.session_id.clone(),
+        })?;
+        let forked_after = rt.handle_chat_session_get(&ChatSessionIdReq {
+            session_id: forked.session_id.clone(),
+        })?;
+        assert_eq!(parent_after.nodes.len(), parent_before.nodes.len());
+        assert_eq!(forked_after.nodes.len(), parent_before.nodes.len() + 2);
+        let missing_parent = uuid::Uuid::now_v7().to_string();
+        assert!(matches!(
+            rt.handle_chat_session_create(&ChatSessionCreateReq {
+                repo_id: None,
+                agent_mode: None,
+                parent_session_id: Some(missing_parent),
+            }),
+            Err(DaemonError::BadRequest(_))
+        ));
 
         let _ = fs::remove_dir_all(&tmp);
         Ok(())
