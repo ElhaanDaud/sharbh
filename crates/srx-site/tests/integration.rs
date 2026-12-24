@@ -3278,6 +3278,10 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
             "investors/index.html missing {expected}"
         );
     }
+    assert!(
+        investors.contains("srx scan --path ."),
+        "investors/index.html missing srx scan --path ."
+    );
 
     let benchmarks = fs::read_to_string(web_out.join("benchmarks/index.html"))
         .unwrap_or_else(|e| panic!("read benchmarks/index.html: {e}"));
@@ -3292,6 +3296,10 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
             "benchmarks/index.html missing {expected}"
         );
     }
+    assert!(
+        benchmarks.contains("srx scan --path ."),
+        "benchmarks/index.html missing srx scan --path ."
+    );
 
     let contain = fs::read_to_string(web_out.join("contain/index.html"))
         .unwrap_or_else(|e| panic!("read contain/index.html: {e}"));
@@ -3305,12 +3313,20 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
             "contain/index.html missing {expected}"
         );
     }
+    assert!(
+        contain.contains("srx scan --path ."),
+        "contain/index.html missing srx scan --path ."
+    );
 
     let diligence = fs::read_to_string(web_out.join("docs/guides/diligence/index.html"))
         .unwrap_or_else(|e| panic!("read docs/guides/diligence/index.html: {e}"));
     assert!(
         diligence.contains("https://sharbh.dev/contain/"),
         "docs/guides/diligence/index.html missing https://sharbh.dev/contain/"
+    );
+    assert!(
+        diligence.contains("srx scan --path ."),
+        "docs/guides/diligence/index.html missing srx scan --path ."
     );
     let _ = fs::remove_dir_all(&web_out);
 
@@ -3351,6 +3367,10 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
             "measured benchmarks/index.html missing {expected}"
         );
     }
+    assert!(
+        benchmarks_measured.contains("srx scan --path ."),
+        "measured benchmarks/index.html missing srx scan --path ."
+    );
     let _ = fs::remove_dir_all(&web_receipt_out);
     let _ = fs::remove_dir_all(&receipt_dir);
 

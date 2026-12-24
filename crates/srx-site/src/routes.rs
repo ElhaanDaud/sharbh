@@ -3604,7 +3604,8 @@ fn build_website(
 </tbody></table></div>\n\
 <h2>Reproduce and Verify Locally</h2>\n\
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
-<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">srx verify drill --keep-evidence ./proof</span></span>\n\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">srx scan --path .</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">srx verify drill --keep-evidence ./proof</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask bench hooks --json</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n\
 <p class=\"prose\">Enterprise pilot inquiries: <!--email_off--><code>pilots@sharbh.dev</code><!--/email_off--> (plain text; zero trackers, zero forms).</p>\n\
@@ -3654,7 +3655,8 @@ fn build_website(
 </tbody></table></div>\n\
 <h2>Reproduce and Verify Locally</h2>\n\
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
-<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">srx verify drill --keep-evidence ./proof</span></span>\n\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">srx scan --path .</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">srx verify drill --keep-evidence ./proof</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask bench hooks --json</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n\
 <p class=\"prose\">Enterprise pilot inquiries: <!--email_off--><code>pilots@sharbh.dev</code><!--/email_off--> (plain text; zero trackers, zero forms).</p>\n\
@@ -4908,7 +4910,7 @@ fn render_investors_page(
     out.push_str(&format!(
         "<section class=\"pitch-contact\" aria-label=\"Technical Verification\">\n\
 <h2>Technical Verification</h2>\n\
-<p class=\"prose\">Inspect simulated policy traces, run the offline 4-layer containment proof, or follow the 90-second diligence checklist.</p>\n\
+<p class=\"prose\">Run <code>srx scan --path .</code> to audit local agent exposure offline, run <code>srx demo</code> for 4-layer containment proof, or follow the 90-second diligence checklist.</p>\n\
 <p><a class=\"btn\" href=\"{contain_href}\">Attack vs. Contain {arrow}</a> <a class=\"btn\" href=\"{proof_href}\">Containment Proof {arrow}</a> <a class=\"btn\" href=\"{benchmarks_href}\">Benchmarks {arrow}</a> <a class=\"btn\" href=\"{diligence_href}\">90-Second Diligence {arrow}</a> <a class=\"btn\" href=\"{pilot_href}\">15-Minute Pilot Kit {arrow}</a> <a class=\"btn\" href=\"{faq_href}\">Enterprise FAQ {arrow}</a></p>\n\
 </section>\n",
     ));

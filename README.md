@@ -341,6 +341,7 @@ cargo xtask docs check                                     # Verify links, count
 cargo xtask validate                                       # Check pure-Rust layout, TOML, SVGs, and hooks
 cargo test --manifest-path crates/srx-docgen/Cargo.toml    # Run zero-dependency pure-Rust doc tests
 cargo build -p srx -p srx-oracle && cargo build -p srx-sandbox --bins --features proxy,jail
+./target/debug/srx scan --path .                           # Audit local agent key, MCP, dotenv, and sandbox exposure
 ./target/debug/srx demo --bin-dir ./target/debug --keep-evidence ./proof --card ./proof/card.png
 cargo xtask package --target all --dry-run                 # Preview cross-platform package steps
 ```

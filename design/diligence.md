@@ -52,12 +52,13 @@ Run these commands from the repository root:
 ```text
 cargo xtask docs check && cargo xtask research check && cargo xtask track check && cargo xtask validate
 cargo xtask bench hooks --json
+srx scan --path . --json
 srx verify drill --keep-evidence ./proof
 cargo tree --no-default-features -p srxd -p srx -p srx-policy -p srx-kernel
 ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig < SHA256SUMS
 ```
 
-The first command verifies docs, citations, trackers, and repository layout. The second command runs `Bucket D` out-of-process checks (`hello_tax_tokens`, cold start, and `srx-verify --self-test`). The third command runs the offline 4-layer containment proof (`A1a`–`A4`, [proof.md](./proof.md)) and writes verifiable `DSSE` evidence to `./proof`. The fourth command verifies Track A isolation. The fifth command verifies a signed release `SHA256SUMS` file once a release tag exists.
+The first command verifies docs, citations, trackers, and repository layout. The second command runs `Bucket D` out-of-process checks (`hello_tax_tokens`, cold start, and `srx-verify --self-test`). The third command audits local provider key names, `.env` exposure, MCP configs, and host sandbox posture offline and never reads secret values. The fourth command runs the offline 4-layer containment proof (`A1a`–`A4`, [proof.md](./proof.md)) and writes verifiable `DSSE` evidence to `./proof`. The fifth command verifies Track A isolation. The sixth command verifies a signed release `SHA256SUMS` file once a release tag exists.
 
 ---
 

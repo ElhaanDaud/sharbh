@@ -278,7 +278,7 @@ pub fn render_contain_index(
 </section>\n\
 {cards}\
 {}\
-<p class=\"muted\">Looking for hardware display fidelity previews (<code>F0</code>&ndash;<code>F4</code>)? Read <a href=\"{}\">Adaptive Fidelity Design</a>. Looking for signed host containment proofs? Run <code>srx demo</code> (alias for <code>srx verify drill</code>) per <a href=\"{}\">Containment Proof Design</a>. Review the <a href=\"{}\">90-Second Diligence Brief</a> for governance and verification checks. Run the offline <a href=\"{}\">15-Minute Pilot Kit</a> for CISO evaluation.</p>\n",
+<p class=\"muted\">Looking for hardware display fidelity previews (<code>F0</code>&ndash;<code>F4</code>)? Read <a href=\"{}\">Adaptive Fidelity Design</a>. Audit your own repository offline with <code>srx scan --path .</code>. Looking for signed host containment proofs? Run <code>srx demo</code> (alias for <code>srx verify drill</code>) per <a href=\"{}\">Containment Proof Design</a>. Review the <a href=\"{}\">90-Second Diligence Brief</a> for governance and verification checks. Run the offline <a href=\"{}\">15-Minute Pilot Kit</a> for CISO evaluation.</p>\n",
         featured.unwrap_or_default(),
         html_escape(links.morph),
         html_escape(links.proof),
