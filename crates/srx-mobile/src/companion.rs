@@ -10,7 +10,9 @@ use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
 use ring::rand::{SecureRandom, SystemRandom};
 use sha2::{Digest, Sha256};
-use srx_kit::{AirgapSurfaceView, ProximitySurfaceView, sanitize_lane_b_display};
+use srx_kit::{
+    AirgapSurfaceView, MeshBannerState, ProximitySurfaceView, sanitize_lane_b_display,
+};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{
     EgressTier, IdempotencyKey, MAX_PUSH_BOX_TTL_NS, PUSH_V2_AEAD_INFO, PUSH_V2_SALT_DOMAIN,
@@ -1365,6 +1367,8 @@ impl MobileSettingsProfile {
 pub struct MobilePostureState {
     pub airgap: AirgapSurfaceView,
     pub proximity: ProximitySurfaceView,
+    #[serde(default)]
+    pub mesh: MeshBannerState,
 }
 
 impl Default for MobilePostureState {
@@ -1372,16 +1376,26 @@ impl Default for MobilePostureState {
         Self {
             airgap: AirgapSurfaceView::default(),
             proximity: ProximitySurfaceView::disabled(),
+            mesh: MeshBannerState::disabled(),
         }
     }
 }
 
 impl MobilePostureState {
-    /// Updates air-gap posture and forces proximity disabled while `AirgapLocal` is active.
+    fn sanitize_mesh_banner(mut banner: MeshBannerState) -> MeshBannerState {
+        for peer in &mut banner.peers {
+            peer.peer_short_id = sanitize_lane_b_display(&peer.peer_short_id);
+            peer.active_device = peer.active_device.as_deref().map(sanitize_lane_b_display);
+        }
+        banner
+    }
+
+    /// Updates air-gap posture and forces proximity and mesh disabled while `AirgapLocal` is active.
     pub fn apply_airgap(&mut self, view: AirgapSurfaceView) {
         self.airgap = view;
         if self.airgap.egress_tier == EgressTier::AirgapLocal {
             self.proximity = ProximitySurfaceView::for_airgap_override();
+            self.mesh = MeshBannerState::for_airgap_override();
         }
     }
 
@@ -1392,6 +1406,23 @@ impl MobilePostureState {
         } else {
             self.proximity = view;
         }
+    }
+
+    /// Updates compute-mesh posture, refusing activation while `AirgapLocal` is active.
+    pub fn apply_mesh(&mut self, banner: MeshBannerState) {
+        if self.airgap.egress_tier == EgressTier::AirgapLocal {
+            self.mesh = MeshBannerState::for_airgap_override();
+        } else {
+            self.mesh = Self::sanitize_mesh_banner(banner);
+        }
+    }
+
+    /// Returns the compute-mesh badge label, or `None` under `AirgapLocal`.
+    pub fn mesh_badge_label(&self) -> Option<String> {
+        if self.airgap.egress_tier == EgressTier::AirgapLocal {
+            return None;
+        }
+        self.mesh.badge_label()
     }
 
     /// Returns active badge labels without allowing `AIRGAP:LOCAL` and `BLE:ACTIVE` together.
@@ -1441,6 +1472,9 @@ impl MobilePostureState {
             .map_err(|e| MobileError::Codec(format!("decode posture: {e}")))?;
         if decoded.airgap.egress_tier == EgressTier::AirgapLocal {
             decoded.proximity = ProximitySurfaceView::for_airgap_override();
+            decoded.mesh = MeshBannerState::for_airgap_override();
+        } else {
+            decoded.mesh = Self::sanitize_mesh_banner(decoded.mesh);
         }
         Ok(decoded)
     }
@@ -1755,17 +1789,25 @@ mod posture_tests {
         assert!(!posture.proximity.radio_active);
         assert_eq!(posture.posture_badges(), vec![AIRGAP_BADGE_LOCAL]);
 
-        // Untrusted JSON claiming AirgapLocal + active proximity must fail closed on decode.
+        // Untrusted JSON claiming AirgapLocal + active proximity/mesh must fail closed on decode.
         let forged = MobilePostureState {
             airgap: AirgapSurfaceView::from_posture(
                 EgressTier::AirgapLocal,
                 HostRadioAdvisory::Clear,
             ),
             proximity: ProximitySurfaceView::active(900, None),
+            mesh: MeshBannerState {
+                enabled: true,
+                paused_until_ns: None,
+                hold_reason: None,
+                peers: Vec::new(),
+            },
         };
         let raw = forged.to_json_bytes()?;
         let sanitized = MobilePostureState::from_json_bytes(&raw)?;
         assert!(!sanitized.proximity.radio_active);
+        assert!(!sanitized.mesh.enabled);
+        assert_eq!(sanitized.mesh_badge_label(), None);
         assert_eq!(sanitized.posture_badges(), vec![AIRGAP_BADGE_LOCAL]);
 
         // Switching to LanVpnMesh allows active proximity with mandatory disclosures.
@@ -1795,6 +1837,75 @@ mod posture_tests {
             MobilePostureState::sanitize_lane_b_preview("\x1b[31m+ok\x1b[0m\u{202E}txt\x00"),
             "+oktxt"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn mobile_posture_mesh_enforces_airgap_override_sanitizes_peers_and_keeps_abi_frozen()
+    -> Result<(), MobileError> {
+        use srx_kit::MeshPeerBadge;
+        use srx_proto::MeshTrustTier;
+
+        let active = MeshBannerState {
+            enabled: true,
+            paused_until_ns: None,
+            hold_reason: None,
+            peers: vec![MeshPeerBadge {
+                peer_short_id: "\x1b[31mdeadbeef\x1b[0m\u{202E}".to_owned(),
+                trust_tier: MeshTrustTier::PersonalFleet,
+                online: true,
+                active_device: Some("gpu\x00-0".to_owned()),
+            }],
+        };
+
+        // Default AirgapLocal blocks apply_mesh and forged JSON decode.
+        let mut posture = MobilePostureState::default();
+        posture.apply_mesh(active.clone());
+        assert!(!posture.mesh.enabled);
+        assert_eq!(posture.mesh_badge_label(), None);
+
+        // Switching to LanVpnMesh sanitizes peer labels and exposes MESH:1P.
+        posture.apply_airgap(AirgapSurfaceView::from_posture(
+            EgressTier::LanVpnMesh,
+            HostRadioAdvisory::Partial,
+        ));
+        posture.apply_mesh(active.clone());
+        assert_eq!(posture.mesh_badge_label().as_deref(), Some("MESH:1P"));
+        assert_eq!(posture.mesh.peers[0].peer_short_id, "deadbeef");
+        assert_eq!(
+            posture.mesh.peers[0].active_device.as_deref(),
+            Some("gpu-0")
+        );
+
+        let rt = MobilePostureState::from_json_bytes(&posture.to_json_bytes()?)?;
+        assert_eq!(rt.mesh_badge_label().as_deref(), Some("MESH:1P"));
+        assert_eq!(rt.mesh.peers[0].peer_short_id, "deadbeef");
+
+        let mut paused = active;
+        paused.paused_until_ns = Some(42);
+        posture.apply_mesh(paused);
+        assert_eq!(posture.mesh_badge_label().as_deref(), Some("MESH:PAUSED"));
+
+        // Switching back to AirgapLocal clears mesh state immediately.
+        posture.apply_airgap(AirgapSurfaceView::from_posture(
+            EgressTier::AirgapLocal,
+            HostRadioAdvisory::Clear,
+        ));
+        assert!(!posture.mesh.enabled);
+        assert!(posture.mesh.peers.is_empty());
+        assert_eq!(posture.mesh_badge_label(), None);
+
+        // Legacy JSON without "mesh" field decodes cleanly via #[serde(default)].
+        let mut legacy_val: serde_json::Value = serde_json::from_slice(&posture.to_json_bytes()?)
+            .map_err(|e| MobileError::Codec(format!("parse posture json: {e}")))?;
+        if let Some(obj) = legacy_val.as_object_mut() {
+            obj.remove("mesh");
+        }
+        let legacy = serde_json::to_vec(&legacy_val)
+            .map_err(|e| MobileError::Codec(format!("encode legacy json: {e}")))?;
+        let decoded_legacy = MobilePostureState::from_json_bytes(&legacy)?;
+        assert!(!decoded_legacy.mesh.enabled);
+        assert_eq!(crate::SRX_MOBILE_ABI_VERSION, 1);
         Ok(())
     }
 

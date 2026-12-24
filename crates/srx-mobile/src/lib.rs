@@ -43,7 +43,9 @@ pub use security::{
     PairingGuard, approval_receipt_digest, biometric_assertion_digest, decode_ext_tlv,
     encode_ext_tlv, pairing_ticket_signing_bytes, plugin_approval_action_digest,
 };
-pub use srx_kit::{AirgapSurfaceView, ProximitySurfaceView};
+pub use srx_kit::{
+    AirgapSurfaceView, MeshBannerState, MeshPeerBadge, MeshUiIntent, ProximitySurfaceView,
+};
 pub use srx_proto::{MAX_PUSH_BOX_TTL_NS, clear_event_signing_bytes_v2};
 pub use types::{
     ApprovalCard, ApprovalDecision, ApprovalReceipt, BiometricAssertion, DpadDirection,
