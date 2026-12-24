@@ -58,7 +58,7 @@ pub struct GatewayProbeArgs {
     /// Base HTTPS URL of the srx-gateway instance (e.g. https://api.sharbh.dev).
     #[arg(long)]
     pub base_url: String,
-    /// Endpoint to probe (healthz, readyz, or metrics).
+    /// Endpoint to probe (healthz, readyz, metrics, or all).
     #[arg(long, default_value = "readyz")]
     pub endpoint: String,
     /// Outbound egress tier (airgap_local, lan_vpn_mesh, internet_relay).
@@ -197,6 +197,8 @@ struct GatewayProbeSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     ready: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    degraded: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     quarantined: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     upstream_provider: Option<String>,
@@ -205,9 +207,21 @@ struct GatewayProbeSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     requests_total: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    upstream_failovers_total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     metered_billed_micros_total: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pack_active_streams: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+struct GatewayProbeAllSummary {
+    ok: bool,
+    endpoint: &'static str,
+    base_url: String,
+    healthz: GatewayProbeSummary,
+    readyz: GatewayProbeSummary,
+    metrics: GatewayProbeSummary,
 }
 
 struct GatewayProbeParams<'a> {
@@ -568,10 +582,12 @@ where
         sha256: fetched.sha256,
         status: None,
         ready: None,
+        degraded: None,
         quarantined: None,
         upstream_provider: None,
         metric_lines: None,
         requests_total: None,
+        upstream_failovers_total: None,
         metered_billed_micros_total: None,
         pack_active_streams: None,
     };
@@ -621,6 +637,7 @@ where
                 None => None,
             };
             summary.upstream_provider = upstream_provider;
+            summary.degraded = val.get("degraded").and_then(serde_json::Value::as_bool);
             summary.ok = ready;
             summary.ready = Some(ready);
         }
@@ -638,6 +655,10 @@ where
                     extract_prometheus_value_token(trimmed, "srx_gateway_requests_total")
                 {
                     summary.requests_total = tok.parse::<u64>().ok();
+                } else if let Some(tok) =
+                    extract_prometheus_value_token(trimmed, "srx_gateway_upstream_failovers_total")
+                {
+                    summary.upstream_failovers_total = tok.parse::<u64>().ok();
                 } else if let Some(tok) = extract_prometheus_value_token(
                     trimmed,
                     "srx_gateway_metered_billed_micros_total",
@@ -664,6 +685,56 @@ where
     }
 
     Ok(summary)
+}
+
+fn run_gateway_probe_all_with<F>(
+    base_url: &str,
+    egress_tier: &str,
+    allow_lan_rfc1918: bool,
+    mut fetcher: F,
+) -> Result<GatewayProbeAllSummary, String>
+where
+    F: FnMut(
+        &Path,
+        &crate::hub::ProxyHubFetchSpec,
+    ) -> Result<crate::hub::ProxyFetchSummary, String>,
+{
+    let healthz = run_gateway_probe_with(
+        &GatewayProbeParams {
+            base_url,
+            endpoint: "healthz",
+            egress_tier,
+            allow_lan_rfc1918,
+        },
+        &mut fetcher,
+    )?;
+    let readyz = run_gateway_probe_with(
+        &GatewayProbeParams {
+            base_url,
+            endpoint: "readyz",
+            egress_tier,
+            allow_lan_rfc1918,
+        },
+        &mut fetcher,
+    )?;
+    let metrics = run_gateway_probe_with(
+        &GatewayProbeParams {
+            base_url,
+            endpoint: "metrics",
+            egress_tier,
+            allow_lan_rfc1918,
+        },
+        &mut fetcher,
+    )?;
+    let ok = healthz.ok && readyz.ok && metrics.ok;
+    Ok(GatewayProbeAllSummary {
+        ok,
+        endpoint: "all",
+        base_url: base_url.to_owned(),
+        healthz,
+        readyz,
+        metrics,
+    })
 }
 
 pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
@@ -888,6 +959,49 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                 proxy_bin,
                 json,
             } = *args;
+            if endpoint.trim().eq_ignore_ascii_case("all") {
+                return match run_gateway_probe_all_with(
+                    &base_url,
+                    &egress_tier,
+                    allow_lan_rfc1918,
+                    |spec_dir, spec| {
+                        crate::hub::invoke_srx_proxy_hub_fetch(proxy_bin.as_deref(), spec_dir, spec)
+                    },
+                ) {
+                    Ok(summary) => {
+                        if json {
+                            match serde_json::to_string_pretty(&summary) {
+                                Ok(s) => println!("{s}"),
+                                Err(e) => {
+                                    eprintln!(
+                                        "error: serialize output: {}",
+                                        crate::audit::sanitize_terminal_text(&e.to_string())
+                                    );
+                                    return ExitCode::FAILURE;
+                                }
+                            }
+                        } else {
+                            println!(
+                                "gateway probe all {}: origin={} ready={:?} degraded={:?} failovers={:?}",
+                                if summary.ok { "ok" } else { "degraded" },
+                                crate::audit::sanitize_terminal_text(&summary.readyz.final_origin),
+                                summary.readyz.ready,
+                                summary.readyz.degraded,
+                                summary.metrics.upstream_failovers_total
+                            );
+                        }
+                        if summary.ok {
+                            ExitCode::SUCCESS
+                        } else {
+                            ExitCode::FAILURE
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("error: {}", crate::audit::sanitize_terminal_text(&e));
+                        ExitCode::FAILURE
+                    }
+                };
+            }
             let params = GatewayProbeParams {
                 base_url: &base_url,
                 endpoint: &endpoint,
@@ -1370,5 +1484,66 @@ mod tests {
                     .is_err()
             );
         }
+    }
+
+    #[test]
+    fn gateway_probe_all_aggregates_healthz_readyz_degraded_and_failover_metrics() {
+        let mock_fetch = |degraded: bool, failovers: u64| {
+            move |_dir: &Path, spec: &crate::hub::ProxyHubFetchSpec| {
+                let body = if spec.url.ends_with("/healthz") {
+                    r#"{"status":"ok","quarantined":false}"#.to_owned()
+                } else if spec.url.ends_with("/readyz") {
+                    format!(
+                        r#"{{"ready":true,"upstream_provider":"{}","degraded":{degraded}}}"#,
+                        if degraded { "secondary" } else { "primary" }
+                    )
+                } else {
+                    format!(
+                        "srx_gateway_requests_total 5\nsrx_gateway_upstream_failovers_total {failovers}\nsrx_gateway_upstream_quarantined{{provider=\"primary\"}} 0\n"
+                    )
+                };
+                std::fs::write(&spec.dest_path, body.as_bytes()).map_err(|e| e.to_string())?;
+                Ok(crate::hub::ProxyFetchSummary {
+                    mode: "artifact".to_owned(),
+                    dest_path: spec.dest_path.clone(),
+                    sha256: srx_policy::sha256_hex_lower(body.as_bytes()),
+                    bytes_written: body.len() as u64,
+                    chunks_verified: 0,
+                    chunks_resumed: 0,
+                    redirects_followed: 0,
+                    final_origin: "https://api.sharbh.dev".to_owned(),
+                })
+            }
+        };
+
+        let healthy = run_gateway_probe_all_with(
+            "https://api.sharbh.dev",
+            "internet_relay",
+            false,
+            mock_fetch(false, 0),
+        )
+        .unwrap_or_else(|e| panic!("healthy probe all: {e}"));
+        assert!(healthy.ok);
+        assert_eq!(healthy.readyz.degraded, Some(false));
+        assert_eq!(healthy.metrics.upstream_failovers_total, Some(0));
+
+        let deg = run_gateway_probe_all_with(
+            "https://api.sharbh.dev",
+            "internet_relay",
+            false,
+            mock_fetch(true, 2),
+        )
+        .unwrap_or_else(|e| panic!("degraded probe all: {e}"));
+        assert!(deg.ok);
+        assert_eq!(deg.readyz.degraded, Some(true));
+        assert_eq!(deg.readyz.upstream_provider.as_deref(), Some("secondary"));
+        assert_eq!(deg.metrics.upstream_failovers_total, Some(2));
+
+        assert!(
+            run_gateway_probe_all_with("https://api.sharbh.dev", "airgap_local", false, |_, _| {
+                Err("must not fetch".to_owned())
+            })
+            .is_err()
+        );
     }
 }

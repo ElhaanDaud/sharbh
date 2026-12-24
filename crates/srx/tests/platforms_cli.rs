@@ -1664,3 +1664,86 @@ fn srx_hub_cli_supports_trinity_brand_presets_and_preserves_airgap_default() -> 
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn srx_hub_diff_and_gateway_probe_all_cli_enforce_guards() -> TestResult {
+    let dir = std::env::temp_dir().join(format!("srx-platforms-wave-d-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir)?;
+    let root_path = dir.join("root.json");
+    let snap_path = dir.join("snapshot.json");
+    std::fs::write(&root_path, HUB_DEMO_ROOT_JSON)?;
+    std::fs::write(&snap_path, HUB_DEMO_SNAPSHOT_JSON)?;
+
+    // 1. srx hub diff refuses WASI manifest without --allow-wasi-plugins.
+    let denied = srx_bin()
+        .args(["hub", "diff", "--old-snapshot"])
+        .arg(&snap_path)
+        .arg("--new-snapshot")
+        .arg(&snap_path)
+        .arg("--root")
+        .arg(&root_path)
+        .args(["--now-utc", "1800000001"])
+        .output()?;
+    assert!(!denied.status.success());
+
+    // 2. Self-diff with --allow-wasi-plugins returns empty delta JSON.
+    let ok = srx_bin()
+        .args(["hub", "diff", "--old-snapshot"])
+        .arg(&snap_path)
+        .arg("--new-snapshot")
+        .arg(&snap_path)
+        .arg("--root")
+        .arg(&root_path)
+        .args(["--now-utc", "1800000001", "--allow-wasi-plugins", "--json"])
+        .output()?;
+    assert!(
+        ok.status.success(),
+        "hub diff failed: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let parsed: Value = serde_json::from_slice(&ok.stdout)?;
+    assert_eq!(parsed.get("status").and_then(Value::as_str), Some("diffed"));
+    assert_eq!(
+        parsed.get("rollback_detected").and_then(Value::as_bool),
+        Some(false)
+    );
+    assert_eq!(
+        parsed.get("added").and_then(Value::as_array).map(Vec::len),
+        Some(0)
+    );
+    assert_eq!(
+        parsed
+            .get("removed")
+            .and_then(Value::as_array)
+            .map(Vec::len),
+        Some(0)
+    );
+    assert_eq!(
+        parsed
+            .get("updated")
+            .and_then(Value::as_array)
+            .map(Vec::len),
+        Some(0)
+    );
+
+    // 3. srx gateway probe --endpoint all still fails closed under AirgapLocal default.
+    let airgap = srx_bin()
+        .args([
+            "gateway",
+            "probe",
+            "--base-url",
+            "https://api.sharbh.dev",
+            "--endpoint",
+            "all",
+        ])
+        .output()?;
+    assert!(!airgap.status.success());
+    assert!(
+        String::from_utf8_lossy(&airgap.stderr).contains("airgap_local_denied"),
+        "expected airgap_local_denied, got: {}",
+        String::from_utf8_lossy(&airgap.stderr)
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

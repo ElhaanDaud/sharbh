@@ -221,6 +221,198 @@ fn resolve_search_tap(tap: Option<&str>, brand: Option<&str>) -> Result<String, 
     }
 }
 
+/// Boxed arguments for `srx hub diff` to keep `clap` subcommand enum size small.
+#[derive(Args, Debug, Clone)]
+pub struct HubDiffArgs {
+    /// Path to the baseline (older) signed StaticHubSnapshot JSON file.
+    #[arg(long)]
+    pub old_snapshot: PathBuf,
+    /// Path to the candidate (newer) signed StaticHubSnapshot JSON file.
+    #[arg(long)]
+    pub new_snapshot: PathBuf,
+    /// Path to the pinned TufRootMetadata JSON file.
+    #[arg(long)]
+    pub root: PathBuf,
+    /// Optional Unix epoch seconds override for deterministic verification.
+    #[arg(long)]
+    pub now_utc: Option<i64>,
+    /// Enable Phase 4 WASI 0.3 plugin manifests (enforces WasiCapabilityProof).
+    #[arg(long)]
+    pub allow_wasi_plugins: bool,
+    /// Permit inspecting a snapshot rollback without failing closed.
+    #[arg(long)]
+    pub allow_rollback: bool,
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct DiffManifestEntry {
+    id: String,
+    class: String,
+    version: String,
+    license_spdx: String,
+    byte_size: u64,
+    sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct DiffUpdatedEntry {
+    id: String,
+    class: String,
+    old_version: String,
+    new_version: String,
+    old_license_spdx: String,
+    new_license_spdx: String,
+    old_byte_size: u64,
+    new_byte_size: u64,
+    old_sha256: String,
+    new_sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct HubSnapshotDiff {
+    status: &'static str,
+    rollback_detected: bool,
+    old_snapshot_version: u64,
+    new_snapshot_version: u64,
+    old_timestamp_version: u64,
+    new_timestamp_version: u64,
+    old_revocation_epoch: u64,
+    new_revocation_epoch: u64,
+    added: Vec<DiffManifestEntry>,
+    removed: Vec<DiffManifestEntry>,
+    updated: Vec<DiffUpdatedEntry>,
+    revoked_keys_added: Vec<String>,
+    revoked_manifests_added: Vec<String>,
+}
+
+fn diff_verified_snapshots(
+    old: &srx_policy::hub::VerifiedHubSnapshot,
+    new: &srx_policy::hub::VerifiedHubSnapshot,
+    allow_rollback: bool,
+) -> Result<HubSnapshotDiff, String> {
+    let rollback_detected = new.snapshot.version < old.snapshot.version
+        || new.timestamp.version < old.timestamp.version
+        || new.revocation.epoch < old.revocation.epoch;
+    if rollback_detected && !allow_rollback {
+        return Err(format!(
+            "rollback detected (snapshot v{}->v{}, timestamp v{}->v{}, revocation e{}->e{}); pass --allow-rollback for forensic diff",
+            old.snapshot.version,
+            new.snapshot.version,
+            old.timestamp.version,
+            new.timestamp.version,
+            old.revocation.epoch,
+            new.revocation.epoch
+        ));
+    }
+
+    let mut added = Vec::new();
+    let mut removed = Vec::new();
+    let mut updated = Vec::new();
+
+    for (id, old_entry) in &old.manifests {
+        match new.manifests.get(id) {
+            None => {
+                let m = &old_entry.manifest;
+                removed.push(DiffManifestEntry {
+                    id: m.id.clone(),
+                    class: class_label(&m.class).to_owned(),
+                    version: m.version.clone(),
+                    license_spdx: m.license_spdx.clone(),
+                    byte_size: m.byte_size,
+                    sha256: m.sha256.clone(),
+                });
+            }
+            Some(new_entry) => {
+                let o = &old_entry.manifest;
+                let n = &new_entry.manifest;
+                if o.version != n.version
+                    || o.sha256 != n.sha256
+                    || o.byte_size != n.byte_size
+                    || o.license_spdx != n.license_spdx
+                {
+                    updated.push(DiffUpdatedEntry {
+                        id: n.id.clone(),
+                        class: class_label(&n.class).to_owned(),
+                        old_version: o.version.clone(),
+                        new_version: n.version.clone(),
+                        old_license_spdx: o.license_spdx.clone(),
+                        new_license_spdx: n.license_spdx.clone(),
+                        old_byte_size: o.byte_size,
+                        new_byte_size: n.byte_size,
+                        old_sha256: o.sha256.clone(),
+                        new_sha256: n.sha256.clone(),
+                    });
+                }
+            }
+        }
+    }
+
+    for (id, new_entry) in &new.manifests {
+        if !old.manifests.contains_key(id) {
+            let m = &new_entry.manifest;
+            added.push(DiffManifestEntry {
+                id: m.id.clone(),
+                class: class_label(&m.class).to_owned(),
+                version: m.version.clone(),
+                license_spdx: m.license_spdx.clone(),
+                byte_size: m.byte_size,
+                sha256: m.sha256.clone(),
+            });
+        }
+    }
+
+    let old_keys: BTreeSet<&str> = old
+        .revocation
+        .revoked_key_ids
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let revoked_keys_added: Vec<String> = new
+        .revocation
+        .revoked_key_ids
+        .iter()
+        .filter(|k| !old_keys.contains(k.as_str()))
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+    let old_manifests: BTreeSet<&str> = old
+        .revocation
+        .revoked_manifest_sha256s
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let revoked_manifests_added: Vec<String> = new
+        .revocation
+        .revoked_manifest_sha256s
+        .iter()
+        .filter(|d| !old_manifests.contains(d.as_str()))
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+    Ok(HubSnapshotDiff {
+        status: "diffed",
+        rollback_detected,
+        old_snapshot_version: old.snapshot.version,
+        new_snapshot_version: new.snapshot.version,
+        old_timestamp_version: old.timestamp.version,
+        new_timestamp_version: new.timestamp.version,
+        old_revocation_epoch: old.revocation.epoch,
+        new_revocation_epoch: new.revocation.epoch,
+        added,
+        removed,
+        updated,
+        revoked_keys_added,
+        revoked_manifests_added,
+    })
+}
+
 static STATE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 static STAGE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -400,6 +592,8 @@ pub enum HubAction {
     },
     /// Download a BEP 19 WebSeed artifact with BEP 52 SHA-256 Merkle verification via isolated srx-proxy.
     WebseedPull(Box<HubWebseedPullArgs>),
+    /// Verify and diff two signed StaticHubSnapshot files offline with rollback detection.
+    Diff(Box<HubDiffArgs>),
 }
 
 #[derive(Debug, Serialize)]
@@ -2190,6 +2384,100 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 }
             }
         }
+        HubAction::Diff(args) => {
+            let HubDiffArgs {
+                old_snapshot,
+                new_snapshot,
+                root,
+                now_utc,
+                allow_wasi_plugins,
+                allow_rollback,
+                json,
+            } = *args;
+            let old_verified = match verify_from_files(
+                &old_snapshot,
+                &root,
+                None,
+                now_utc,
+                allow_wasi_plugins,
+            ) {
+                Ok(v) => v,
+                Err(err) => {
+                    eprintln!("error: old snapshot rejected: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let new_verified = match verify_from_files(
+                &new_snapshot,
+                &root,
+                None,
+                now_utc,
+                allow_wasi_plugins,
+            ) {
+                Ok(v) => v,
+                Err(err) => {
+                    eprintln!("error: new snapshot rejected: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let diff = match diff_verified_snapshots(&old_verified, &new_verified, allow_rollback) {
+                Ok(d) => d,
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            if json {
+                return print_json(&diff);
+            }
+            println!(
+                "hub snapshot diff: snapshot=v{}->v{} revocation=e{}->e{} added={} removed={} updated={} revoked_keys=+{} revoked_manifests=+{}{}",
+                diff.old_snapshot_version,
+                diff.new_snapshot_version,
+                diff.old_revocation_epoch,
+                diff.new_revocation_epoch,
+                diff.added.len(),
+                diff.removed.len(),
+                diff.updated.len(),
+                diff.revoked_keys_added.len(),
+                diff.revoked_manifests_added.len(),
+                if diff.rollback_detected {
+                    " [ROLLBACK]"
+                } else {
+                    ""
+                }
+            );
+            for item in &diff.added {
+                println!(
+                    "+ {} [{}] v{} {}",
+                    crate::audit::sanitize_terminal_text(&item.id),
+                    item.class,
+                    crate::audit::sanitize_terminal_text(&item.version),
+                    item.sha256
+                );
+            }
+            for item in &diff.removed {
+                println!(
+                    "- {} [{}] v{} {}",
+                    crate::audit::sanitize_terminal_text(&item.id),
+                    item.class,
+                    crate::audit::sanitize_terminal_text(&item.version),
+                    item.sha256
+                );
+            }
+            for item in &diff.updated {
+                println!(
+                    "~ {} [{}] v{}->v{} {}->{}",
+                    crate::audit::sanitize_terminal_text(&item.id),
+                    item.class,
+                    crate::audit::sanitize_terminal_text(&item.old_version),
+                    crate::audit::sanitize_terminal_text(&item.new_version),
+                    item.old_sha256,
+                    item.new_sha256
+                );
+            }
+            ExitCode::SUCCESS
+        }
     }
 }
 
@@ -3427,5 +3715,157 @@ mod tests {
         assert!(resolve_search_tap(Some("hub"), Some("shulni")).is_err());
         assert!(resolve_search_tap(Some("../evil"), None).is_err());
         assert!(resolve_search_tap(None, Some("unknown")).is_err());
+    }
+
+    #[test]
+    fn hub_diff_reports_added_removed_updated_revocations_and_blocks_rollback() {
+        use ed25519_dalek::SigningKey;
+        use srx_policy::hub::{
+            HubSnapshotSigningKeys, HubSnapshotVersions, build_signed_hub_snapshot, mirror_locator,
+            sha256_hex_lower,
+        };
+        use srx_proto::{
+            HUB_SNAPSHOT_SCHEMA_VERSION, HubManifest, TufRevocationMetadata, TufRoleDelegation,
+        };
+        use std::collections::BTreeMap;
+
+        let key_hex = |sk: &SigningKey| -> String {
+            sk.verifying_key()
+                .to_bytes()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        };
+        let root_sk = SigningKey::from_bytes(&[0x41u8; 32]);
+        let skill_sk = SigningKey::from_bytes(&[0x42u8; 32]);
+        let mut keys = BTreeMap::new();
+        keys.insert("r".to_owned(), key_hex(&root_sk));
+        keys.insert("sk".to_owned(), key_hex(&skill_sk));
+        let mut targets = BTreeMap::new();
+        targets.insert(
+            HubArtifactClass::Skill,
+            TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["sk".to_owned()],
+            },
+        );
+        let root = TufRootMetadata {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            version: 1,
+            expires_utc_secs: 2_000_000_000,
+            keys,
+            root: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["r".to_owned()],
+            },
+            timestamp: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["r".to_owned()],
+            },
+            snapshot: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["r".to_owned()],
+            },
+            revocation: TufRoleDelegation {
+                threshold: 1,
+                key_ids: vec!["r".to_owned()],
+            },
+            targets,
+        };
+        let make_skill = |id: &str, version: &str, content: &[u8]| HubManifest {
+            schema_version: HUB_SNAPSHOT_SCHEMA_VERSION,
+            id: id.to_owned(),
+            class: HubArtifactClass::Skill,
+            version: version.to_owned(),
+            license_spdx: "Apache-2.0".to_owned(),
+            sha256: sha256_hex_lower(content),
+            byte_size: content.len() as u64,
+            chunk_size: 0,
+            chunk_sha256s: vec![],
+            mirrors: vec![mirror_locator(
+                &format!("https://hub.sharbh.dev/{id}.md"),
+                None,
+                "r2",
+            )],
+            canonical_chat_template: None,
+            is_blind_holdout: false,
+            wasi_capability_proof: None,
+        };
+        let m_keep_v1 = make_skill("skills/keep", "1.0.0", b"keep-v1");
+        let m_keep_v2 = make_skill("skills/keep", "1.1.0", b"keep-v2");
+        let m_removed = make_skill("skills/old", "0.1.0", b"old");
+        let m_added = make_skill("skills/new", "0.2.0", b"new");
+        let revoked_digest = m_removed.sha256.clone();
+
+        let sign_snap = |ver: u64, manifests: &[HubManifest], rev: &TufRevocationMetadata| {
+            let mut tvers = BTreeMap::new();
+            tvers.insert(HubArtifactClass::Skill, ver);
+            let mut tkeys = BTreeMap::new();
+            tkeys.insert(HubArtifactClass::Skill, vec![("sk", &skill_sk)]);
+            let snap = build_signed_hub_snapshot(
+                &root,
+                rev,
+                manifests,
+                &HubSnapshotVersions {
+                    generated_utc_secs: 1_800_000_000,
+                    expires_utc_secs: 2_000_000_000,
+                    timestamp_version: ver,
+                    snapshot_version: ver,
+                    targets_versions: tvers,
+                },
+                &HubSnapshotSigningKeys {
+                    root: vec![("r", &root_sk)],
+                    timestamp: vec![("r", &root_sk)],
+                    snapshot: vec![("r", &root_sk)],
+                    revocation: vec![("r", &root_sk)],
+                    targets: tkeys,
+                },
+            )
+            .unwrap_or_else(|e| panic!("build snap v{ver}: {e}"));
+            let bytes = serde_json::to_vec(&snap).unwrap_or_else(|e| panic!("encode: {e}"));
+            verify_static_hub_snapshot(
+                &bytes,
+                &root,
+                &TufClientState::default(),
+                1_900_000_000,
+                HubVerifyOptions::default(),
+            )
+            .unwrap_or_else(|e| panic!("verify snap v{ver}: {e}"))
+        };
+
+        let rev1 = TufRevocationMetadata {
+            epoch: 1,
+            expires_utc_secs: 2_000_000_000,
+            revoked_key_ids: vec![],
+            revoked_manifest_sha256s: vec![],
+        };
+        let rev2 = TufRevocationMetadata {
+            epoch: 2,
+            expires_utc_secs: 2_000_000_000,
+            revoked_key_ids: vec!["compromised-1".to_owned()],
+            revoked_manifest_sha256s: vec![revoked_digest.clone()],
+        };
+        let v1 = sign_snap(1, &[m_keep_v1, m_removed], &rev1);
+        let v2 = sign_snap(2, &[m_keep_v2, m_added], &rev2);
+
+        let diff = diff_verified_snapshots(&v1, &v2, false)
+            .unwrap_or_else(|e| panic!("expected v1->v2 diff ok: {e}"));
+        assert!(!diff.rollback_detected);
+        assert_eq!(diff.added.len(), 1);
+        assert_eq!(diff.added[0].id, "skills/new");
+        assert_eq!(diff.removed.len(), 1);
+        assert_eq!(diff.removed[0].id, "skills/old");
+        assert_eq!(diff.updated.len(), 1);
+        assert_eq!(diff.updated[0].id, "skills/keep");
+        assert_eq!(diff.updated[0].old_version, "1.0.0");
+        assert_eq!(diff.updated[0].new_version, "1.1.0");
+        assert_eq!(diff.revoked_keys_added, vec!["compromised-1".to_owned()]);
+        assert_eq!(diff.revoked_manifests_added, vec![revoked_digest]);
+
+        // v2 -> v1 fails closed unless --allow-rollback is set.
+        assert!(diff_verified_snapshots(&v2, &v1, false).is_err());
+        let rb = diff_verified_snapshots(&v2, &v1, true)
+            .unwrap_or_else(|e| panic!("expected forensic rollback diff ok: {e}"));
+        assert!(rb.rollback_detected);
     }
 }
