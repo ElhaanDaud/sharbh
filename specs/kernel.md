@@ -1586,7 +1586,7 @@ Dual-anchor offline lease and capability-segmented grace defaults (`SEAM-03`):
 * During offline grace after expiry, keep local read and edit operations active. Tighten cloud egress, `InjectSecret`, and `InstallPlugin` to deny or manual approval.
 * Keep `freeze_active = 1` sticky across daemon restarts, reboots, and `CMD_ORG_MDM_RELOAD` frames until a valid `2-of-3` `CMD_ORG_FREEZE_CLEAR` matches or exceeds `freeze_epoch`.
 
-`compute_receipts.ext_jcs` `v1` FinOps namespace (`SEAM-04`):
+`compute_receipts.ext_jcs` `v1` FinOps namespace (`SEAM-04` — Implemented via `srx_kernel::FinOpsExtV1` and `srx_store::AuditStore`):
 
 * Reuse the existing `compute_receipts.ext_jcs` column (`MAX_AUDIT_EXT_JCS_BYTES = 65_536` in `crates/srx-store/src/audit_db.rs:28`). Place FinOps metadata under JSON key `"srx_finops_v1"` so it coexists with `MeshHopTrailer`.
 * Validate with `#[serde(deny_unknown_fields)]` and canonicalize with RFC 8785 JCS before `prev_row_hash` computation:

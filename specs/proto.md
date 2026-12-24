@@ -1783,9 +1783,9 @@ All four opcodes sit inside the free `0x00B3..=0x00CF` slot (`crates/srx-proto/s
 * Keep `ProtoVersion { major: 1, minor: 0 }`. `srxd` stays `rustls`-free and verifies Ed25519 quorum signatures directly without license checks.
 * Freeze frames never carry prompt content, source code, or credential material. Reject unknown fields and duplicate signer key IDs fail-closed.
 
-#### `SEAM-04` W3C Trace Context and Route-Attestation Mapping
+#### `SEAM-04` W3C Trace Context and Route-Attestation Mapping (Implemented)
 
-* Existing non-critical TLV `EXT_TAG_TRACE_CTX` (`0x0001`, `24 B`: `TraceId([u8; 16])` then `SpanId([u8; 8])`) maps losslessly to W3C `traceparent`.
+* Existing non-critical TLV `EXT_TAG_TRACE_CTX` (`0x0001`, `24 B`: `TraceId([u8; 16])` then `SpanId([u8; 8])`) maps losslessly to W3C `traceparent` via `srx_proto::TraceContext` (`crates/srx-proto/src/ids.rs`, `#![no_std]` compatible).
 * Format: `00-<32-char lowercase trace_id hex>-<16-char lowercase span_id hex>-<2-char lowercase trace_flags hex>`.
 * Default `trace_flags` to `00` when the sender omits sampling state. Never write prompts, paths, or secret bytes into trace fields.
 * Carry `X-Srx-Route-Attestation` digests (`srx-policy::gateway`) inside `compute_receipts.ext_jcs` only (see [kernel.md](./kernel.md) §3.2.5). Do not place attestation payloads inside inline `srxd` control frames.
