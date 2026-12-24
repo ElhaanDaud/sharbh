@@ -552,6 +552,9 @@ impl HyperLocalClient {
                     "max_tokens".to_owned(),
                     serde_json::json!(req.max_output_tokens),
                 );
+                if req.cache_retention == crate::CacheRetention::None {
+                    obj.insert("cache_prompt".to_owned(), serde_json::json!(false));
+                }
                 if stream {
                     obj.insert(
                         "stream_options".to_owned(),
@@ -1150,8 +1153,12 @@ async fn process_stream_line(
         let Ok(val) = serde_json::from_str::<serde_json::Value>(payload) else {
             return true;
         };
-        if val.get("usage").is_some_and(|u| !u.is_null()) {
-            *last_usage = Some(parse_openai_usage(&val));
+        if val.get("usage").is_some_and(|u| !u.is_null())
+            || val.get("timings").is_some_and(|t| !t.is_null())
+        {
+            let parsed = parse_openai_usage(&val);
+            let acc = last_usage.get_or_insert_with(zero_usage);
+            crate::sse::merge_stream_usage(acc, &parsed);
         }
         let delta = val
             .pointer("/choices/0/delta/content")
@@ -1286,19 +1293,36 @@ async fn read_bounded_body(mut body: hyper::body::Incoming) -> Result<Vec<u8>, L
 }
 
 fn parse_openai_usage(val: &serde_json::Value) -> LlmUsage {
-    let input_tokens = val
-        .pointer("/usage/prompt_tokens")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0)
-        .min(u32::MAX as u64) as u32;
     let cached_input_tokens = val
         .pointer("/usage/prompt_tokens_details/cached_tokens")
         .and_then(|v| v.as_u64())
+        .filter(|&v| v > 0)
+        .or_else(|| {
+            val.pointer("/usage/prompt_cache_hit_tokens")
+                .and_then(|v| v.as_u64())
+                .filter(|&v| v > 0)
+        })
+        .or_else(|| {
+            val.pointer("/timings/cache_n")
+                .and_then(|v| v.as_u64())
+                .filter(|&v| v > 0)
+        })
         .unwrap_or(0)
         .min(u32::MAX as u64) as u32;
+    let input_tokens = val
+        .pointer("/usage/prompt_tokens")
+        .and_then(|v| v.as_u64())
+        .map(|v| v.min(u32::MAX as u64) as u32)
+        .or_else(|| {
+            val.pointer("/timings/prompt_n")
+                .and_then(|v| v.as_u64())
+                .map(|v| cached_input_tokens.saturating_add(v.min(u32::MAX as u64) as u32))
+        })
+        .unwrap_or(0);
     let output_tokens = val
         .pointer("/usage/completion_tokens")
         .and_then(|v| v.as_u64())
+        .or_else(|| val.pointer("/timings/predicted_n").and_then(|v| v.as_u64()))
         .unwrap_or(0)
         .min(u32::MAX as u64) as u32;
     LlmUsage {

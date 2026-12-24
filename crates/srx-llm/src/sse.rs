@@ -575,8 +575,22 @@ pub fn build_provider_request_body_ext(
                 }
                 last_obj.insert("content".to_owned(), serde_json::Value::Array(blocks));
             }
+            let mut parsed_tools = parsed_tools;
             let mut breakpoints_used = 0usize;
             if use_cache
+                && let Some(serde_json::Value::Array(ref mut tools_arr)) = parsed_tools
+                && let Some(last_tool) = tools_arr
+                    .last_mut()
+                    .and_then(serde_json::Value::as_object_mut)
+            {
+                last_tool.insert(
+                    "cache_control".to_owned(),
+                    serde_json::json!({ "type": "ephemeral" }),
+                );
+                breakpoints_used += 1;
+            }
+            if use_cache
+                && breakpoints_used < 4
                 && let Some(last) = system_blocks
                     .last_mut()
                     .and_then(serde_json::Value::as_object_mut)
@@ -812,17 +826,26 @@ pub fn parse_sse_event(
                 }
             }
             if let Some(u) = val.get("usage").filter(|v| !v.is_null()) {
+                let cached_input_tokens = extract_openai_cached_tokens(u, &val);
                 let input_tokens = json_u32(u, "prompt_tokens");
                 let output_tokens = json_u32(u, "completion_tokens");
-                let cached_input_tokens = u
-                    .get("prompt_tokens_details")
-                    .map(|d| json_u32(d, "cached_tokens"))
-                    .unwrap_or(0);
                 delta.usage = Some(LlmUsage {
                     input_tokens,
                     cached_input_tokens,
                     cache_creation_input_tokens: 0,
                     output_tokens,
+                    cache_miss_reason: None,
+                    estimated_usd_micros: 0,
+                });
+            } else if let Some(t) = val.get("timings").filter(|v| !v.is_null()) {
+                let cache_n = json_u32(t, "cache_n");
+                let prompt_n = json_u32(t, "prompt_n");
+                let predicted_n = json_u32(t, "predicted_n");
+                delta.usage = Some(LlmUsage {
+                    input_tokens: cache_n.saturating_add(prompt_n),
+                    cached_input_tokens: cache_n,
+                    cache_creation_input_tokens: 0,
+                    output_tokens: predicted_n,
                     cache_miss_reason: None,
                     estimated_usd_micros: 0,
                 });
@@ -1046,10 +1069,7 @@ pub fn parse_non_stream_response(
             }
             let usage = val.get("usage").filter(|v| !v.is_null()).map(|u| LlmUsage {
                 input_tokens: json_u32(u, "prompt_tokens"),
-                cached_input_tokens: u
-                    .get("prompt_tokens_details")
-                    .map(|d| json_u32(d, "cached_tokens"))
-                    .unwrap_or(0),
+                cached_input_tokens: extract_openai_cached_tokens(u, &val),
                 output_tokens: json_u32(u, "completion_tokens"),
                 cache_creation_input_tokens: 0,
                 cache_miss_reason: None,
@@ -1171,6 +1191,19 @@ pub fn parse_non_stream_response(
             Ok((text, usage))
         }
     }
+}
+
+fn extract_openai_cached_tokens(u: &serde_json::Value, root: &serde_json::Value) -> u32 {
+    u.get("prompt_tokens_details")
+        .map(|d| json_u32(d, "cached_tokens"))
+        .filter(|&v| v > 0)
+        .or_else(|| Some(json_u32(u, "prompt_cache_hit_tokens")).filter(|&v| v > 0))
+        .or_else(|| {
+            root.get("timings")
+                .map(|t| json_u32(t, "cache_n"))
+                .filter(|&v| v > 0)
+        })
+        .unwrap_or(0)
 }
 
 fn json_u32(val: &serde_json::Value, key: &str) -> u32 {

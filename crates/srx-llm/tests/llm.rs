@@ -2137,6 +2137,91 @@ async fn anthropic_exclusive_cache_hit_and_provider_cost_accounting() {
     assert_eq!(out.usage.estimated_usd_micros, 6_150);
 }
 
+#[test]
+fn wave4o_anthropic_tools_cache_control_and_openai_cache_hit_aliases() {
+    use srx_llm::{
+        LlmRequestExtras, WireProtocol, build_provider_request_body_ext, parse_non_stream_response,
+        parse_sse_event,
+    };
+
+    let mut req = make_req(
+        1,
+        30,
+        0xef,
+        ModelIntent::Standard,
+        CacheRetention::Default,
+        GrammarConstraint::None,
+    );
+    req.model_id = "claude-sonnet-4".to_owned();
+    req.messages_json = serde_json::json!([
+        { "role": "system", "content": "You are Sharbh." },
+        { "role": "user", "content": "hi" },
+        { "role": "assistant", "content": "ok" },
+        { "role": "user", "content": "next" },
+    ])
+    .to_string();
+    let extras = LlmRequestExtras {
+        tools_json: Some(
+            serde_json::json!([
+                { "name": "read_file", "input_schema": { "type": "object" } },
+                { "name": "edit_file", "input_schema": { "type": "object" } },
+            ])
+            .to_string(),
+        ),
+        ..LlmRequestExtras::default()
+    };
+
+    let body_str =
+        build_provider_request_body_ext(WireProtocol::AnthropicMessages, &req, &extras, true)
+            .unwrap_or_else(|e| panic!("anthropic tools body: {e}"));
+    let val: serde_json::Value =
+        serde_json::from_str(&body_str).unwrap_or_else(|e| panic!("parse: {e}"));
+    assert!(val["tools"][0].get("cache_control").is_none());
+    assert_eq!(val["tools"][1]["cache_control"]["type"], "ephemeral");
+    assert_eq!(val["system"][0]["cache_control"]["type"], "ephemeral");
+    assert!(body_str.matches("\"cache_control\"").count() <= 4);
+
+    let mut no_cache = req.clone();
+    no_cache.cache_retention = CacheRetention::None;
+    let nc_val: serde_json::Value = serde_json::from_str(
+        &build_provider_request_body_ext(
+            WireProtocol::AnthropicMessages,
+            &no_cache,
+            &extras,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("anthropic tools no cache: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("parse nc: {e}"));
+    assert!(nc_val["tools"][1].get("cache_control").is_none());
+
+    let sse_hit = parse_sse_event(
+        WireProtocol::OpenAiChat,
+        None,
+        r#"{"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":10,"prompt_cache_hit_tokens":96}}"#,
+    )
+    .unwrap_or_else(|e| panic!("sse alias: {e}"));
+    assert_eq!(sse_hit.usage.map(|u| u.cached_input_tokens), Some(96));
+
+    let (_, ns_hit) = parse_non_stream_response(
+        WireProtocol::OpenAiChat,
+        r#"{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":120,"completion_tokens":10,"prompt_cache_hit_tokens":96}}"#,
+    )
+    .unwrap_or_else(|e| panic!("ns alias: {e}"));
+    assert_eq!(ns_hit.map(|u| u.cached_input_tokens), Some(96));
+
+    let sse_timings = parse_sse_event(
+        WireProtocol::OpenAiChat,
+        None,
+        r#"{"choices":[{"delta":{},"finish_reason":"stop"}],"timings":{"cache_n":64,"prompt_n":16,"predicted_n":8}}"#,
+    )
+    .unwrap_or_else(|e| panic!("sse timings: {e}"));
+    let tu = sse_timings.usage.unwrap_or_else(|| panic!("timings usage"));
+    assert_eq!(tu.input_tokens, 80);
+    assert_eq!(tu.cached_input_tokens, 64);
+    assert_eq!(tu.output_tokens, 8);
+}
+
 #[tokio::test]
 async fn adr_0014_platforms_family_normalization_quota_window_and_spillover_guard() {
     use srx_llm::{
