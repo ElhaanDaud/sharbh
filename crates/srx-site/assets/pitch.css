@@ -1,5 +1,55 @@
 /* --- /investors/ Zero-JS Sharbh Trinity Thesis Deck --- */
 
+.pitch-hero-band {
+  margin: 0 0 1.25rem;
+  padding: clamp(1.5rem, 3.2vw, 2.4rem);
+  border: 1px solid var(--srx-border, #7E8C9E);
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 12% 18%, color-mix(in srgb, var(--srx-accent, #EA580C) 16%, transparent), transparent 46%),
+    radial-gradient(circle at 88% 82%, color-mix(in srgb, var(--srx-info, #38BDF8) 12%, transparent), transparent 50%),
+    var(--srx-panel, #161D29);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.pitch-hero-band h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 3.4vw, 2.75rem);
+  line-height: 1.12;
+  max-width: 24ch;
+}
+
+.pitch-hero-lead {
+  margin: 0;
+  max-width: 68ch;
+  font-size: clamp(1rem, 1.35vw, 1.14rem);
+  line-height: 1.5;
+  color: var(--srx-prose, #CBD5E1);
+}
+
+.pitch-hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.pitch-hero-cta {
+  margin-top: 0.2rem;
+}
+
+.pitch-section {
+  margin: 0 0 1.75rem;
+}
+
+.pitch-trinity-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 1rem;
+}
+
 .pitch-banner {
   margin: 0 0 1.25rem;
   padding: 1rem 1.25rem;
@@ -29,12 +79,27 @@
 }
 
 .pitch-controls {
+  position: sticky;
+  top: 66px;
+  z-index: 20;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   margin: 0 0 1.5rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--srx-border, #64748B);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--srx-panel, #161D29) 88%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+:root:has(#morph-f0:checked) .pitch-controls,
+:root:has(#morph-f1:checked) .pitch-controls,
+:root:has(#morph-f2:checked) .pitch-controls {
+  background: var(--srx-panel, #161D29);
+  backdrop-filter: none;
 }
 
 .pitch-actions {
@@ -99,6 +164,12 @@
   border-radius: 6px;
   color: var(--srx-prose, #CBD5E1);
   text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.pitch-nav-links a:hover {
+  border-color: var(--srx-accent, #EA580C);
+  color: var(--srx-ink, #F8FAFC);
 }
 
 .pitch-deck {
@@ -121,7 +192,12 @@
   overflow: hidden;
   background: var(--srx-panel, #161D29);
   scroll-snap-align: start;
-  scroll-margin-top: 90px;
+  scroll-margin-top: 132px;
+  transition: border-color 180ms ease;
+}
+
+.pitch-slide:hover {
+  border-color: var(--srx-accent, #EA580C);
 }
 
 .pitch-slide:has(details[open]) {
@@ -361,6 +437,11 @@ img.pitch-visual.svg-light {
 }
 
 @media (max-width: 780px) {
+  .pitch-controls {
+    position: static;
+    backdrop-filter: none;
+  }
+
   .pitch-deck {
     scroll-snap-type: none;
   }
@@ -385,6 +466,9 @@ img.pitch-visual.svg-light {
   .site-footer,
   .skip-link,
   .mobile-nav,
+  .pitch-hero-band,
+  .pitch-section,
+  .pitch-trinity-grid,
   .pitch-controls,
   .pitch-downloads,
   .pitch-contact {

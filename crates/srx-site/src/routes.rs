@@ -367,6 +367,7 @@ fn page_shell_compact_with_meta(
             ("/matrix/", "Matrix"),
             ("/learn/", "Learn"),
             ("/brand/", "Brand"),
+            ("/investors/", "Investors"),
         ],
         SiteTarget::GhPages => &[
             ("/docs/", "Docs"),
@@ -391,6 +392,13 @@ fn page_shell_compact_with_meta(
     }
     if target == SiteTarget::Website {
         // Keep app.sharbh.dev unlinked until v0.3.0 Access-Gated launch.
+    } else {
+        nav_links.push_str(
+            "<a href=\"https://sharbh.dev/investors/\" rel=\"noopener noreferrer\">Investors</a>",
+        );
+        mobile_links.push_str(
+            "<a href=\"https://sharbh.dev/investors/\" rel=\"noopener noreferrer\">Investors</a>",
+        );
     }
     nav_links
         .push_str("<a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Market</a>");
@@ -581,6 +589,7 @@ fn page_shell_with_meta(
             ("/matrix/", "Matrix"),
             ("/learn/", "Learn"),
             ("/brand/", "Brand"),
+            ("/investors/", "Investors"),
         ],
         SiteTarget::GhPages => &[
             ("/docs/", "Docs"),
@@ -618,6 +627,14 @@ fn page_shell_with_meta(
         let url = html_escape(&resolver.href(path));
         nav_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
         mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
+    }
+    if target == SiteTarget::GhPages {
+        nav_links.push_str(
+            "<a href=\"https://sharbh.dev/investors/\" rel=\"noopener noreferrer\">Investors</a>",
+        );
+        mobile_links.push_str(
+            "<a href=\"https://sharbh.dev/investors/\" rel=\"noopener noreferrer\">Investors</a>",
+        );
     }
     nav_links
         .push_str("<a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Market</a>");
@@ -781,7 +798,10 @@ fn page_shell_with_meta(
             "<li><a href=\"{}\">Investors</a></li>",
             html_escape(&resolver.href("/investors/"))
         ),
-        SiteTarget::GhPages => String::new(),
+        SiteTarget::GhPages => {
+            "<li><a href=\"https://sharbh.dev/investors/\" rel=\"noopener noreferrer\">Investors</a></li>"
+                .to_owned()
+        }
     };
     let footer_html = format!(
         "<footer class=\"site-footer\">\
@@ -2755,6 +2775,7 @@ fn build_website(
 <a class=\"btn\" href=\"{}\">Migrate from T3 Code</a>\
 <a class=\"btn\" href=\"{}\">Native IDE &amp; RSCode</a>\
 <a class=\"btn\" href=\"{}\">Enterprise Security</a>\
+<a class=\"btn\" href=\"{}\">Investor Brief</a>\
 </div></div>\n\
 </section>\n\
 <section class=\"reveal-card\">\n\
@@ -2838,6 +2859,7 @@ fn build_website(
         resolver.href("/migrate/t3code/"),
         resolver.href("/ide/"),
         resolver.href("/enterprise/"),
+        resolver.href("/investors/"),
         html_escape(&nar.trinity.section_heading),
         html_escape(&nar.trinity.decoupling_note),
         resolver.href("/brand/"),
@@ -4727,29 +4749,124 @@ fn render_investors_page(
     resolver: &UrlResolver,
     git_sha: &str,
 ) -> String {
+    use crate::nx::{
+        NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow, NxGauge, NxIslandCta,
+        NxStep, NxStepper, NxTone, render_accordion, render_bento, render_compare, render_gauges,
+        render_island_cta, render_stepper,
+    };
+
+    let arrow = icon("arrow-right");
+    let contain_href = resolver.href("/contain/");
+    let proof_href = resolver.href("/docs/guides/proof/");
+    let benchmarks_href = resolver.href("/benchmarks/");
+    let diligence_href = resolver.href("/docs/guides/diligence/");
+    let pilot_href = resolver.href("/docs/guides/pilot/");
+    let faq_href = resolver.href("/docs/guides/faq/");
+    let studio_href = resolver.href("/learn/studio/");
+    let arch_href = resolver.href("/docs/guides/architecture/");
+    let tools_href = resolver.href("/tools/");
+    let adr19_href = resolver.href("/docs/adr/0019-licensing/");
+
+    let core_crates_body = format!(
+        "{} Core Crates · 0 Track-B Edges",
+        data.workspace_crate_count
+    );
+    let rigor_body = format!(
+        "{} Audits · {} Verified Papers",
+        data.facts.dossiers.total, data.facts.paper_count
+    );
+    let adrs_foot = format!("{} Accepted ADRs", data.facts.adrs.len());
+    let telemetry_bento = render_bento(&[
+        NxBentoCard {
+            span: 3,
+            eyebrow: "90% Act-1 Core",
+            title: "Pure-Rust Runtime",
+            body: &core_crates_body,
+            foot: Some("Inspect architecture"),
+            href: Some(&arch_href),
+            tone: Some(NxTone::Ok),
+        },
+        NxBentoCard {
+            span: 3,
+            eyebrow: "Epistemic Rigor",
+            title: "Public Audit Ledger",
+            body: &rigor_body,
+            foot: Some(&adrs_foot),
+            href: Some(&tools_href),
+            tone: Some(NxTone::Info),
+        },
+        NxBentoCard {
+            span: 3,
+            eyebrow: "Sole Apache-2.0",
+            title: "Zero CLA · Zero DRM",
+            body: "No relicensing CLA and zero runtime entitlement checks across all crates.",
+            foot: Some("Read ADR-0019"),
+            href: Some(&adr19_href),
+            tone: Some(NxTone::Accent),
+        },
+        NxBentoCard {
+            span: 3,
+            eyebrow: "Offline Proof",
+            title: "4-Layer Containment",
+            body: "Signed DSSE bundles prove zero leaked bytes with no vendor cloud.",
+            foot: Some("Open Attack vs. Contain"),
+            href: Some(&contain_href),
+            tone: Some(NxTone::Warn),
+        },
+    ]);
+
     let mut out = String::new();
     out.push_str(&format!(
-        "<div class=\"eyebrow\">SHARBH TRINITY &middot; INFORMATIONAL THESIS</div>\n\
-<h1>Investors</h1>\n\
+        "<section class=\"pitch-hero-band\" aria-label=\"Investor Thesis Overview\">\n\
+<div class=\"eyebrow\">SHARBH TRINITY &middot; INFORMATIONAL THESIS &middot; v{}</div>\n\
+<h1 class=\"clip-title\"><span class=\"gradient-text\">One Local-First Rust Runtime to Isolate Code Agents</span></h1>\n\
+<p class=\"pitch-hero-lead\">Wrap existing coding agents behind a fail-closed Cedar policy proxy and OS sandbox first. Expand into a single pure-Rust workspace with zero Docker, zero vendor accounts, and zero leaked secrets.</p>\n\
+<div class=\"pitch-hero-pills\">\
+<span class=\"status-pill status-pill--ok\">v{}</span>\
+<span class=\"badge-pill\">{} Core Crates</span>\
+<span class=\"badge-pill\">{} Tool Audits</span>\
+<span class=\"badge-pill\">{} Papers</span>\
+<span class=\"badge-pill\">Apache-2.0</span>\
+<span class=\"badge-pill\">0 B JS</span>\
+</div>\n\
+<div class=\"btn-row pitch-hero-cta\">\
+<a class=\"btn btn-primary\" href=\"#walkthrough\">Watch 2-Min Walkthrough {arrow}</a>\
+<a class=\"btn\" href=\"#vision\">Explore 10-Slide Deck</a>\
+<a class=\"btn\" href=\"{}\">Launch Cedar Policy Studio</a>\
+<a class=\"btn\" href=\"{}\">90-Second Diligence</a>\
+</div>\n\
+</section>\n\
 <div class=\"pitch-banner\" role=\"note\">\n\
 <p><strong>Notice:</strong> {}</p>\n\
 <p class=\"pitch-legal\"><strong>Legal Scope Note:</strong> {}</p>\n\
 </div>\n\
+<section class=\"pitch-section nx-section\" aria-label=\"Live Repository Proof Strip\">\n\
+{telemetry_bento}\n\
+</section>\n\
 <input id=\"memo-toggle\" class=\"pitch-memo-toggle\" type=\"checkbox\">\n\
 <div class=\"pitch-controls\">\n\
 <div class=\"pitch-actions\">\n\
 <label class=\"pitch-toggle-label\" for=\"memo-toggle\">Memo &amp; 16:9 Print View</label>\n",
+        html_escape(&data.facts.version),
+        html_escape(&data.facts.version),
+        data.workspace_crate_count,
+        data.facts.dossiers.total,
+        data.facts.paper_count,
+        html_escape(&studio_href),
+        html_escape(&diligence_href),
         html_escape(&deck.disclaimer),
         html_escape(&deck.legal_scope_note),
     ));
     if data.pitch_release.is_some() {
-        out.push_str("<a class=\"pitch-jump-link\" href=\"#vision\">Jump to Slides</a>\n");
+        out.push_str("<a class=\"pitch-jump-link\" href=\"#walkthrough\">Walkthrough</a>\n");
     }
+    out.push_str("<a class=\"pitch-jump-link\" href=\"#vision\">Slides</a>\n");
     out.push_str("</div>\n<nav class=\"pitch-nav-links\" aria-label=\"Slides\">");
     for (idx, slide) in deck.slides.iter().enumerate() {
         out.push_str(&format!(
-            "<a href=\"#{}\">{:02}</a>",
+            "<a href=\"#{}\" title=\"{}\">{:02}</a>",
             html_escape(&slide.id),
+            html_escape(&slide.title),
             idx + 1,
         ));
     }
@@ -4828,6 +4945,105 @@ fn render_investors_page(
         }
         out.push_str("</section>\n");
     }
+
+    let compare = render_compare(&NxCompare {
+        id: "inv-compare",
+        baseline_name: "Electron + Docker Baseline",
+        native_name: "Sharbh Target Budget",
+        rows: &[
+            NxCompareRow {
+                metric: "Desktop Idle RAM (Target)",
+                baseline_label: "741-2,397 MiB",
+                baseline_pct: 95,
+                native_label: "<= 180 MiB",
+                native_pct: 18,
+                delta: "Target <= 24%",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Daemon + Sandbox RAM (Target)",
+                baseline_label: "400+ MiB Container",
+                baseline_pct: 88,
+                native_label: "<= 35 MiB Native",
+                native_pct: 12,
+                delta: "Zero Docker",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Credential Exposure",
+                baseline_label: "Raw Env Keys",
+                baseline_pct: 92,
+                native_label: "Host Proxy · 0 Keys",
+                native_pct: 5,
+                delta: "Isolated",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Policy Enforcement",
+                baseline_label: "Prompt Rules",
+                baseline_pct: 78,
+                native_label: "Fail-Closed Cedar",
+                native_pct: 100,
+                delta: "Pre-Spawn",
+                tone: NxTone::Info,
+            },
+            NxCompareRow {
+                metric: "CLI Cold Start (Target)",
+                baseline_label: "800-2,000 ms",
+                baseline_pct: 85,
+                native_label: "<= 50 ms",
+                native_pct: 10,
+                delta: "Instant",
+                tone: NxTone::Accent,
+            },
+        ],
+        evidence_summary: Some("Provenance: Target Budgets (Pre-Release)"),
+        evidence_body: Some(
+            "Baseline Electron ranges come from public desktop measurements. Sharbh runtime numbers remain pre-release target budgets until M1 and M2 emit signed receipts on /benchmarks/.",
+        ),
+    });
+
+    let gauges = render_gauges(&[
+        NxGauge {
+            value: "0 B",
+            label: "JS on Thesis Page",
+            status: "Measured",
+            pct: 100,
+            tone: NxTone::Ok,
+            aria_label: "Zero bytes of JavaScript on the investors page",
+        },
+        NxGauge {
+            value: "0",
+            label: "Track-B Cargo Edges",
+            status: "CI Blocked",
+            pct: 100,
+            tone: NxTone::Ok,
+            aria_label: "Zero Cargo dependency edges from Track A to Track B",
+        },
+        NxGauge {
+            value: "90/10",
+            label: "Core vs. Labs Split",
+            status: "Governance",
+            pct: 90,
+            tone: NxTone::Accent,
+            aria_label: "90 percent Act-1 Sharbh core and 10 percent Act-2 Labs",
+        },
+        NxGauge {
+            value: "4-Layer",
+            label: "Containment Drill",
+            status: "Offline Proof",
+            pct: 100,
+            tone: NxTone::Info,
+            aria_label: "Four-layer offline containment proof drill",
+        },
+    ]);
+
+    out.push_str(&format!(
+        "<section id=\"benchmarks-compare\" class=\"pitch-section nx-section\" aria-label=\"Target Runtime Economics\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">TARGET ECONOMICS &amp; ARCHITECTURE</div><h2>Electron + Docker Baseline vs. Sharbh Target Budget</h2><p class=\"muted\">Toggle Split, Baseline, or Target to inspect pre-release memory, isolation, and latency budgets. Signed measurements publish at <a href=\"{}\">/benchmarks/</a>.</p></div></div>\n\
+{compare}\n{gauges}\n</section>\n",
+        html_escape(&benchmarks_href),
+    ));
 
     out.push_str("<div class=\"pitch-deck\">\n");
 
@@ -4908,22 +5124,168 @@ fn render_investors_page(
     }
 
     out.push_str("</div>\n");
-    let contain_href = html_escape(&resolver.href("/contain/"));
-    let proof_href = html_escape(&resolver.href("/docs/guides/proof/"));
-    let benchmarks_href = html_escape(&resolver.href("/benchmarks/"));
-    let diligence_href = html_escape(&resolver.href("/docs/guides/diligence/"));
-    let pilot_href = html_escape(&resolver.href("/docs/guides/pilot/"));
-    let faq_href = html_escape(&resolver.href("/docs/guides/faq/"));
-    let arrow = icon("arrow-right");
+
+    let gate_stepper = render_stepper(&NxStepper {
+        id: "inv-gates",
+        aria_label: "Milestone proof gates from M0 to M4",
+        steps: &[
+            NxStep {
+                label: "M0 Hygiene",
+                eyebrow: "Gate 01 · Repo & Discovery",
+                title: "Zero Drift and Early CISO Discovery",
+                body: "Sync all specs, ADRs, and research citations automatically. Conduct 10 to 15 structured discovery interviews before locking commercial pricing.",
+                code: Some("cargo xtask docs check && cargo xtask validate"),
+                badges: &[
+                    NxBadge {
+                        label: "Active Now",
+                        tone: NxTone::Ok,
+                    },
+                    NxBadge {
+                        label: "0 Drift",
+                        tone: NxTone::Info,
+                    },
+                ],
+            },
+            NxStep {
+                label: "M1 CLI Pilot",
+                eyebrow: "Gate 02 · Checkpoint 0C",
+                title: "Standalone Cedar Proxy and Proof Drill",
+                body: "Ship the headless CLI and TUI policy proxy wrapping existing agents. Emit verifiable 4-layer containment evidence with zero leaked bytes.",
+                code: Some("srx verify drill --keep-evidence ./proof"),
+                badges: &[
+                    NxBadge {
+                        label: "Target: >=10 Authors",
+                        tone: NxTone::Accent,
+                    },
+                    NxBadge {
+                        label: "Signed DSSE",
+                        tone: NxTone::Info,
+                    },
+                ],
+            },
+            NxStep {
+                label: "M2 v0.1.0 GA",
+                eyebrow: "Gate 03 · Multi-Surface Release",
+                title: "Measured Benchmarks and Pilot Demand",
+                body: "Publish signed hook and desktop RSS receipts on /benchmarks/. Gate enterprise packaging on qualified CISO pilot requests.",
+                code: Some("cargo xtask bench hooks --json"),
+                badges: &[
+                    NxBadge {
+                        label: ">=5 Pilot Requests",
+                        tone: NxTone::Warn,
+                    },
+                    NxBadge {
+                        label: "Signed Receipts",
+                        tone: NxTone::Ok,
+                    },
+                ],
+            },
+            NxStep {
+                label: "M3/M4 Stop-Loss",
+                eyebrow: "Gate 04 · Act-1 Pilots & Act-2 Labs",
+                title: "Commercial Pilots and Track B Kill Switch",
+                body: "Run customer-VPC pilots inside private sharbh-enterprise. Quarterly M4 hardware and model checks govern Shulni and Prangri independently.",
+                code: Some("cargo xtask sn probe --require-hardware"),
+                badges: &[
+                    NxBadge {
+                        label: "Tri-State Report",
+                        tone: NxTone::Info,
+                    },
+                    NxBadge {
+                        label: "ADR-0009 Rules",
+                        tone: NxTone::Accent,
+                    },
+                ],
+            },
+        ],
+    });
+
     out.push_str(&format!(
-        "<section class=\"pitch-contact\" aria-label=\"Technical Verification\">\n\
+        "<section class=\"pitch-section nx-section\" aria-label=\"Milestone Proof Gates\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">FALSIFIABLE EXECUTION</div><h2>Milestone Proof Gates &amp; Stop-Loss Triggers</h2><p class=\"muted\">Every phase maps to a local command and a published pass or pivot threshold.</p></div></div>\n\
+{gate_stepper}\n</section>\n"
+    ));
+
+    let island_cta = render_island_cta(&NxIslandCta {
+        eyebrow: "Interactive Proof Sandbox",
+        title: "Test Live Cedar Policies in Your Browser",
+        body: "Core investor pages ship 0 B JavaScript. Open the airlocked Rust-WASM Policy Studio to test baseline containment rules live, or step through simulated attack traces.",
+        primary_href: &studio_href,
+        primary_label: "Launch Cedar Policy Studio",
+        secondary_href: Some(&contain_href),
+        secondary_label: Some("Attack vs. Contain Traces"),
+        badges: &[
+            NxBadge {
+                label: "SHA-256 SRI",
+                tone: NxTone::Ok,
+            },
+            NxBadge {
+                label: "0 Hz Idle",
+                tone: NxTone::Info,
+            },
+            NxBadge {
+                label: "Airlocked Route",
+                tone: NxTone::Accent,
+            },
+        ],
+    });
+
+    let faq = render_accordion(
+        "inv-diligence-faq",
+        &[
+            NxAccordionItem {
+                question: "How does Sharbh build a commercial moat under sole Apache-2.0?",
+                answer: "Open-source runtime code stays perpetually forkable with zero CLA and zero runtime lockouts. Regulated enterprises pay for HSM-notarized air-gap builds, reachability-triaged VEX feeds, compliance crosswalks, SLA turnaround, legal indemnity, and source escrow inside private SharbhDev/sharbh-enterprise.",
+                open: true,
+            },
+            NxAccordionItem {
+                question: "Why do three repositories exist in the Sharbh Trinity?",
+                answer: "Act-1 Sharbh holds 90 percent of focus in stable Rust with zero Cargo dependency edges into Track B. Shulni (.sn) and Prangri (pn UI) sit in isolated 10 percent Sharbh Labs submodules behind public ADR-0009 stop-loss gates.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "How is solo-maintainer bus factor managed?",
+                answer: "Automated cargo xtask checks keep builds reproducible without tribal knowledge. Enterprise contracts include source escrow, and revenue triggers a second-maintainer hire at three paid annual contracts.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "How can an evaluator verify claims in 90 seconds?",
+                answer: "Clone SharbhDev/sharbh and run cargo xtask docs check, cargo xtask research check, cargo xtask track check, and cargo xtask validate. All checks execute offline with zero Node or Python toolchains.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "What stays in public Git vs. private off-Git review?",
+                answer: "Public repos publish architecture, proof gates, and non-binding pre-revenue target models only. Legal memos, cap tables, instrument drafts, customer letters, and diligence files stay strictly off-Git under dual-counsel review.",
+                open: false,
+            },
+        ],
+    );
+
+    let contain_href_esc = html_escape(&contain_href);
+    let proof_href_esc = html_escape(&proof_href);
+    let benchmarks_href_esc = html_escape(&benchmarks_href);
+    let diligence_href_esc = html_escape(&diligence_href);
+    let pilot_href_esc = html_escape(&pilot_href);
+    let faq_href_esc = html_escape(&faq_href);
+
+    out.push_str(&format!(
+        "<section class=\"pitch-section nx-section\" aria-label=\"Live Policy Studio\">\n{island_cta}\n</section>\n\
+<section id=\"labs\" class=\"pitch-section\" aria-label=\"Sharbh Trinity Investor Briefs\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY &middot; CROSS-SITE BRIEFS</div><h2>Inspect All Three Investor Pages</h2></div></div>\n\
+<div class=\"pitch-trinity-grid\">\n\
+<article class=\"card card--active\"><div class=\"eyebrow\">90% ACT-1 CORE</div><h3>Sharbh (sr / srx)</h3><p class=\"muted\">Local-first pure-Rust runtime, Cedar policy proxy, and enterprise containment wedge.</p><a class=\"btn btn-sm\" href=\"#vision\">Viewing Active Deck</a></article>\n\
+<article class=\"card\"><div class=\"eyebrow\">10% ACT-2 LABS</div><h3>Shulni (.sn)</h3><p class=\"muted\">Explicit-effect systems language emitting strict ISO C11 and WASI 0.3 for constrained boards and local AI.</p><a class=\"btn btn-sm\" href=\"https://shulni.dev/investors/\" rel=\"noopener noreferrer\">Open Shulni Brief {arrow}</a></article>\n\
+<article class=\"card\"><div class=\"eyebrow\">10% ACT-2 LABS</div><h3>Prangri (pn UI)</h3><p class=\"muted\">Zero-bloat UI toolkit with 44-state contrast audits targeting 512 MiB SBCs and 120 Hz displays.</p><a class=\"btn btn-sm\" href=\"https://prangri.dev/investors/\" rel=\"noopener noreferrer\">Open Prangri Brief {arrow}</a></article>\n\
+</div>\n</section>\n\
+<section class=\"pitch-section nx-section\" aria-label=\"Diligence Questions\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">DILIGENCE Q&amp;A</div><h2>Common Technical &amp; Governance Questions</h2></div></div>\n\
+{faq}\n</section>\n\
+<section class=\"pitch-contact\" aria-label=\"Technical Verification\">\n\
 <h2>Technical Verification</h2>\n\
 <p class=\"prose\">Run <code>srx scan --path .</code> to audit local agent exposure offline, run <code>srx demo</code> for 4-layer containment proof, or follow the 90-second diligence checklist.</p>\n\
-<p><a class=\"btn\" href=\"{contain_href}\">Attack vs. Contain {arrow}</a> <a class=\"btn\" href=\"{proof_href}\">Containment Proof {arrow}</a> <a class=\"btn\" href=\"{benchmarks_href}\">Benchmarks {arrow}</a> <a class=\"btn\" href=\"{diligence_href}\">90-Second Diligence {arrow}</a> <a class=\"btn\" href=\"{pilot_href}\">15-Minute Pilot Kit {arrow}</a> <a class=\"btn\" href=\"{faq_href}\">Enterprise FAQ {arrow}</a></p>\n\
-</section>\n",
-    ));
-    out.push_str(&format!(
-        "<section class=\"pitch-contact\">\n\
+<p><a class=\"btn\" href=\"{contain_href_esc}\">Attack vs. Contain {arrow}</a> <a class=\"btn\" href=\"{proof_href_esc}\">Containment Proof {arrow}</a> <a class=\"btn\" href=\"{benchmarks_href_esc}\">Benchmarks {arrow}</a> <a class=\"btn\" href=\"{diligence_href_esc}\">90-Second Diligence {arrow}</a> <a class=\"btn\" href=\"{pilot_href_esc}\">15-Minute Pilot Kit {arrow}</a> <a class=\"btn\" href=\"{faq_href_esc}\">Enterprise FAQ {arrow}</a></p>\n\
+</section>\n\
+<section class=\"pitch-contact\">\n\
 <h2>Contact</h2>\n\
 <p class=\"prose\">Informational questions: <!--email_off--><code>{}</code><!--/email_off--> (plain text; zero forms, zero trackers). Do not send source code, API keys, or confidential data.</p>\n\
 </section>\n",
