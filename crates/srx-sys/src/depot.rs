@@ -1329,3 +1329,265 @@ fn lower_hex(bytes: &[u8]) -> String {
     }
     out
 }
+
+/// Header prefix for optical Base45 QR `SyncFrontier` frames.
+pub const FRONTIER_QR_PREFIX: &str = "SRX-FRONTIER-V1:";
+/// Maximum binary payload per QR version-40 byte frame.
+pub const FRONTIER_QR_MAX_BINARY_BYTES: usize = 2_953;
+/// Maximum RFC 9285 Base45 alphanumeric characters per QR frame.
+pub const FRONTIER_QR_MAX_BASE45_CHARS: usize = 4_296;
+/// Maximum numbered optical frames permitted for one `SyncFrontier` waterline.
+pub const FRONTIER_QR_MAX_FRAMES: u8 = 8;
+
+const BASE45_ALPHABET: &[u8; 45] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+
+fn base45_digit(byte: u8) -> Option<u32> {
+    BASE45_ALPHABET
+        .iter()
+        .position(|&c| c == byte)
+        .map(|i| i as u32)
+}
+
+/// Encodes `input` into canonical RFC 9285 Base45 ASCII text.
+pub fn encode_base45(input: &[u8]) -> String {
+    let mut out = String::with_capacity((input.len() * 3).div_ceil(2) + 1);
+    let (pairs, rem) = input.as_chunks::<2>();
+    for pair in pairs {
+        let mut val = u32::from(pair[0]) * 256 + u32::from(pair[1]);
+        let c = val % 45;
+        val /= 45;
+        let d = val % 45;
+        let e = val / 45;
+        out.push(BASE45_ALPHABET[c as usize] as char);
+        out.push(BASE45_ALPHABET[d as usize] as char);
+        out.push(BASE45_ALPHABET[e as usize] as char);
+    }
+    if let [b] = rem {
+        let val = u32::from(*b);
+        let c = val % 45;
+        let d = val / 45;
+        out.push(BASE45_ALPHABET[c as usize] as char);
+        out.push(BASE45_ALPHABET[d as usize] as char);
+    }
+    out
+}
+
+/// Decodes canonical RFC 9285 Base45 text, rejecting non-canonical encodings and oversize inputs.
+pub fn decode_base45(encoded: &str) -> Result<Vec<u8>, SysError> {
+    let bytes = encoded.as_bytes();
+    if bytes.is_empty() || bytes.len() > FRONTIER_QR_MAX_BASE45_CHARS || bytes.len() % 3 == 1 {
+        return Err(SysError::Io("invalid Base45 input length".to_owned()));
+    }
+    let mut out = Vec::with_capacity((bytes.len() * 2) / 3 + 1);
+    let (triplets, rem) = bytes.as_chunks::<3>();
+    for chunk in triplets {
+        let c = base45_digit(chunk[0])
+            .ok_or_else(|| SysError::Io("invalid Base45 character".to_owned()))?;
+        let d = base45_digit(chunk[1])
+            .ok_or_else(|| SysError::Io("invalid Base45 character".to_owned()))?;
+        let e = base45_digit(chunk[2])
+            .ok_or_else(|| SysError::Io("invalid Base45 character".to_owned()))?;
+        let val = c + d * 45 + e * 45 * 45;
+        if val > 65_535 {
+            return Err(SysError::Io("non-canonical Base45 triplet".to_owned()));
+        }
+        out.push((val / 256) as u8);
+        out.push((val % 256) as u8);
+    }
+    if rem.len() == 2 {
+        let c = base45_digit(rem[0])
+            .ok_or_else(|| SysError::Io("invalid Base45 character".to_owned()))?;
+        let d = base45_digit(rem[1])
+            .ok_or_else(|| SysError::Io("invalid Base45 character".to_owned()))?;
+        let val = c + d * 45;
+        if val > 255 {
+            return Err(SysError::Io("non-canonical Base45 pair".to_owned()));
+        }
+        out.push(val as u8);
+    }
+    Ok(out)
+}
+
+/// Compact offline `SyncFrontier` waterline suitable for optical Base45 QR bootstrap.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncFrontierWaterline {
+    pub version: u8,
+    pub workspace_id: String,
+    pub repo_head_oid_hex: String,
+    pub crdt_frontier_blake3_hex: String,
+    pub created_unix_secs: u64,
+    #[serde(default)]
+    pub signature_hex: Option<String>,
+}
+
+impl SyncFrontierWaterline {
+    /// Validates version, identifiers, and digest hex strings.
+    pub fn validate(&self) -> Result<(), SysError> {
+        if self.version != 1 {
+            return Err(SysError::Io(format!(
+                "unsupported SyncFrontier version {}",
+                self.version
+            )));
+        }
+        if self.workspace_id.is_empty()
+            || self.workspace_id.len() > 128
+            || !self
+                .workspace_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            return Err(SysError::Io("invalid SyncFrontier workspace_id".to_owned()));
+        }
+        if self.repo_head_oid_hex.len() != 40 && self.repo_head_oid_hex.len() != 64
+            || !self
+                .repo_head_oid_hex
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(SysError::Io(
+                "invalid SyncFrontier repo_head_oid_hex".to_owned(),
+            ));
+        }
+        if self.crdt_frontier_blake3_hex.len() != 64
+            || !self
+                .crdt_frontier_blake3_hex
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(SysError::Io(
+                "invalid SyncFrontier crdt_frontier_blake3_hex".to_owned(),
+            ));
+        }
+        if let Some(ref sig_hex) = self.signature_hex
+            && (sig_hex.len() != DEPOT_COMPSIG_BYTES * 2
+                || !sig_hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            return Err(SysError::Io(
+                "invalid SyncFrontier signature_hex length or encoding".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Returns canonical unsigned bytes used for detached `G17.5` signing and verification.
+    pub fn canonical_unsigned_bytes(&self) -> Result<Vec<u8>, SysError> {
+        self.validate()?;
+        Ok(format!(
+            "v={}\nws={}\nhead={}\ncrdt={}\nts={}\n",
+            self.version,
+            self.workspace_id,
+            self.repo_head_oid_hex.to_ascii_lowercase(),
+            self.crdt_frontier_blake3_hex.to_ascii_lowercase(),
+            self.created_unix_secs
+        )
+        .into_bytes())
+    }
+}
+
+/// Encodes a validated [`SyncFrontierWaterline`] into `1..=8` numbered Base45 QR frames.
+pub fn encode_frontier_optical_frames(
+    waterline: &SyncFrontierWaterline,
+) -> Result<Vec<String>, SysError> {
+    waterline.validate()?;
+    let encoded = toml::to_string(waterline)
+        .map_err(|e| SysError::Io(format!("encode SyncFrontier TOML failed: {e}")))?;
+    let json = encoded.into_bytes();
+    let max_chunk_bytes = (FRONTIER_QR_MAX_BASE45_CHARS / 3) * 2;
+    let max_total = max_chunk_bytes * usize::from(FRONTIER_QR_MAX_FRAMES);
+    if json.is_empty() || json.len() > max_total {
+        return Err(SysError::Io(format!(
+            "SyncFrontier payload {} bytes outside 1..={max_total}",
+            json.len()
+        )));
+    }
+    let chunk_count = json.len().div_ceil(max_chunk_bytes);
+    let total_u8 = u8::try_from(chunk_count)
+        .map_err(|_| SysError::Io("SyncFrontier frame count overflow".to_owned()))?;
+    let mut frames = Vec::with_capacity(chunk_count);
+    for (idx, chunk) in json.chunks(max_chunk_bytes).enumerate() {
+        let b45 = encode_base45(chunk);
+        if b45.len() > FRONTIER_QR_MAX_BASE45_CHARS {
+            return Err(SysError::Io(
+                "SyncFrontier Base45 frame exceeds QR limit".to_owned(),
+            ));
+        }
+        frames.push(format!("{FRONTIER_QR_PREFIX}{}/{total_u8}:{b45}", idx + 1));
+    }
+    Ok(frames)
+}
+
+/// Decodes `1..=8` Base45 QR frames (in any order) into a validated [`SyncFrontierWaterline`].
+pub fn decode_frontier_optical_frames(
+    frames: &[String],
+) -> Result<SyncFrontierWaterline, SysError> {
+    if frames.is_empty() || frames.len() > usize::from(FRONTIER_QR_MAX_FRAMES) {
+        return Err(SysError::Io(
+            "SyncFrontier frame count must be within 1..=8".to_owned(),
+        ));
+    }
+    let mut expected_total: Option<u8> = None;
+    let mut parts: Vec<Option<Vec<u8>>> = Vec::new();
+    for frame in frames {
+        let rest = frame
+            .strip_prefix(FRONTIER_QR_PREFIX)
+            .ok_or_else(|| SysError::Io("missing frontier QR prefix".to_owned()))?;
+        let (header, b45) = rest
+            .split_once(':')
+            .ok_or_else(|| SysError::Io("missing frontier QR separator".to_owned()))?;
+        let (idx_s, total_s) = header
+            .split_once('/')
+            .ok_or_else(|| SysError::Io("missing frontier QR fraction".to_owned()))?;
+        let idx = idx_s
+            .parse::<u8>()
+            .map_err(|_| SysError::Io("invalid frontier QR frame index".to_owned()))?;
+        let total = total_s
+            .parse::<u8>()
+            .map_err(|_| SysError::Io("invalid frontier QR frame total".to_owned()))?;
+        if idx == 0 || total == 0 || idx > total || total > FRONTIER_QR_MAX_FRAMES {
+            return Err(SysError::Io(
+                "frontier QR index/total out of range".to_owned(),
+            ));
+        }
+        match expected_total {
+            None => {
+                expected_total = Some(total);
+                parts.resize_with(usize::from(total), || None);
+            }
+            Some(prev) if prev != total => {
+                return Err(SysError::Io("inconsistent frontier QR total".to_owned()));
+            }
+            _ => {}
+        }
+        let slot = usize::from(idx - 1);
+        if parts[slot].is_some() {
+            return Err(SysError::Io(format!("duplicate frontier QR frame {idx}")));
+        }
+        let decoded = decode_base45(b45)?;
+        if decoded.len() > FRONTIER_QR_MAX_BINARY_BYTES {
+            return Err(SysError::Io(
+                "frontier QR frame exceeds binary cap".to_owned(),
+            ));
+        }
+        parts[slot] = Some(decoded);
+    }
+    let expected = expected_total.ok_or_else(|| SysError::Io("no frontier frames".to_owned()))?;
+    if frames.len() != usize::from(expected) {
+        return Err(SysError::Io(format!(
+            "incomplete frontier QR set: got {} of {expected}",
+            frames.len()
+        )));
+    }
+    let mut joined = Vec::new();
+    for (i, part) in parts.into_iter().enumerate() {
+        let bytes =
+            part.ok_or_else(|| SysError::Io(format!("missing frontier QR frame {}", i + 1)))?;
+        joined.extend_from_slice(&bytes);
+    }
+    let text = std::str::from_utf8(&joined)
+        .map_err(|_| SysError::Io("SyncFrontier TOML payload is not valid UTF-8".to_owned()))?;
+    let waterline: SyncFrontierWaterline = toml::from_str(text)
+        .map_err(|e| SysError::Io(format!("decode SyncFrontier TOML failed: {e}")))?;
+    waterline.validate()?;
+    Ok(waterline)
+}

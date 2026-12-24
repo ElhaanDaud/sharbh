@@ -6,8 +6,9 @@
 use srx_sys::{
     ConfinedDir, DEPOT_COMPSIG_BYTES, DEPOT_MANIFEST_FILE, DEPOT_MAX_MANIFEST_BYTES,
     DEPOT_SIG_FILE, DepotEntry, DepotInputSpec, DepotManifest, DepotSigSigner, DepotSigVerifier,
-    DepotSlice, SysError, cleanup_stale_staging_dirs, copy_depot_dir, export_depot_local,
-    import_depot_manifest_first, stream_digest_pair,
+    DepotSlice, SyncFrontierWaterline, SysError, cleanup_stale_staging_dirs, copy_depot_dir,
+    decode_base45, decode_frontier_optical_frames, encode_base45, encode_frontier_optical_frames,
+    export_depot_local, import_depot_manifest_first, stream_digest_pair,
 };
 use std::fs;
 use std::io::Cursor;
@@ -465,5 +466,50 @@ fn export_copy_and_cleanup_reject_symlinks_without_clobbering_outside_files() ->
 
         let _ = fs::remove_dir_all(&base);
     }
+    Ok(())
+}
+
+#[test]
+fn base45_rfc9285_vectors_and_optical_sync_frontier_roundtrip() -> Result<(), SysError> {
+    assert_eq!(encode_base45(b"AB"), "BB8");
+    assert_eq!(decode_base45("BB8")?, b"AB");
+    assert_eq!(encode_base45(b"Hello!!"), "%69 VD92EX0");
+    assert_eq!(decode_base45("%69 VD92EX0")?, b"Hello!!");
+    assert_eq!(encode_base45(b"base-45"), "UJCLQE7W581");
+    assert_eq!(decode_base45("UJCLQE7W581")?, b"base-45");
+
+    // Non-canonical triplet, invalid char, and oversize input rejected.
+    assert!(decode_base45("ZZZ").is_err());
+    assert!(decode_base45("a").is_err());
+    assert!(decode_base45(&"0".repeat(4_299)).is_err());
+
+    // Single-frame unsigned waterline roundtrip.
+    let unsigned = SyncFrontierWaterline {
+        version: 1,
+        workspace_id: "sharbh-main".to_owned(),
+        repo_head_oid_hex: "a".repeat(40),
+        crdt_frontier_blake3_hex: "b".repeat(64),
+        created_unix_secs: 1_735_000_000,
+        signature_hex: None,
+    };
+    let single = encode_frontier_optical_frames(&unsigned)?;
+    assert_eq!(single.len(), 1);
+    assert!(single[0].starts_with("SRX-FRONTIER-V1:1/1:"));
+    assert_eq!(decode_frontier_optical_frames(&single)?, unsigned);
+
+    // Multi-frame signed waterline (3,405 B sig -> 6,810 hex chars -> 3 QR frames) out-of-order.
+    let signed = SyncFrontierWaterline {
+        signature_hex: Some("ab".repeat(DEPOT_COMPSIG_BYTES)),
+        ..unsigned
+    };
+    let multi = encode_frontier_optical_frames(&signed)?;
+    assert_eq!(multi.len(), 3);
+    let reversed = vec![multi[2].clone(), multi[0].clone(), multi[1].clone()];
+    assert_eq!(decode_frontier_optical_frames(&reversed)?, signed);
+
+    // Incomplete and duplicate frame sets rejected.
+    assert!(decode_frontier_optical_frames(&multi[..2]).is_err());
+    let dup = vec![multi[0].clone(), multi[0].clone(), multi[2].clone()];
+    assert!(decode_frontier_optical_frames(&dup).is_err());
     Ok(())
 }

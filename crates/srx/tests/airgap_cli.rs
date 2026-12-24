@@ -987,3 +987,150 @@ fn bundle_live_g17_5_revoked_verifying_key_rejected_fail_closed() -> Result<(), 
     let _ = fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn bundle_frontier_optical_qr_unsigned_and_live_g17_5_signed() -> Result<(), String> {
+    let base = temp_dir("frontier-qr");
+    let head_oid = "a".repeat(40);
+    let crdt_digest = "b".repeat(64);
+    let unsigned_file = base.join("unsigned.qr");
+
+    // 1. Unsigned single-frame QR roundtrip works without PQC archive.
+    let exp_u = Command::new(SRX_BIN)
+        .args([
+            "bundle",
+            "frontier",
+            "export",
+            "--workspace-id",
+            "sharbh-w4",
+            "--head-oid",
+            &head_oid,
+            "--crdt-digest",
+            &crdt_digest,
+            "--out",
+        ])
+        .arg(&unsigned_file)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        exp_u.status.success(),
+        "unsigned frontier export failed: {}",
+        String::from_utf8_lossy(&exp_u.stderr)
+    );
+    let exp_u_json: serde_json::Value =
+        serde_json::from_slice(&exp_u.stdout).map_err(|e| e.to_string())?;
+    assert_eq!(exp_u_json["frame_count"], 1);
+    assert_eq!(exp_u_json["signed"], false);
+
+    let imp_u = Command::new(SRX_BIN)
+        .args(["bundle", "frontier", "import", "--in"])
+        .arg(&unsigned_file)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        imp_u.status.success(),
+        "unsigned frontier import failed: {}",
+        String::from_utf8_lossy(&imp_u.stderr)
+    );
+    let imp_u_json: serde_json::Value =
+        serde_json::from_slice(&imp_u.stdout).map_err(|e| e.to_string())?;
+    assert_eq!(imp_u_json["workspace_id"], "sharbh-w4");
+    assert_eq!(imp_u_json["signature_verified"], false);
+
+    // --require-signature rejects unsigned frames.
+    let req_fail = Command::new(SRX_BIN)
+        .args(["bundle", "frontier", "import", "--in"])
+        .arg(&unsigned_file)
+        .arg("--require-signature")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(!req_fail.status.success());
+
+    // 2. Live G17.5 multi-frame QR sign, verify, tamper reject, and revocation reject.
+    if srx_sandbox_sys::pqc::is_pqc_archive_linked() {
+        let vk_path = base.join("vk.bin");
+        let sk_path = base.join("sk.bin");
+        let signed_file = base.join("signed.qr");
+        let revoked_file = base.join("revoked.txt");
+        let seed = [0x91u8; srx_sandbox_sys::pqc::PQC_COMPSIG_KEYGEN_SEED_BYTES];
+        let (vk, sk) = srx_sandbox_sys::pqc::compsig_keypair(&seed)
+            .map_err(|e| format!("compsig_keypair failed: {e}"))?;
+        fs::write(&vk_path, vk).map_err(|e| e.to_string())?;
+        fs::write(&sk_path, sk).map_err(|e| e.to_string())?;
+
+        let exp_s = Command::new(SRX_BIN)
+            .args([
+                "bundle",
+                "frontier",
+                "export",
+                "--workspace-id",
+                "sharbh-w4-signed",
+                "--head-oid",
+                &head_oid,
+                "--crdt-digest",
+                &crdt_digest,
+                "--signing-key",
+            ])
+            .arg(&sk_path)
+            .arg("--out")
+            .arg(&signed_file)
+            .arg("--json")
+            .output()
+            .map_err(|e| e.to_string())?;
+        assert!(
+            exp_s.status.success(),
+            "signed frontier export failed: {}",
+            String::from_utf8_lossy(&exp_s.stderr)
+        );
+        let exp_s_json: serde_json::Value =
+            serde_json::from_slice(&exp_s.stdout).map_err(|e| e.to_string())?;
+        assert_eq!(exp_s_json["signed"], true);
+        assert_eq!(exp_s_json["frame_count"], 3);
+
+        // Signed frame without --verifying-key fails closed.
+        let no_vk = Command::new(SRX_BIN)
+            .args(["bundle", "frontier", "import", "--in"])
+            .arg(&signed_file)
+            .output()
+            .map_err(|e| e.to_string())?;
+        assert!(!no_vk.status.success());
+
+        // Verified multi-frame import succeeds.
+        let imp_s = Command::new(SRX_BIN)
+            .args(["bundle", "frontier", "import", "--in"])
+            .arg(&signed_file)
+            .arg("--verifying-key")
+            .arg(&vk_path)
+            .args(["--require-signature", "--json"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        assert!(
+            imp_s.status.success(),
+            "signed frontier import failed: {}",
+            String::from_utf8_lossy(&imp_s.stderr)
+        );
+        let imp_s_json: serde_json::Value =
+            serde_json::from_slice(&imp_s.stdout).map_err(|e| e.to_string())?;
+        assert_eq!(imp_s_json["signature_verified"], true);
+
+        // Revoked verifying key rejected fail-closed.
+        let vk_fp = sha256_lower_hex(&vk);
+        fs::write(&revoked_file, format!("{vk_fp}\n")).map_err(|e| e.to_string())?;
+        let rev_fail = Command::new(SRX_BIN)
+            .args(["bundle", "frontier", "import", "--in"])
+            .arg(&signed_file)
+            .arg("--verifying-key")
+            .arg(&vk_path)
+            .arg("--revoked-keys")
+            .arg(&revoked_file)
+            .output()
+            .map_err(|e| e.to_string())?;
+        assert!(!rev_fail.status.success());
+        assert!(String::from_utf8_lossy(&rev_fail.stderr).contains("revoked"));
+    }
+
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
+}

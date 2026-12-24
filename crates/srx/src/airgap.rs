@@ -18,12 +18,13 @@ use srx_sandbox::{
 };
 use srx_sandbox_sys::pqc::{
     PQC_BUNDLE_DOMAIN, PQC_COMPSIG_SIGN_RAND_BYTES, PQC_COMPSIG_SK_BYTES, PQC_COMPSIG_VK_BYTES,
-    compsig_sign, compsig_verify, is_pqc_archive_linked,
+    PQC_FRONTIER_DOMAIN, compsig_sign, compsig_verify, is_pqc_archive_linked,
 };
 use srx_store::{ConsumedReceiptRecord, KernelStore, QuarantineImportRecord};
 use srx_sys::{
     ConfinedDir, DEPOT_COMPSIG_BYTES, DEPOT_SIG_FILE, DepotInputSpec, DepotManifest,
-    DepotSigSigner, DepotSigVerifier, NativeFs, SysError, copy_depot_dir,
+    DepotSigSigner, DepotSigVerifier, NativeFs, SyncFrontierWaterline, SysError, copy_depot_dir,
+    decode_frontier_optical_frames, encode_frontier_optical_frames,
     export_depot_local_with_slice_cap, import_depot_manifest_first, parse_manifest_capped,
     parse_revoked_key_fingerprints,
 };
@@ -166,6 +167,58 @@ pub enum BundleCommand {
         /// Override Sharbh state directory.
         #[arg(long)]
         state_dir: Option<PathBuf>,
+        /// Emit JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Export or import optical Base45 QR `SyncFrontier` waterline frames.
+    Frontier {
+        #[command(subcommand)]
+        cmd: FrontierCommand,
+    },
+}
+
+/// Subcommands under `srx bundle frontier`.
+#[derive(Debug, Subcommand)]
+pub enum FrontierCommand {
+    /// Encode a compact `SyncFrontier` waterline into Base45 QR frames.
+    Export {
+        /// Workspace identifier (`[A-Za-z0-9._-]`).
+        #[arg(long)]
+        workspace_id: String,
+        /// Repository HEAD commit OID hex (`40` or `64` hex chars).
+        #[arg(long)]
+        head_oid: String,
+        /// CRDT frontier BLAKE3 hex digest (`64` hex chars).
+        #[arg(long)]
+        crdt_digest: String,
+        /// Optional path to 4,064-byte raw `G17.5` signing key file.
+        #[arg(long)]
+        signing_key: Option<PathBuf>,
+        /// Optional path to write newline-delimited QR frame strings.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Emit JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Decode and verify Base45 QR `SyncFrontier` waterline frames.
+    Import {
+        /// QR frame string (repeatable, order-independent).
+        #[arg(long = "frame")]
+        frames: Vec<String>,
+        /// Optional newline-delimited file containing QR frame strings.
+        #[arg(long = "in")]
+        input_file: Option<PathBuf>,
+        /// Optional path to 1,984-byte raw `G17.5` verifying key file.
+        #[arg(long)]
+        verifying_key: Option<PathBuf>,
+        /// Optional path to newline-delimited revoked verifying-key SHA-256 fingerprints.
+        #[arg(long)]
+        revoked_keys: Option<PathBuf>,
+        /// Fail closed if the waterline is unsigned.
+        #[arg(long)]
+        require_signature: bool,
         /// Emit JSON output.
         #[arg(long)]
         json: bool,
@@ -1450,6 +1503,204 @@ pub fn cmd_bundle(cmd: BundleCommand) -> ExitCode {
                     ExitCode::FAILURE
                 }
             }
+        }
+        BundleCommand::Frontier { cmd } => cmd_frontier(cmd),
+    }
+}
+
+fn decode_hex_fixed<const N: usize>(hex: &str) -> Result<[u8; N], String> {
+    if hex.len() != N * 2 {
+        return Err(format!("expected {} hex chars, got {}", N * 2, hex.len()));
+    }
+    let bytes = hex.as_bytes();
+    let mut out = [0u8; N];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let hi = (bytes[i * 2] as char)
+            .to_digit(16)
+            .ok_or_else(|| "invalid hex digit".to_owned())?;
+        let lo = (bytes[i * 2 + 1] as char)
+            .to_digit(16)
+            .ok_or_else(|| "invalid hex digit".to_owned())?;
+        *slot = ((hi << 4) | lo) as u8;
+    }
+    Ok(out)
+}
+
+fn cmd_frontier(cmd: FrontierCommand) -> ExitCode {
+    match cmd {
+        FrontierCommand::Export {
+            workspace_id,
+            head_oid,
+            crdt_digest,
+            signing_key,
+            out,
+            json,
+        } => {
+            let created_unix_secs = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let mut waterline = SyncFrontierWaterline {
+                version: 1,
+                workspace_id,
+                repo_head_oid_hex: head_oid.to_ascii_lowercase(),
+                crdt_frontier_blake3_hex: crdt_digest.to_ascii_lowercase(),
+                created_unix_secs,
+                signature_hex: None,
+            };
+            let canonical = match waterline.canonical_unsigned_bytes() {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            if let Some(sk_path) = signing_key {
+                let signer = match PqcCompsigSigner::from_file(&sk_path) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                let Some(sk) = signer.sk.as_ref() else {
+                    eprintln!("error: missing signing key bytes");
+                    return ExitCode::FAILURE;
+                };
+                let mut rand64 = [0u8; PQC_COMPSIG_SIGN_RAND_BYTES];
+                let d = blake3::hash(&canonical);
+                rand64[..32].copy_from_slice(d.as_bytes());
+                rand64[32..48].copy_from_slice(Uuid::now_v7().as_bytes());
+                let sig = match compsig_sign(sk, &canonical, PQC_FRONTIER_DOMAIN, &rand64) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                waterline.signature_hex = Some(lower_hex(&sig));
+            }
+            let frames = match encode_frontier_optical_frames(&waterline) {
+                Ok(f) => f,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            if let Some(out_path) = out {
+                let joined = format!("{}\n", frames.join("\n"));
+                if let Err(e) = fs::write(&out_path, joined) {
+                    eprintln!("error: write frontier frames: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+            let text = frames.join("\n");
+            print_output(
+                &serde_json::json!({
+                    "workspace_id": waterline.workspace_id,
+                    "signed": waterline.signature_hex.is_some(),
+                    "frame_count": frames.len(),
+                    "frames": frames,
+                }),
+                json,
+                text,
+            )
+        }
+        FrontierCommand::Import {
+            mut frames,
+            input_file,
+            verifying_key,
+            revoked_keys,
+            require_signature,
+            json,
+        } => {
+            if let Some(path) = input_file {
+                let content = match fs::read_to_string(&path) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        eprintln!("error: read frontier file: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                for line in content.lines() {
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty() {
+                        frames.push(trimmed.to_owned());
+                    }
+                }
+            }
+            let waterline = match decode_frontier_optical_frames(&frames) {
+                Ok(w) => w,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let canonical = match waterline.canonical_unsigned_bytes() {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let verified = match (&waterline.signature_hex, verifying_key) {
+                (None, None) if !require_signature => false,
+                (None, _) => {
+                    eprintln!("error: SyncFrontier waterline is unsigned");
+                    return ExitCode::FAILURE;
+                }
+                (Some(_), None) => {
+                    eprintln!(
+                        "error: --verifying-key is required to verify signed SyncFrontier waterline"
+                    );
+                    return ExitCode::FAILURE;
+                }
+                (Some(sig_hex), Some(vk_path)) => {
+                    let verifier = match PqcCompsigVerifier::from_file(&vk_path) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            eprintln!("error: {e}");
+                            return ExitCode::FAILURE;
+                        }
+                    };
+                    if let Err(e) = verifier.ensure_not_revoked(revoked_keys.as_deref()) {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                    let sig = match decode_hex_fixed::<DEPOT_COMPSIG_BYTES>(sig_hex) {
+                        Ok(s) => s,
+                        Err(e) => {
+                            eprintln!("error: invalid signature hex: {e}");
+                            return ExitCode::FAILURE;
+                        }
+                    };
+                    match compsig_verify(&verifier.vk, &canonical, PQC_FRONTIER_DOMAIN, &sig) {
+                        Ok(true) => true,
+                        Ok(false) => {
+                            eprintln!("error: SyncFrontier G17.5 signature verification failed");
+                            return ExitCode::FAILURE;
+                        }
+                        Err(e) => {
+                            eprintln!("error: {e}");
+                            return ExitCode::FAILURE;
+                        }
+                    }
+                }
+            };
+            print_output(
+                &serde_json::json!({
+                    "workspace_id": waterline.workspace_id,
+                    "repo_head_oid_hex": waterline.repo_head_oid_hex,
+                    "crdt_frontier_blake3_hex": waterline.crdt_frontier_blake3_hex,
+                    "created_unix_secs": waterline.created_unix_secs,
+                    "signature_verified": verified,
+                }),
+                json,
+                format!(
+                    "OK: frontier {} head={} verified={verified}",
+                    waterline.workspace_id, waterline.repo_head_oid_hex
+                ),
+            )
         }
     }
 }
