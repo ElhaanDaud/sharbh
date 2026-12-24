@@ -447,6 +447,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/t3code.md](./design/t3code.md) — `0.1.0` T3 Code full parity specification.
 * [design/showcase.md](./design/showcase.md) — "Attack vs. Contain" live showcase (`sharbh.dev/contain/` and `srx demo`).
 * [design/replay.md](./design/replay.md) — Phase 2 RFC for `srx demo --card` proof cards and isolated `/contain/replay/` DSSE receipt verification.
+* [design/demo.md](./design/demo.md) — Phases 3-6 RFC for hero containment teaser, 2026 threat permalinks, live `srx demo`, Replay tamper demo, and offline HTML reports.
 * [design/testing.md](./design/testing.md) — Trinity TDD and real-surface UI testing standard across `sharbh`, `prangri`, and `shulni`.
 * [design/workflows.md](./design/workflows.md) — Parallel agentic development workflows and merge choreography.
 * [design/brand.md](./design/brand.md) — Dedicated design system specification backing `./brand/`.

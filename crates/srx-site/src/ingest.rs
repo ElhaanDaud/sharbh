@@ -1647,6 +1647,7 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("t3code", "design/t3code.md"),
         ("showcase", "design/showcase.md"),
         ("replay", "design/replay.md"),
+        ("demo", "design/demo.md"),
         ("testing", "design/testing.md"),
         ("architecture", "design/architecture.md"),
         ("renderer", "design/renderer.md"),

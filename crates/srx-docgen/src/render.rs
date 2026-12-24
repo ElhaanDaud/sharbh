@@ -106,6 +106,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/t3code.md](./design/t3code.md) — `0.1.0` T3 Code full parity specification.\n\
              * [design/showcase.md](./design/showcase.md) — \"Attack vs. Contain\" live showcase (`sharbh.dev/contain/` and `srx demo`).\n\
              * [design/replay.md](./design/replay.md) — Phase 2 RFC for `srx demo --card` proof cards and isolated `/contain/replay/` DSSE receipt verification.\n\
+             * [design/demo.md](./design/demo.md) — Phases 3-6 RFC for hero containment teaser, 2026 threat permalinks, live `srx demo`, Replay tamper demo, and offline HTML reports.\n\
              * [design/testing.md](./design/testing.md) — Trinity TDD and real-surface UI testing standard across `sharbh`, `prangri`, and `shulni`.\n\
              * [design/workflows.md](./design/workflows.md) — Parallel agentic development workflows and merge choreography.\n\
              * [design/brand.md](./design/brand.md) — Dedicated design system specification backing `./brand/`.\n\
@@ -182,6 +183,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **T3 Code full parity:** [design/t3code.md](./design/t3code.md)\n\
              * **\"Attack vs. Contain\" live showcase:** [design/showcase.md](./design/showcase.md)\n\
              * **Containment receipt replay RFC (Phase 2):** [design/replay.md](./design/replay.md)\n\
+             * **Containment demo and proof funnel RFC (Phases 3-6):** [design/demo.md](./design/demo.md)\n\
              * **Trinity TDD and real-surface UI testing:** [design/testing.md](./design/testing.md)\n\
              * **Parallel agentic workflows:** [design/workflows.md](./design/workflows.md)\n\
              * **Dedicated design system spec:** [design/brand.md](./design/brand.md)\n\

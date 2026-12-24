@@ -201,6 +201,7 @@ Parity requirements against `crates/srx-policy/src/engine.rs`:
 ## Future Improvements
 
 * Track Phase 2 CLI proof cards (`srx demo --card`) and isolated offline receipt verification (`/contain/replay/`) in [Replay RFC](./replay.md).
+* Track Phases 3-6 (hero teaser, 2026 threat scenarios, live `srx demo`, Replay tamper demo, and offline HTML report) in [Demo Funnel RFC](./demo.md).
 * Require a separate RFC before any future client-side WASM or custom scenario composer work starts.
 
 ---
