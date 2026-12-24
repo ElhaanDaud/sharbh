@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Strategic Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [Venture Readiness](./venture.md) | [Dedicated Platforms](./platforms.md) | [ADE Landscape Matrix](./landscape.md) | [Release Roadmap](./roadmap.md) | [Web Portal Design](./portal.md) | [Font Specification](./font.md) | [Brand Specification](./brand.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Dossier Catalog](../dossiers/README.md) | [Design Index](./README.md)
+* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [Enterprise Architecture](./enterprise.md) | [Containment Proof](./proof.md) | [Venture Readiness](./venture.md) | [Dedicated Platforms](./platforms.md) | [ADE Landscape Matrix](./landscape.md) | [Release Roadmap](./roadmap.md) | [Web Portal Design](./portal.md) | [Font Specification](./font.md) | [Brand Specification](./brand.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Dossier Catalog](../dossiers/README.md) | [Design Index](./README.md)
 
 <!-- srx:sync:start:design_index_stats -->
 * **Total Tool Dossiers:** 696 (7 manual source-level audits + 689 track dossiers)
@@ -23,7 +23,9 @@
 > One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets.
 <!-- srx:sync:end:narrative_positioning -->
 
-Sharbh is a clean-room, pure-Rust, `Apache-2.0`-licensed Agentic Development Environment (ADE) spanning six client surfaces: `CLI`/`TUI`, `Desktop GUI`, `Web`, `Mobile`, `Tablet`, and `TV`.
+Sharbh lands first as a **local-first Rust policy proxy and containment runtime** for code agents (`Claude Code`, `Codex`, `OpenCode`, and `MCP`). Regulated teams unblock agent adoption with zero raw keys in child shells, zero Docker, and an offline 4-layer containment proof (`srx verify drill`, [Containment Proof](./proof.md)).
+
+After the policy proxy lands, developers expand into the unified `Apache-2.0` pure-Rust Agentic Development Environment (ADE) across six client surfaces: `CLI`/`TUI`, `Desktop GUI`, `Web`, `Mobile`, `Tablet`, and `TV`. Organizations standardize on the self-hosted **Enterprise Fleet Control Plane** ([business.md](./business.md), [enterprise.md](./enterprise.md)).
 
 Competitors split the workflow across Electron editors, closed-source terminal multiplexers, vendor-locked CLI agents, and cloud-hosted SaaS orchestrators. Each separate layer increases idle memory, supply-chain risk, seat cost, and configuration drift.
 
@@ -101,11 +103,11 @@ flowchart LR
     Advocate --> Discover
 ```
 
-1. **Discover:** Engineers find Sharbh via `sharbh.dev`, `ADEMark` benchmark proofs, `CEDAR BREACH`, or package managers without creating an account.
-2. **Land (First 5 Minutes):** One signed install boots `srx` CLI/TUI, reads existing `AGENTS.md`, `SKILL.md`, and `MCP` configs, and preserves host terminal habits.
+1. **Discover:** Engineers and security leads find Sharbh via `sharbh.dev/contain/`, runnable `srx verify drill` proofs, `ADEMark` benchmarks, `CEDAR BREACH`, or package managers without an account.
+2. **Land (First 5 Minutes):** One signed install wraps existing CLI agents (`Claude Code`, `Codex`, `OpenCode`) with `ByoProxyInjected` key isolation, zero editor lock-in, and existing `AGENTS.md`, `SKILL.md`, and `MCP` configs.
 3. **Expand (Week 1 to Week 4):** Operators adopt CoW worktrees, crash-surviving `srx-pty` sessions, `Refinery` sequential merges, `sharbh-fonts`, and `iroh` QR mobile approvals.
-4. **Standardize (Enterprise Gate):** Security teams adopt `AirgapLocal` defaults, `ScopedReverseProxy` keyring custody, `cvc5`-checked `Cedar` policies, and tamper-evident `srx-audit.db` receipts.
-5. **Advocate:** Maintainers share verified `ADEMark` deltas, clean-room dossiers, and pure-Rust `xtask` patterns back to developer communities.
+4. **Standardize (Enterprise Gate):** Security teams deploy signed `OrgMdm` policy packs, `srx-control` CI checks, `ScopedReverseProxy` keyring custody, `cvc5`-checked `Cedar` rules, and tamper-evident `srx-audit.db` `DSSE` receipts.
+5. **Advocate:** Maintainers share verified `ADEMark` deltas, containment receipts, clean-room dossiers, and pure-Rust `xtask` patterns back to developer communities.
 
 ---
 

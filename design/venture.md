@@ -17,9 +17,11 @@
 > One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets.
 <!-- srx:sync:end:narrative_positioning -->
 
-This document defines milestone proof gates and angel-readiness framing for the **Sharbh Trinity**: **Sharbh**, **Prangri**, and **Shulni**. It supports [business.md](./business.md) and keeps the bootstrapped, default-alive posture (`Target Model — Pre-Revenue Hypothesis`, no venture-capital requirement).
+This document defines milestone proof gates and angel-readiness framing for the **Sharbh Trinity**: **Sharbh**, **Prangri**, and **Shulni**. It supports [business.md](./business.md) and keeps a default-alive posture (`Target Model — Pre-Revenue Hypothesis`, no venture-capital requirement).
 
-* **Sharbh** (`SharbhDev/sharbh`): Local-first pure-Rust workspace and policy runtime for code agents. This `Apache-2.0` repository is the primary Act-1 product. Principles `P-01` through `P-15` stay intact.
+Sharbh lands first as a local-first `Cedar` policy proxy and containment runtime around existing code agents (`Claude Code`, `Codex`, `OpenCode`, and `MCP`). Teams expand from that wedge into the unified multi-surface pure-Rust workspace.
+
+* **Sharbh** (`SharbhDev/sharbh`): Local-first pure-Rust policy proxy and workspace for code agents. This `Apache-2.0` repository is the primary Act-1 product. Principles `P-01` through `P-15` stay intact.
 * **Commercial Pillar 1** (`SharbhDev/sharbh-enterprise`): Separate private **Self-Hosted / Customer-VPC Deployment** for Chief Information Security Officers (`CISOs`) and platform teams. [business.md](./business.md) and [ADR-0020](../adr/0020-commercial.md) own its scope, pricing, zero-entitlement boundary, and legal terms, reusing [ADR-0010](../adr/0010-pqc.md) and [ADR-0014](../adr/0014-platforms.md).
 * **Optional Pillar 2** (`SharbhDev/hub` and `SharbhDev/gateway`): Opt-in `Apache-2.0` sibling repositories for post-`v0.1.0` GA catalog and prepaid routing. [platforms.md](./platforms.md) and [ADR-0014](../adr/0014-platforms.md) own their contracts.
 * **Sharbh Labs Submodules**: `Prangri` (`./prangri`, `SharbhDev/prangri`, edge UI for `512 MiB` boards) and `Shulni` (`./shulni`, `SharbhDev/shulni`, systems language) hold gated Act-2 R&D scope. Pointer files `shulini.md` and `adr/0009-shulini.md` keep the legacy `Shulini` spelling.
@@ -34,7 +36,7 @@ This document owns angel-readiness sequencing, 90/10 repository priority, stop-l
 | [gtm.md](./gtm.md) | Product-led growth funnel, channels, displacement matrix, and `0.0.1` no-claimed-revenue rule. |
 | [platforms.md](./platforms.md) | Wire contracts, `TUF` + `DSSE` trust, `ZdrAssurance`, and six-origin isolation ([ADR-0014](../adr/0014-platforms.md)). |
 | [business.md](./business.md) | `Regime 1` (`$0–$20M`) `Apache-2.0` vs. commercial boundary, `SRX-TEAM` gating, `srx audit roi`, legal setup, and risk frameworks. |
-| [enterprise.md](./enterprise.md) | `Regime 2` (`$20M–$200M`) `H3–H5` economics, 3-axis SKUs, `ADD-CATALOG`, and Verified Autonomous Capacity. |
+| [enterprise.md](./enterprise.md) | Optional `Regime 2` (`$20M–$200M` ARR) `H3–H5` fleet control plane, 3-axis SKUs, `ADD-CATALOG`, and target revenue mix (`$185M–$190M` Act-1; `<= 8%` Act-2). |
 | `venture.md` (this doc) | Trinity 90/10 priority, `M0`–`M4` proof gates, angel economics, and bus-factor controls. |
 | [narrative.md](./narrative.md) | Trinity `90/10` stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers. |
 | [pitch.md](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` PDF export, and Wave 2 trigger rules. |
@@ -83,8 +85,9 @@ Three root gaps reduce angel-investor confidence across the Sharbh Trinity:
 
 ## Angel Capital Posture, Runway, and Bus Factor
 
-Sharbh operates without mandatory venture capital (`default-alive`: revenue or founder funds cover costs). Optional angel checks use standard equity or SAFE terms only when capital removes a verified enterprise bottleneck.
+Sharbh operates as a default-alive business in **Regime 1** (`$1M–$20M` ARR, [business.md](./business.md)), with an optional **Regime 2** (`$20M–$200M` ARR) scale-up gate in [enterprise.md](./enterprise.md). Revenue or founder funds cover operating cost. Sharbh welcomes selective operator-angels who accelerate `M0–M3` CISO design-partner introductions and enterprise distribution without growth mandates or `Apache-2.0` compromises.
 
+* **Asymmetric Sovereign Edge Option:** Act-1 `Sharbh` receives `90%` of R&D focus and `92%–95%` target ARR mix (`$185M–$190M` of `$200M` target per [enterprise.md](./enterprise.md)). Isolated zero-edge Labs (`Prangri` and `Shulni`) create a full-stack edge option for `512 MiB` ARM, industrial, and air-gapped terminals where Electron and Docker fail. Quarterly stop-loss gates protect Act-1 focus.
 * **Estimated `M0`–`M4` direct cash (`Target Model — Pre-Revenue Hypothesis`):** Incorporation, code-signing certificates, insurance, and legal kit follow [business.md](./business.md). `M4` hardware tests (`Pi Zero 2 W`, `RP2350`, and local GPU bench) budget under `$3,000`.
 * **Bus-factor controls:** Automated `cargo xtask` checks keep builds reproducible without tribal knowledge. Commercial contracts include source escrow per [business.md](./business.md). Revenue triggers a second-maintainer hire at three paid annual contracts.
 * **Ring-fenced Act-2 co-funding (`Sharbh Labs`):** Pre-`M4` accepts only passive `< $3k` hardware or bench grants. Post-`M2` and `M4` `Measured` pass, `$50k–$150k+` upstream-only `Apache-2.0` OEM/silicon target sponsorships fund dedicated Act-2 contractors and assessors in a ring-fenced ledger (`<= 10%` founder hours, zero `K-INV-15` Cargo edges).

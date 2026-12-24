@@ -2,30 +2,30 @@ schema_version: 1
 slides:
   - slide_id: "vision"
     duration_sec: 22
-    narration: "Sharbh is a local-first pure-Rust workspace for isolated code agents. It unifies terminal, editor, and fail-closed proxy inside one memory-safe runtime. Source code, prompts, and provider keys stay on your machine with zero accounts, zero default telemetry, and an Apache-2.0 core."
+    narration: "Sharbh is a zero-trust local policy proxy and pure-Rust runtime for code agents. Wrap Claude Code, Codex, OpenCode, or MCP tools first with zero raw keys and zero Docker. Expand naturally into one unified memory-safe workspace under an Apache-2.0 core."
     captions:
       - start_sec: 0
         end_sec: 7
-        text: "Sharbh is a local-first pure-Rust workspace for isolated code agents."
+        text: "Sharbh is a zero-trust policy proxy and Rust runtime for code agents."
       - start_sec: 7
         end_sec: 14
-        text: "It unifies terminal, editor, and proxy inside one runtime."
+        text: "Wrap Claude Code, Codex, OpenCode, and MCP with zero raw keys."
       - start_sec: 14
         end_sec: 22
-        text: "Code and keys stay local with zero accounts and an Apache-2.0 core."
+        text: "Zero Docker, zero accounts, and an Apache-2.0 core."
   - slide_id: "problem"
     duration_sec: 24
-    narration: "Today, teams stitch together Electron editors, Node scripts, and raw bearer keys. Ambient API tokens leak into child shells, idle browser editors hold hundreds of megabytes, and prompt-only rules fail against untrusted repositories. Regulated teams reject unsigned binaries and unverified agent runs."
+    narration: "Enterprises restrict or block code agents today because ambient API keys leak into child shells, prompt injection exploits untrusted repositories and MCP tools, and browser IDEs lack tamper-evident audit trails. Regulated security teams reject unsigned binaries and unverified agent runs."
     captions:
       - start_sec: 0
         end_sec: 8
-        text: "Teams stitch together Electron editors, Node scripts, and raw keys."
+        text: "Enterprises block code agents over secret leaks and weak audits."
       - start_sec: 8
         end_sec: 16
-        text: "Child shells leak tokens and prompt-only rules fail on untrusted repos."
+        text: "Prompt injection exploits untrusted repos, hooks, and MCP tools."
       - start_sec: 16
         end_sec: 24
-        text: "Regulated teams reject unsigned binaries and unverified runs."
+        text: "Security teams reject unsigned binaries and unverified runs."
   - slide_id: "architecture"
     duration_sec: 24
     narration: "Every agent tool call passes a single-hop Cedar policy gate, an OS sandbox using Landlock or Seatbelt, and a host credential proxy. Child processes never see raw provider API keys. Organization rules only tighten permissions, stay tamper-evident, and air-gap mode runs with zero external egress."
@@ -67,43 +67,43 @@ slides:
         text: "At 0.0.1, all figures remain unmeasured target budgets."
   - slide_id: "evidence"
     duration_sec: 24
-    narration: "Sharbh ships verifiable engineering rigor before claiming commercial traction. At version 0.0.1, revenue is zero, customers are zero, and incorporation awaits Pilot one Letter of Intent. Public tool audits, peer-reviewed citations, clean-room Apache-2.0 checks, and this zero-JS portal run automatically today."
+    narration: "Sharbh ships runnable security proofs before claiming commercial traction. At version 0.0.1, revenue is zero, customers are zero, and incorporation awaits Pilot one Letter of Intent. An offline four-layer containment drill verifies zero leaked canary bytes with signed DSSE evidence alongside public audits and this zero-JS portal."
     captions:
       - start_sec: 0
         end_sec: 8
         text: "At 0.0.1, revenue is zero and Sharbh is pre-incorporation."
       - start_sec: 8
         end_sec: 16
-        text: "Audits, citations, and Apache-2.0 checks run in CI today."
+        text: "Offline 4-layer drill proves zero canary bytes leaked and DSSE."
       - start_sec: 16
         end_sec: 24
-        text: "Entity formation awaits Pilot #1 Letter of Intent."
+        text: "Audits, Apache-2.0 checks, and zero-JS portal run live today."
   - slide_id: "business"
     duration_sec: 24
-    narration: "Individual developers keep the Apache-2.0 runtime free with zero accounts and zero telemetry. Regulated enterprises pay for signed air-gap bundles, reachability-triaged advisory feeds, and support SLAs. Sharbh adds zero token markup on bring-your-own keys or local open-weight models."
+    narration: "Individual developers keep the Apache-2.0 runtime free with zero accounts and zero telemetry. Regulated enterprises pay for the self-hosted fleet control plane: signed organization policies, two-of-three quorum approval, under-five-second emergency freeze, SOC 2 DSSE audit packs, and curated advisory feeds. Zero token markup on BYOK or local models."
     captions:
       - start_sec: 0
         end_sec: 8
         text: "Developers keep the Apache-2.0 runtime free with zero accounts."
       - start_sec: 8
         end_sec: 16
-        text: "Enterprises buy signed air-gap bundles, feeds, and SLAs."
+        text: "Enterprises buy fleet policy control, freeze, and SOC 2 evidence."
       - start_sec: 16
         end_sec: 24
         text: "Zero token markup on BYOK or local open-weight models."
   - slide_id: "gtm"
     duration_sec: 22
-    narration: "Staff engineers wrap existing coding agents with local worktrees and credential proxying, with zero editor lock-in. Security teams validate policy packs inside existing CI in under 15 minutes. That bottom-up workflow converts directly into annual self-hosted enterprise pilots."
+    narration: "Engineers wrap Claude Code, Codex, and OpenCode in minutes with zero editor lock-in. Security teams run the offline containment proof in under 60 seconds and test policy packs inside existing CI. That wedge converts directly into 90-day enterprise pilots and fleet-wide standardization."
     captions:
       - start_sec: 0
         end_sec: 7
-        text: "Engineers wrap existing agents with zero editor lock-in."
+        text: "Wrap Claude Code, Codex, and OpenCode with zero lock-in."
       - start_sec: 7
         end_sec: 15
-        text: "Security teams test policy packs in CI in under 15 minutes."
+        text: "Run offline proof and validate policy packs in CI."
       - start_sec: 15
         end_sec: 22
-        text: "Bottom-up adoption converts into self-hosted enterprise pilots."
+        text: "Convert into 90-day pilots and fleet standardization."
   - slide_id: "milestones"
     duration_sec: 22
     narration: "Every stage demands verified public output before scope expands. Milestone one delivers a runnable CLI and Cedar proxy with measured benchmarks. Milestone three targets three design-partner pilots with bounded support. Signed deck bundles ship on GitHub Releases outside Git history."
@@ -119,14 +119,14 @@ slides:
         text: "M3: three design-partner pilots; releases stay off Git."
   - slide_id: "labs"
     duration_sec: 24
-    narration: "Sharbh receives 90 percent focus and stays permanently in stable pure Rust. Sharbh Labs receives 10 percent under public stop-loss gates. Prangri targets 512 MiB edge boards, and Shulni researches systems languages. Zero Cargo dependency edges link either Lab wing back to Sharbh."
+    narration: "Sharbh receives 90 percent focus and stays permanently in stable pure Rust. As an asymmetric sovereign option, Prangri and Shulni target 512 MiB edge boards, embedded devices, and air-gapped industrial terminals where Electron cannot run. Zero Cargo edges and quarterly stop-loss gates protect core Sharbh."
     captions:
       - start_sec: 0
         end_sec: 8
-        text: "Sharbh receives 90 percent focus in stable pure Rust."
+        text: "Sharbh keeps 90 percent focus in stable pure Rust."
       - start_sec: 8
         end_sec: 16
-        text: "Prangri and Shulni run as isolated 10 percent Labs research."
+        text: "Prangri and Shulni unlock 512 MiB edge and industrial devices."
       - start_sec: 16
         end_sec: 24
-        text: "Zero Cargo edges link either Lab wing back to Sharbh."
+        text: "Zero Cargo edges and quarterly stop-loss gates protect Act-1."

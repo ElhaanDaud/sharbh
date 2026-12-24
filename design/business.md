@@ -33,6 +33,11 @@ Primary commercial revenue comes from a separate, self-hosted offering (`SharbhD
 
 An optional post-`v0.1.0` general availability (`GA`) convenience service, **Sharbh Gateway** (`SharbhDev/gateway`, [Dedicated Platforms](./platforms.md), [ADR-0014](../adr/0014-platforms.md)), stays outside this core enterprise model. It offers prepaid `metered` and quota-capped `pack` inference routing for teams that opt in. It never activates in `AirgapLocal` and never adds markup to Bring Your Own Key (`BYOK`) or local open-weight models. Launch of hosted Gateway operations requires a separate post-GA profit-and-loss brief.
 
+### Wedge-to-Control-Plane Commercial Arc
+
+* **Land wedge (`Apache-2.0` core):** Engineers wrap existing agents (`Claude Code`, `Codex`, `OpenCode`, and `MCP`) with zero editor migration and zero Docker. Offline `srx verify drill` proves 4-layer containment in under `60` seconds.
+* **Enterprise control plane (`SharbhDev/sharbh-enterprise`):** Paid tiers sell fleet governance rather than support SLAs alone. Phase 1 delivers Git/CI `OrgMdm` policy packs, signed `srx-advisory.db` feeds, and `SOC 2` `DSSE` evidence archives (`Regime 1`). Optional `Regime 2` ([Enterprise Architecture](./enterprise.md)) adds Customer-VPC `srx-control serve`, `<5s` emergency freeze, `2-of-3` policy quorum, `srx-oracle-pool`, and inline FinOps spend breakers.
+
 ### Strategic Document Ownership
 
 This document owns commercial strategy and keeps architecture, product-led growth (`PLG`), and wire contracts in their dedicated docs. See [design/README.md](./README.md) for the full design index.
