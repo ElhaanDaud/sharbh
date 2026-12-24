@@ -1936,7 +1936,7 @@ done\n",
         let approve_body = serde_json::to_vec(&PluginApproveReq {
             repo_root_hash_hex: "11".repeat(32),
             plugin_id: "demo/web-e2e".to_owned(),
-            bundle_cas_digest: digest,
+            bundle_cas_digest: digest.clone(),
             capability_set_sha256: format!("sha256:{}", "22".repeat(32)),
             signer_key_pin: None,
             approval_surface: SurfaceKind::Cli,
@@ -2130,6 +2130,55 @@ done\n",
         let _ = h.join();
         assert_eq!(obs_rev.status, 403, "{}", obs_rev.body);
 
+        let approve_payload = serde_json::json!({
+            "repo_root_hash_hex": "11".repeat(32),
+            "plugin_id": "demo/web-e2e",
+            "bundle_cas_digest": digest,
+            "capability_set_sha256": format!("sha256:{}", "cc".repeat(32)),
+        })
+        .to_string();
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_app = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/approve",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            &approve_payload,
+        );
+        let _ = h.join();
+        assert_eq!(obs_app.status, 403, "{}", obs_app.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_rm = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/remove",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            r#"{"plugin_id":"demo/web-e2e"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(obs_rm.status, 403, "{}", obs_rm.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_app = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/approve",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &approve_payload,
+        );
+        let _ = h.join();
+        assert_eq!(op_app.status, 200, "{}", op_app.body);
+
         let h = spawn_one_shot(Arc::clone(&server));
         let op_dis = send_http(
             addr,
@@ -2225,6 +2274,22 @@ done\n",
             "revoked plugin must fail closed on enable: {}",
             en_after_rev.body
         );
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_rm = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/remove",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"plugin_id":"demo/web-e2e"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(op_rm.status, 200, "{}", op_rm.body);
+        let op_rm_j: Value = serde_json::from_str(&op_rm.body).unwrap_or_default();
+        assert_eq!(op_rm_j["state"], "Purged");
 
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);

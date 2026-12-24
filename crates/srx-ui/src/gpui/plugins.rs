@@ -115,7 +115,9 @@ pub fn render_live_daemon_plugins_section(
                 ),
         );
     } else {
-        for p in &live.plugins {
+        let has_daemon = view.shell.daemon_state_dir().is_some();
+        let safe_mode = live.plugins_safe_mode;
+        for (idx, p) in live.plugins.iter().enumerate() {
             let state_col = match p.state {
                 PluginLifecycleState::Active => chrome.status_pass,
                 PluginLifecycleState::Quarantined | PluginLifecycleState::Revoked => {
@@ -131,52 +133,287 @@ pub fn render_live_daemon_plugins_section(
                 .chars()
                 .take(DIGEST_PREFIX_CHARS)
                 .collect();
-            col = col.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .p_2()
-                    .rounded_sm()
-                    .bg(rgba8(chrome.bg_elevated))
-                    .border_1()
-                    .border_color(rgba8(border))
-                    .text_xs()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_2()
+                .rounded_sm()
+                .bg(rgba8(chrome.bg_elevated))
+                .border_1()
+                .border_color(rgba8(border))
+                .text_xs()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgba8(chrome.fg_primary))
+                                .child(p.plugin_id.clone()),
+                        )
+                        .child(
+                            div()
+                                .px_1()
+                                .rounded_sm()
+                                .border_1()
+                                .border_color(rgba8(state_col))
+                                .text_color(rgba8(state_col))
+                                .child(p.state.as_str()),
+                        ),
+                )
+                .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+                    "{} · {} · CRL: {}",
+                    p.license_spdx,
+                    p.scope,
+                    p.crl_state.as_cedar_str()
+                )))
+                .child(
+                    div()
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child(format!("digest: {digest_short}")),
+                );
+            if !kiosk && has_daemon {
+                let mut actions = div().flex().flex_row().items_center().gap_1().pt_1();
+                if p.state == PluginLifecycleState::Active {
+                    let pid_dis = p.plugin_id.clone();
+                    let pid_rev = p.plugin_id.clone();
+                    actions =
+                        actions
                             .child(
                                 div()
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .id(SharedString::from(format!("plug-dis-{idx}")))
+                                    .px_2()
+                                    .py(gpui::px(2.0))
+                                    .rounded_sm()
+                                    .bg(rgba8(chrome.bg_recessed))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
                                     .text_color(rgba8(chrome.fg_primary))
-                                    .child(p.plugin_id.clone()),
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if let Some(dir) = this.shell.daemon_state_dir() {
+                                            match crate::daemon::UiDaemonBridge::new(dir)
+                                                .disable_plugin(&pid_dis)
+                                            {
+                                                Ok(r) => {
+                                                    this.status_message = format!(
+                                                        "Disabled plugin {} ({})",
+                                                        r.plugin_id,
+                                                        r.state.as_str()
+                                                    );
+                                                }
+                                                Err(e) => {
+                                                    this.status_message =
+                                                        format!("Disable plugin failed: {e}");
+                                                }
+                                            }
+                                            this.refresh_daemon();
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child("Disable"),
                             )
                             .child(
                                 div()
-                                    .px_1()
+                                    .id(SharedString::from(format!("plug-rev-{idx}")))
+                                    .px_2()
+                                    .py(gpui::px(2.0))
                                     .rounded_sm()
+                                    .bg(rgba8(chrome.bg_recessed))
                                     .border_1()
-                                    .border_color(rgba8(state_col))
-                                    .text_color(rgba8(state_col))
-                                    .child(p.state.as_str()),
-                            ),
-                    )
-                    .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
-                        "{} · {} · CRL: {}",
-                        p.license_spdx,
-                        p.scope,
-                        p.crl_state.as_cedar_str()
-                    )))
-                    .child(
+                                    .border_color(rgba8(chrome.status_fail))
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_color(rgba8(chrome.status_fail))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if let Some(dir) = this.shell.daemon_state_dir() {
+                                            match crate::daemon::UiDaemonBridge::new(dir)
+                                                .revoke_plugin(&pid_rev, "desktop-ui-revoke", 1)
+                                            {
+                                                Ok(r) => {
+                                                    this.status_message = format!(
+                                                        "Revoked plugin {} ({})",
+                                                        r.plugin_id,
+                                                        r.state.as_str()
+                                                    );
+                                                }
+                                                Err(e) => {
+                                                    this.status_message =
+                                                        format!("Revoke plugin failed: {e}");
+                                                }
+                                            }
+                                            this.refresh_daemon();
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child("Revoke"),
+                            );
+                } else if matches!(
+                    p.state,
+                    PluginLifecycleState::Disabled | PluginLifecycleState::Dormant
+                ) {
+                    if !safe_mode {
+                        let pid_en = p.plugin_id.clone();
+                        actions = actions.child(
+                            div()
+                                .id(SharedString::from(format!("plug-en-{idx}")))
+                                .px_2()
+                                .py(gpui::px(2.0))
+                                .rounded_sm()
+                                .bg(rgba8(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8(chrome.status_pass))
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_color(rgba8(chrome.status_pass))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if let Some(dir) = this.shell.daemon_state_dir() {
+                                        match crate::daemon::UiDaemonBridge::new(dir)
+                                            .enable_plugin(&pid_en)
+                                        {
+                                            Ok(r) => {
+                                                this.status_message = format!(
+                                                    "Enabled plugin {} ({})",
+                                                    r.plugin_id,
+                                                    r.state.as_str()
+                                                );
+                                            }
+                                            Err(e) => {
+                                                this.status_message =
+                                                    format!("Enable plugin failed: {e}");
+                                            }
+                                        }
+                                        this.refresh_daemon();
+                                        cx.notify();
+                                    }
+                                }))
+                                .child("Enable"),
+                        );
+                    }
+                    let pid_rev = p.plugin_id.clone();
+                    let pid_rm = p.plugin_id.clone();
+                    actions =
+                        actions
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("plug-rev-{idx}")))
+                                    .px_2()
+                                    .py(gpui::px(2.0))
+                                    .rounded_sm()
+                                    .bg(rgba8(chrome.bg_recessed))
+                                    .border_1()
+                                    .border_color(rgba8(chrome.status_fail))
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_color(rgba8(chrome.status_fail))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if let Some(dir) = this.shell.daemon_state_dir() {
+                                            match crate::daemon::UiDaemonBridge::new(dir)
+                                                .revoke_plugin(&pid_rev, "desktop-ui-revoke", 1)
+                                            {
+                                                Ok(r) => {
+                                                    this.status_message = format!(
+                                                        "Revoked plugin {} ({})",
+                                                        r.plugin_id,
+                                                        r.state.as_str()
+                                                    );
+                                                }
+                                                Err(e) => {
+                                                    this.status_message =
+                                                        format!("Revoke plugin failed: {e}");
+                                                }
+                                            }
+                                            this.refresh_daemon();
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child("Revoke"),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("plug-rm-{idx}")))
+                                    .px_2()
+                                    .py(gpui::px(2.0))
+                                    .rounded_sm()
+                                    .bg(rgba8(chrome.bg_recessed))
+                                    .border_1()
+                                    .border_color(rgba8(border))
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_color(rgba8(chrome.fg_secondary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if let Some(dir) = this.shell.daemon_state_dir() {
+                                            match crate::daemon::UiDaemonBridge::new(dir)
+                                                .remove_plugin(&pid_rm)
+                                            {
+                                                Ok(r) => {
+                                                    this.status_message = format!(
+                                                        "Removed plugin {} ({})",
+                                                        r.plugin_id,
+                                                        r.state.as_str()
+                                                    );
+                                                }
+                                                Err(e) => {
+                                                    this.status_message =
+                                                        format!("Remove plugin failed: {e}");
+                                                }
+                                            }
+                                            this.refresh_daemon();
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child("Remove"),
+                            );
+                } else if matches!(
+                    p.state,
+                    PluginLifecycleState::Revoked | PluginLifecycleState::Quarantined
+                ) {
+                    let pid_rm = p.plugin_id.clone();
+                    actions = actions.child(
                         div()
-                            .text_color(rgba8(chrome.fg_muted))
-                            .child(format!("digest: {digest_short}")),
-                    ),
-            );
+                            .id(SharedString::from(format!("plug-rm-{idx}")))
+                            .px_2()
+                            .py(gpui::px(2.0))
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_recessed))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(dir) = this.shell.daemon_state_dir() {
+                                    match crate::daemon::UiDaemonBridge::new(dir)
+                                        .remove_plugin(&pid_rm)
+                                    {
+                                        Ok(r) => {
+                                            this.status_message = format!(
+                                                "Removed plugin {} ({})",
+                                                r.plugin_id,
+                                                r.state.as_str()
+                                            );
+                                        }
+                                        Err(e) => {
+                                            this.status_message =
+                                                format!("Remove plugin failed: {e}");
+                                        }
+                                    }
+                                    this.refresh_daemon();
+                                    cx.notify();
+                                }
+                            }))
+                            .child("Remove"),
+                    );
+                }
+                card = card.child(actions);
+            }
+            col = col.child(card);
         }
     }
 

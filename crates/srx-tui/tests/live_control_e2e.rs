@@ -798,6 +798,20 @@ done\n",
             "revoked plugin must fail closed on enable"
         );
 
+        let before = app.chat_lines.len();
+        dispatch_submitted_line(
+            &mut app,
+            "/plugin remove acme/tui-live",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let after_remove = app.chat_lines[before..].join("\n");
+        assert!(
+            after_remove.contains("[plugin] removed id=acme/tui-live state=Purged"),
+            "after_remove={after_remove}"
+        );
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

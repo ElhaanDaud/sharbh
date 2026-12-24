@@ -1507,6 +1507,34 @@ mod unix {
         Ok(resp)
     }
 
+    pub fn remove_plugin(
+        state_dir: &Path,
+        plugin_id: &str,
+    ) -> Result<srx_proto::PluginActionResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(&srx_proto::PluginActionReq {
+            plugin_id: plugin_id.to_owned(),
+        })
+        .map_err(|e| WebError::BadRequest(format!("Invalid plugin remove payload: {e}")))?;
+        let mut resp: srx_proto::PluginActionResp =
+            call_json(&mut client, rpc_kind::PLUGIN_REMOVE, &body)?;
+        resp.plugin_id = sanitize_terminal_output(&resp.plugin_id);
+        Ok(resp)
+    }
+
+    pub fn approve_plugin(
+        state_dir: &Path,
+        req: &srx_proto::PluginApproveReq,
+    ) -> Result<srx_proto::PluginActionResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid plugin approve payload: {e}")))?;
+        let mut resp: srx_proto::PluginActionResp =
+            call_json(&mut client, rpc_kind::PLUGIN_APPROVE, &body)?;
+        resp.plugin_id = sanitize_terminal_output(&resp.plugin_id);
+        Ok(resp)
+    }
+
     fn map_market_rpc_err(err: WebError) -> WebError {
         match err {
             WebError::BadRequest(msg) => {
@@ -3655,6 +3683,42 @@ pub fn revoke_daemon_plugin(
     #[cfg(not(unix))]
     {
         let _ = (state_dir, plugin_id, reason, epoch);
+        Err(WebError::BadRequest(
+            "Daemon IPC is unavailable on this platform.".to_owned(),
+        ))
+    }
+}
+
+/// Removes (uninstalls and purges) an installed plugin over `srxd` IPC (`0x0F05`, `FF-169`).
+pub fn remove_daemon_plugin(
+    state_dir: &Path,
+    plugin_id: &str,
+) -> Result<srx_proto::PluginActionResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::remove_plugin(state_dir, plugin_id)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, plugin_id);
+        Err(WebError::BadRequest(
+            "Daemon IPC is unavailable on this platform.".to_owned(),
+        ))
+    }
+}
+
+/// Records a human repository plugin approval over `srxd` IPC (`0x0F06`, `FF-169`).
+pub fn approve_daemon_plugin(
+    state_dir: &Path,
+    req: &srx_proto::PluginApproveReq,
+) -> Result<srx_proto::PluginActionResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::approve_plugin(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
         Err(WebError::BadRequest(
             "Daemon IPC is unavailable on this platform.".to_owned(),
         ))

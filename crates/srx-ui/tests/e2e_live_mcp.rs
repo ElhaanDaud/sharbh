@@ -755,6 +755,11 @@ done\n",
             "revoked plugin must fail closed on enable"
         );
 
+        let rm = bridge
+            .remove_plugin("acme/ui-live")
+            .unwrap_or_else(|e| panic!("remove_plugin: {e}"));
+        assert_eq!(rm.state, srx_proto::PluginLifecycleState::Purged);
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

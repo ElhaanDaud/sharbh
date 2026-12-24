@@ -2,32 +2,32 @@
 
 use crate::daemon::{
     DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, add_daemon_diff_comment,
-    apply_daemon_learn, approve_daemon_pair, archive_daemon_thread, auth_daemon_provider,
-    browser_daemon_act, browser_daemon_add_to_chat, browser_daemon_logs, browser_daemon_navigate,
-    browser_daemon_open, browser_daemon_snapshot, call_daemon_mcp_tool, commit_daemon_worktree,
-    compact_daemon_chat, create_daemon_chat_session, create_daemon_pair, create_daemon_run,
-    create_daemon_schedule, create_daemon_thread, create_daemon_thread_checkpoint,
-    create_daemon_worktree, decide_daemon_approval, delete_daemon_chat, delete_daemon_schedule,
-    disable_daemon_plugin, dispatch_daemon_work, draft_daemon_learn, draft_daemon_worktree_pr,
-    enable_daemon_plugin, explain_daemon_plugin, export_daemon_chat, fetch_daemon_usage,
-    fetch_daemon_worktree_diff, fork_daemon_session, get_daemon_chat_session, get_daemon_plan_item,
-    get_daemon_settings, grant_daemon_mcp_tool, handoff_daemon_thread, interrupt_daemon_chat,
-    kill_daemon_session, kill_daemon_subagent, list_daemon_chat_sessions,
-    list_daemon_customizations, list_daemon_diff_comments, list_daemon_gates, list_daemon_machines,
-    list_daemon_marketplace_shards, list_daemon_pairs, list_daemon_plan_items,
-    list_daemon_plugin_slots, list_daemon_plugins, list_daemon_schedules, list_daemon_subagents,
-    list_daemon_thread_checkpoints, list_daemon_thread_queue, list_daemon_threads,
-    manage_daemon_machine, message_daemon_subagent, mutate_daemon_plan, push_daemon_thread_queue,
-    push_daemon_worktree, query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
-    query_daemon_swarm_events, read_daemon_session, remove_daemon_worktree, resolve_daemon_gate,
-    revert_daemon_chat, revert_daemon_thread_checkpoint, revoke_daemon_mcp_tool,
-    revoke_daemon_pair, revoke_daemon_plugin, run_daemon_mcp_probe, run_daemon_relay_probe,
-    run_daemon_schedule_now, run_daemon_verify_self_test, sanitize_terminal_output,
-    search_daemon_marketplace, send_daemon_chat_prompt, spawn_daemon_session,
-    spawn_daemon_subagent, start_daemon_loop, stream_daemon_swarm_events,
-    switch_daemon_thread_model, sync_daemon_pins, toggle_daemon_schedule, update_daemon_run,
-    update_daemon_settings, update_daemon_worktree_card, voice_daemon_session,
-    write_daemon_session,
+    apply_daemon_learn, approve_daemon_pair, approve_daemon_plugin, archive_daemon_thread,
+    auth_daemon_provider, browser_daemon_act, browser_daemon_add_to_chat, browser_daemon_logs,
+    browser_daemon_navigate, browser_daemon_open, browser_daemon_snapshot, call_daemon_mcp_tool,
+    commit_daemon_worktree, compact_daemon_chat, create_daemon_chat_session, create_daemon_pair,
+    create_daemon_run, create_daemon_schedule, create_daemon_thread,
+    create_daemon_thread_checkpoint, create_daemon_worktree, decide_daemon_approval,
+    delete_daemon_chat, delete_daemon_schedule, disable_daemon_plugin, dispatch_daemon_work,
+    draft_daemon_learn, draft_daemon_worktree_pr, enable_daemon_plugin, explain_daemon_plugin,
+    export_daemon_chat, fetch_daemon_usage, fetch_daemon_worktree_diff, fork_daemon_session,
+    get_daemon_chat_session, get_daemon_plan_item, get_daemon_settings, grant_daemon_mcp_tool,
+    handoff_daemon_thread, interrupt_daemon_chat, kill_daemon_session, kill_daemon_subagent,
+    list_daemon_chat_sessions, list_daemon_customizations, list_daemon_diff_comments,
+    list_daemon_gates, list_daemon_machines, list_daemon_marketplace_shards, list_daemon_pairs,
+    list_daemon_plan_items, list_daemon_plugin_slots, list_daemon_plugins, list_daemon_schedules,
+    list_daemon_subagents, list_daemon_thread_checkpoints, list_daemon_thread_queue,
+    list_daemon_threads, manage_daemon_machine, message_daemon_subagent, mutate_daemon_plan,
+    push_daemon_thread_queue, push_daemon_worktree, query_daemon_mcp_grants,
+    query_daemon_mcp_status, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
+    remove_daemon_plugin, remove_daemon_worktree, resolve_daemon_gate, revert_daemon_chat,
+    revert_daemon_thread_checkpoint, revoke_daemon_mcp_tool, revoke_daemon_pair,
+    revoke_daemon_plugin, run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
+    run_daemon_verify_self_test, sanitize_terminal_output, search_daemon_marketplace,
+    send_daemon_chat_prompt, spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop,
+    stream_daemon_swarm_events, switch_daemon_thread_model, sync_daemon_pins,
+    toggle_daemon_schedule, update_daemon_run, update_daemon_settings, update_daemon_worktree_card,
+    voice_daemon_session, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::market::{
@@ -6950,6 +6950,167 @@ fn dispatch(
                 }
             }
         }
+        ("POST", "/api/v1/daemon/plugins/approve") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_plugin_approve",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can approve plugins.".to_owned(),
+                ));
+            }
+            let parsed: Result<PluginApproveApiReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid plugin approve JSON: {e}")));
+            match parsed.and_then(|body| {
+                if !is_valid_plugin_id_param(&body.plugin_id) {
+                    return Err(WebError::BadRequest("Invalid plugin_id.".to_owned()));
+                }
+                if !is_lower_hex_64(&body.repo_root_hash_hex) {
+                    return Err(WebError::BadRequest(
+                        "Invalid repo_root_hash_hex; expected 64 lowercase hex chars.".to_owned(),
+                    ));
+                }
+                if !body
+                    .bundle_cas_digest
+                    .strip_prefix("blake3:")
+                    .is_some_and(is_lower_hex_64)
+                {
+                    return Err(WebError::BadRequest(
+                        "Invalid bundle_cas_digest; expected blake3:<64hex>.".to_owned(),
+                    ));
+                }
+                if !body
+                    .capability_set_sha256
+                    .strip_prefix("sha256:")
+                    .is_some_and(is_lower_hex_64)
+                {
+                    return Err(WebError::BadRequest(
+                        "Invalid capability_set_sha256; expected sha256:<64hex>.".to_owned(),
+                    ));
+                }
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                let req = srx_proto::PluginApproveReq {
+                    repo_root_hash_hex: body.repo_root_hash_hex,
+                    plugin_id: body.plugin_id,
+                    bundle_cas_digest: body.bundle_cas_digest,
+                    capability_set_sha256: body.capability_set_sha256,
+                    signer_key_pin: body.signer_key_pin,
+                    approval_surface: srx_proto::SurfaceKind::Web,
+                    approved_by: "web-operator".to_owned(),
+                    principal_kind: "User".to_owned(),
+                };
+                approve_daemon_plugin(sd, &req)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_plugin_approve",
+                        &session.role,
+                        &resp.plugin_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_plugin_approve",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/plugins/remove") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_plugin_remove",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can remove plugins.".to_owned(),
+                ));
+            }
+            let parsed: Result<PluginToggleApiReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid plugin remove JSON: {e}")));
+            match parsed.and_then(|body| {
+                if !is_valid_plugin_id_param(&body.plugin_id) {
+                    return Err(WebError::BadRequest("Invalid plugin_id.".to_owned()));
+                }
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                remove_daemon_plugin(sd, &body.plugin_id)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_plugin_remove",
+                        &session.role,
+                        &resp.plugin_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_plugin_remove",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
         ("GET", "/api/v1/daemon/mcp/status") => {
             let Some(token) = bearer_token(&req.headers) else {
                 return HttpResponse::err_json(&WebError::Unauthorized(
@@ -10834,6 +10995,21 @@ struct PluginRevokeApiReq {
     reason: String,
     #[serde(default = "default_plugin_revoke_epoch")]
     epoch: u64,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PluginApproveApiReq {
+    repo_root_hash_hex: String,
+    plugin_id: String,
+    bundle_cas_digest: String,
+    capability_set_sha256: String,
+    #[serde(default)]
+    signer_key_pin: Option<String>,
+}
+
+fn is_lower_hex_64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn is_valid_plugin_id_param(plugin_id: &str) -> bool {

@@ -1317,6 +1317,24 @@ pub fn dispatch_submitted_line(
                                 app.push_chat_line(&format!("[plugin] {}", app.scrub_text(&e)))
                             }
                         }
+                    } else if let Some(id) = arg
+                        .as_deref()
+                        .and_then(|s| s.strip_prefix("remove "))
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        match b.remove_plugin(id) {
+                            Ok(resp) => {
+                                let pid = app.scrub_text(&resp.plugin_id);
+                                app.push_chat_line(&format!(
+                                    "[plugin] removed id={pid} state={}",
+                                    resp.state.as_str()
+                                ));
+                            }
+                            Err(e) => {
+                                app.push_chat_line(&format!("[plugin] {}", app.scrub_text(&e)))
+                            }
+                        }
                     } else {
                         match b.list_plugins() {
                             Ok(resp) => {

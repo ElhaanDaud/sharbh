@@ -416,6 +416,65 @@ impl UiDaemonBridge {
         ))
     }
 
+    /// Removes (uninstalls and purges) an installed plugin over `srxd` IPC (`0x0F05`, `FF-169`).
+    #[cfg(unix)]
+    pub fn remove_plugin(
+        &self,
+        plugin_id: &str,
+    ) -> Result<srx_proto::PluginActionResp, SurfaceError> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| SurfaceError::Platform(format!("connect srxd failed: {e}")))?;
+        let body = serde_json::to_vec(&srx_proto::PluginActionReq {
+            plugin_id: plugin_id.to_owned(),
+        })
+        .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_REMOVE, body)
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| SurfaceError::Platform(format!("invalid PLUGIN_REMOVE JSON: {e}")))
+    }
+
+    /// Returns a platform error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn remove_plugin(
+        &self,
+        _plugin_id: &str,
+    ) -> Result<srx_proto::PluginActionResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "daemon IPC unavailable on this platform".to_owned(),
+        ))
+    }
+
+    /// Records a human repository plugin approval over `srxd` IPC (`0x0F06`, `FF-169`).
+    #[cfg(unix)]
+    pub fn approve_plugin(
+        &self,
+        req: &srx_proto::PluginApproveReq,
+    ) -> Result<srx_proto::PluginActionResp, SurfaceError> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| SurfaceError::Platform(format!("connect srxd failed: {e}")))?;
+        let body = serde_json::to_vec(req).map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_APPROVE, body)
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| SurfaceError::Platform(format!("invalid PLUGIN_APPROVE JSON: {e}")))
+    }
+
+    /// Returns a platform error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn approve_plugin(
+        &self,
+        _req: &srx_proto::PluginApproveReq,
+    ) -> Result<srx_proto::PluginActionResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "daemon IPC unavailable on this platform".to_owned(),
+        ))
+    }
+
     /// Searches verified marketplace snapshots or display shards over `srxd` IPC (`0x0F81`).
     #[cfg(unix)]
     pub fn search_marketplace(
