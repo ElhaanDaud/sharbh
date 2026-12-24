@@ -111,10 +111,9 @@ pub fn display_target_budget_us(refresh_mhz: u32) -> u64 {
     srx_kit::target_budget_us(refresh_mhz)
 }
 
-/// Verifies Zone-0 chrome foreground/background tokens stay strictly opaque (`a == 255`)
-/// and composite identically over `#FFFFFF` and `#FF00FF`.
+/// Verifies Zone-0 chrome and SafetyCapsule tokens stay strictly opaque (`a == 255`)
+/// and composite identically over `#FFFFFF` and `#FF00FF` in standard and `cvd_safe` states.
 pub fn verify_zone0_pixel_invariance(theme_id: ThemeId) -> Result<(), DriveError> {
-    let chrome = srx_icons::theme::spec_for(theme_id, false).chrome();
     let composite_rgb = |fg: srx_icons::theme::Rgba8, bg: [u8; 3]| -> [u8; 3] {
         let a = u16::from(fg.a);
         let inv = 255u16.saturating_sub(a);
@@ -124,29 +123,40 @@ pub fn verify_zone0_pixel_invariance(theme_id: ThemeId) -> Result<(), DriveError
             ((u16::from(fg.b) * a + u16::from(bg[2]) * inv) / 255) as u8,
         ]
     };
-    let tokens = [
-        ("bg_canvas", chrome.bg_canvas),
-        ("bg_elevated", chrome.bg_elevated),
-        ("bg_recessed", chrome.bg_recessed),
-        ("fg_primary", chrome.fg_primary),
-        ("fg_secondary", chrome.fg_secondary),
-        ("accent_primary", chrome.accent_primary),
-    ];
-    for (name, tok) in tokens {
-        if tok.a != 255 {
-            return Err(DriveError::Codec(format!(
-                "zone0 token {name} in theme {} is not opaque (a={})",
-                theme_id.slug(),
-                tok.a
-            )));
-        }
-        let over_white = composite_rgb(tok, [255, 255, 255]);
-        let over_magenta = composite_rgb(tok, [255, 0, 255]);
-        if over_white != over_magenta {
-            return Err(DriveError::Codec(format!(
-                "zone0 token {name} in theme {} varies across backdrops",
-                theme_id.slug()
-            )));
+    for cvd_safe in [false, true] {
+        let spec = srx_icons::theme::spec_for(theme_id, cvd_safe);
+        let chrome = spec.chrome();
+        let safety = spec.safety();
+        let tokens = [
+            ("bg_canvas", chrome.bg_canvas),
+            ("bg_elevated", chrome.bg_elevated),
+            ("bg_recessed", chrome.bg_recessed),
+            ("fg_primary", chrome.fg_primary),
+            ("fg_secondary", chrome.fg_secondary),
+            ("accent_primary", chrome.accent_primary),
+            ("safety.cedar.bg", safety.cedar.bg()),
+            ("safety.cedar.fg", safety.cedar.fg()),
+            ("safety.cedar.border", safety.cedar.border()),
+            ("safety.tv_readonly.bg", safety.tv_readonly.bg()),
+            ("safety.tv_readonly.fg", safety.tv_readonly.fg()),
+            ("safety.tv_readonly.border", safety.tv_readonly.border()),
+        ];
+        for (name, tok) in tokens {
+            if tok.a != 255 {
+                return Err(DriveError::Codec(format!(
+                    "zone0 token {name} in theme {} (cvd_safe={cvd_safe}) is not opaque (a={})",
+                    theme_id.slug(),
+                    tok.a
+                )));
+            }
+            let over_white = composite_rgb(tok, [255, 255, 255]);
+            let over_magenta = composite_rgb(tok, [255, 0, 255]);
+            if over_white != over_magenta {
+                return Err(DriveError::Codec(format!(
+                    "zone0 token {name} in theme {} (cvd_safe={cvd_safe}) varies across backdrops",
+                    theme_id.slug()
+                )));
+            }
         }
     }
     Ok(())
