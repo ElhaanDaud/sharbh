@@ -946,7 +946,7 @@ pub fn parse_swarm_slash_command(
     }
     if input
         .chars()
-        .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
+        .any(|c| c.is_control() || crate::secret_compat::is_bidi_or_invisible_control(c))
     {
         return Err(SurfaceError::Platform(
             "slash command contains forbidden control or bidi characters".to_owned(),
@@ -955,10 +955,10 @@ pub fn parse_swarm_slash_command(
     if let Some((alias, expanded)) = &expanded_from_alias
         && (alias
             .chars()
-            .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
+            .any(|c| c.is_control() || crate::secret_compat::is_bidi_or_invisible_control(c))
             || expanded
                 .chars()
-                .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c)))
+                .any(|c| c.is_control() || crate::secret_compat::is_bidi_or_invisible_control(c)))
     {
         return Err(SurfaceError::Platform(
             "expanded alias contains forbidden control or bidi characters".to_owned(),

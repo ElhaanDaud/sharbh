@@ -25,7 +25,7 @@ undocumented_unsafe_blocks = "deny"
 [dependencies]
 srx-proto.workspace = true
 srx-policy.workspace = true
-srx-kit.workspace = true
+srx-kit = { workspace = true, default-features = false, features = ["std"] }
 ed25519-dalek.workspace = true
 ring = "0.17"
 serde = { workspace = true, features = ["std"] }

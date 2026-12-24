@@ -4,6 +4,7 @@
 
 pub mod companion;
 pub mod ffi;
+pub mod frames;
 pub mod security;
 pub mod types;
 pub mod x25519;
@@ -28,6 +29,13 @@ pub use ffi::{
     SRX_MOBILE_ERR_INVALID_ARG, SRX_MOBILE_ERR_INVALID_HANDLE, SRX_MOBILE_ERR_PANIC, SRX_MOBILE_OK,
     srx_abi_version, srx_mobile_create, srx_mobile_destroy, srx_mobile_free_buf,
     srx_mobile_last_error, srx_mobile_lifecycle, srx_mobile_poll_event, srx_mobile_send_frame,
+};
+pub use frames::{
+    EDITOR_ERR_CAPACITY, EDITOR_ERR_INVALID_ARG, EDITOR_ERR_REV_MISMATCH,
+    EDITOR_ERR_SECRET_BLOCKED, EDITOR_ERR_UNKNOWN_DOC, EditorFrameRequest, EditorFrameResponse,
+    EditorViewportDiff, MAX_EDITOR_FRAME_DOC_ID_BYTES, MAX_EDITOR_FRAME_MACRO_NAME_BYTES,
+    MAX_EDITOR_FRAME_OP_BYTES, MAX_EDITOR_FRAME_PATH_BYTES, MAX_EDITOR_FRAME_QUERY_BYTES,
+    MAX_EDITOR_OPEN_DOCS, MAX_EDITOR_VIEWPORT_LINES, MobileEditorFrameState,
 };
 pub use security::{
     ApprovalVerifier, EXT_TLV_MUST_UNDERSTAND, ExtTlvEntry, MAX_APPROVAL_TTL_NS,

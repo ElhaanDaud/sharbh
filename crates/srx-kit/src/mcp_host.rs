@@ -96,7 +96,7 @@ impl McpAppManifest {
             || proto
                 .title
                 .chars()
-                .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
+                .any(|c| c.is_control() || crate::secret_compat::is_bidi_or_invisible_control(c))
         {
             return Err(SurfaceError::Platform(
                 "widget title is empty, oversized, or contains unsafe characters".to_owned(),
@@ -154,7 +154,7 @@ fn validate_fallback_text(text: &str, max_bytes: usize) -> Result<(), SurfaceErr
     if text.len() > max_bytes
         || text
             .chars()
-            .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
+            .any(|c| c.is_control() || crate::secret_compat::is_bidi_or_invisible_control(c))
     {
         return Err(SurfaceError::Platform(
             "widget fallback node contains invalid or oversized text".to_owned(),
@@ -224,7 +224,7 @@ fn validate_widget_uri(uri: &str) -> Result<(), SurfaceError> {
         return Err(invalid());
     }
     if uri.chars().any(|c| {
-        c.is_control() || crate::overlay::is_bidi_or_invisible_control(c) || c.is_whitespace()
+        c.is_control() || crate::secret_compat::is_bidi_or_invisible_control(c) || c.is_whitespace()
     }) || uri.bytes().any(|b| matches!(b, b'\\' | b'?' | b'#' | b'@'))
     {
         return Err(invalid());
@@ -281,7 +281,7 @@ impl McpAppHost for DefaultMcpAppHost {
             || manifest
                 .title
                 .chars()
-                .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
+                .any(|c| c.is_control() || crate::secret_compat::is_bidi_or_invisible_control(c))
         {
             return Err(SurfaceError::Platform(
                 "widget manifest title invalid".to_owned(),
@@ -302,7 +302,7 @@ impl McpAppHost for DefaultMcpAppHost {
             || mime.len() > MAX_WIDGET_MIME_BYTES
             || mime.chars().any(|c| {
                 c.is_control()
-                    || crate::overlay::is_bidi_or_invisible_control(c)
+                    || crate::secret_compat::is_bidi_or_invisible_control(c)
                     || c == '<'
                     || c == '>'
             })
@@ -518,7 +518,7 @@ fn sanitize_single_line(s: &str) -> String {
     for ch in s.chars() {
         if ch == '\r' || ch == '\n' {
             out.push(' ');
-        } else if !ch.is_control() && !crate::overlay::is_bidi_or_invisible_control(ch) {
+        } else if !ch.is_control() && !crate::secret_compat::is_bidi_or_invisible_control(ch) {
             out.push(ch);
         }
     }
@@ -532,7 +532,7 @@ impl UiTelemetrySink for SrxCapRing {
         {
             return;
         }
-        let stripped_category = crate::overlay::strip_unsafe_before_redact(&event.category);
+        let stripped_category = crate::secret_compat::strip_unsafe_before_redact(&event.category);
         let (clean_category, _) = self.secrets.redact(&stripped_category);
         let mut single_category = sanitize_single_line(&clean_category);
         if matches!(
@@ -542,7 +542,7 @@ impl UiTelemetrySink for SrxCapRing {
             single_category = self.secrets.redact(&single_category).0;
         }
         event.category = single_category;
-        let stripped_detail = crate::overlay::strip_unsafe_before_redact(&event.detail);
+        let stripped_detail = crate::secret_compat::strip_unsafe_before_redact(&event.detail);
         let (clean_detail, _) = self.secrets.redact(&stripped_detail);
         let mut single_detail = sanitize_single_line(&clean_detail);
         if matches!(

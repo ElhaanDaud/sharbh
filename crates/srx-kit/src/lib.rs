@@ -12,19 +12,25 @@ pub mod i18n;
 pub mod mcp_host;
 pub mod mesh;
 pub mod morph;
+#[cfg(feature = "editor")]
 pub mod overlay;
+#[cfg(feature = "editor")]
 pub mod palette;
+#[cfg(feature = "editor")]
 pub mod part;
 pub mod plan;
 mod secret_compat;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "editor"))]
 pub mod sublime;
 pub mod term_import;
 pub mod tv;
 pub mod types;
+#[cfg(feature = "editor")]
 pub mod vscode_import;
+#[cfg(feature = "editor")]
 pub mod workbench;
 pub mod workspace_layout;
+#[cfg(feature = "editor")]
 pub mod zed_config;
 
 pub use airgap::{
@@ -72,6 +78,7 @@ pub use morph::{
     TierRange, WINDOW_MS, YieldSignal, format_golden_vectors_yaml, resolve_backdrop_vibrancy,
     target_budget_us,
 };
+#[cfg(feature = "editor")]
 pub use overlay::{
     A11Y_MAX_INTERACTIVE_FLUSH_US, A11Y_MAX_INTERVAL_MS, A11Y_MAX_STREAM_HZ, A11Y_MIN_INTERVAL_MS,
     A11Y_MIN_STREAM_HZ, A11yAdapter, A11yLatencyBudget, A11yLatencyReport, A11ySemanticBlock,
@@ -82,7 +89,9 @@ pub use overlay::{
     PendingChord, RenderBudget, RenderGuard, SafetyCapsuleLock, TabArbitrationPolicy, TabOwner,
     ThrottledA11yAdapter, UiIntent, Unbind, resolve_tab,
 };
+#[cfg(feature = "editor")]
 pub use palette::{ActionEntry, CommandPalette, DEFAULT_PALETTE_LIMIT, builtin_actions};
+#[cfg(feature = "editor")]
 pub use part::{
     FocusRegionRing, PART_PANE_ID_BASE, PART_REGION_COUNT, PartFlushReport, PartRegion,
     PartViewHost, RovingTabIndex,
@@ -96,7 +105,7 @@ pub use plan::{
 pub use srx_proto::{
     MAX_UI_SLOT_NODES, MAX_UI_SLOT_PAYLOAD_BYTES, MAX_UI_SLOT_TEXT_BYTES, UiSlotNode, UiSlotTree,
 };
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "editor"))]
 pub use sublime::{
     ImportReport, MAX_SUBLIME_ENTRIES, MAX_SUBLIME_IMPORT_BYTES, MAX_SUBLIME_JSON_DEPTH,
     SublimeImportError, import_sublime_keymap_jsonc, import_sublime_macro_jsonc,
@@ -126,6 +135,7 @@ pub use types::{
     WorkspaceMode, WorkspaceSettingsModel, classify_hunk_risk, format_ambient_usage_badge,
     parse_swarm_slash_command,
 };
+#[cfg(feature = "editor")]
 pub use vscode_import::{
     ChordCaptureState, ImportedVsCodeKeybinding, ImportedVsCodeSettings, ImportedVsCodeTheme,
     KeybindingEditorModel, KeybindingEditorRow, MAX_IMPORTED_KEYBINDINGS,
@@ -133,6 +143,7 @@ pub use vscode_import::{
     SettingValue, SettingsSearchModel, import_vscode_keybindings_jsonc,
     import_vscode_settings_jsonc, import_vscode_theme_jsonc,
 };
+#[cfg(feature = "editor")]
 pub use workbench::{
     BottomPanelState, BottomPanelTab, BreadcrumbItem, BreadcrumbKind, BreadcrumbTrail,
     CenteredLayoutState, ContextMenuState, EditorGrid, EditorGroup, EditorGroupId, EditorTab,
@@ -146,6 +157,7 @@ pub use workspace_layout::{
     MAX_MULTI_SELECT_TABS_TUI, MAX_PANES, MAX_SPLIT_DEPTH, MAX_TABS_PER_PANE, PaneGroup,
     PaneSplitAxis, SplitNode, WorkspaceSplitState, toggle_multi_select_tab,
 };
+#[cfg(feature = "editor")]
 pub use zed_config::{
     ImportedZedDebugConfigs, ImportedZedSettings, ImportedZedThemeFamily, MAX_ZED_CONFIG_BYTES,
     MAX_ZED_DEBUG_CONFIGS, MAX_ZED_KEYBINDINGS, MAX_ZED_SNIPPETS, MAX_ZED_TAB_SIZE,

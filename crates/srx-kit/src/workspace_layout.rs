@@ -586,6 +586,7 @@ impl WorkspaceSplitState {
     }
 
     /// Builds a [`WorkspaceSplitState`] seeded from an existing [`crate::workbench::EditorGrid`].
+    #[cfg(feature = "editor")]
     pub fn from_editor_grid(grid: &crate::workbench::EditorGrid) -> Self {
         let mut ws = Self::new();
         let mut first = true;

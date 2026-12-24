@@ -9,8 +9,9 @@ authors.workspace = true
 description = "Headless wasm32-clean UI models, LayoutTree, breakpoints, TV grid, plan DAG, MCP host, and srxcap."
 
 [features]
-default = ["std"]
+default = ["std", "editor"]
 std = ["srx-proto/std"]
+editor = ["dep:srx-editor"]
 
 [lints]
 workspace = true
@@ -18,7 +19,7 @@ workspace = true
 [dependencies]
 srx-proto = { workspace = true, default-features = false }
 srx-icons = { workspace = true, default-features = false }
-srx-editor = { workspace = true, default-features = false }
+srx-editor = { workspace = true, default-features = false, optional = true }
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
 sha2 = { workspace = true, features = ["std"] }

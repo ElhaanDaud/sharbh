@@ -566,10 +566,12 @@ impl OfflineDraftQueue {
             return Err(MobileError::InvalidSignature);
         }
         if body.len() > MAX_DRAFT_BODY_BYTES {
+            let bytes = body.len();
             body.zeroize();
-            return Err(MobileError::Codec(
-                "offline draft exceeds body cap".to_owned(),
-            ));
+            return Err(MobileError::DraftTooLarge {
+                bytes,
+                max_bytes: MAX_DRAFT_BODY_BYTES,
+            });
         }
         let mut stripped = strip_obfuscation(&body);
         let has_secret = matches!(
@@ -741,9 +743,10 @@ impl OfflineDraftQueue {
                 return Err(MobileError::NonceReplayed);
             }
             if draft.body.len() > MAX_DRAFT_BODY_BYTES {
-                return Err(MobileError::Codec(
-                    "offline draft exceeds body cap".to_owned(),
-                ));
+                return Err(MobileError::DraftTooLarge {
+                    bytes: draft.body.len(),
+                    max_bytes: MAX_DRAFT_BODY_BYTES,
+                });
             }
             let mut stripped = strip_obfuscation(&draft.body);
             let has_secret = matches!(

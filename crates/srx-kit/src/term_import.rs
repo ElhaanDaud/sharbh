@@ -113,7 +113,7 @@ fn is_unsafe_key(key: &str) -> bool {
 fn contains_shell_subst(val: &str) -> bool {
     let stripped: String = val
         .chars()
-        .filter(|c| !crate::overlay::is_bidi_or_invisible_control(*c))
+        .filter(|c| !crate::secret_compat::is_bidi_or_invisible_control(*c))
         .collect();
     let check = |s: &str| {
         s.contains("$(")
@@ -143,7 +143,7 @@ fn clean_str(val: &str) -> Option<String> {
     if trimmed.is_empty()
         || trimmed
             .chars()
-            .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
+            .any(|c| c.is_control() || crate::secret_compat::is_bidi_or_invisible_control(c))
     {
         None
     } else {
@@ -193,7 +193,7 @@ pub fn import_terminal_config(
                 let sanitized: String = key
                     .chars()
                     .filter(|c| {
-                        !c.is_control() && !crate::overlay::is_bidi_or_invisible_control(*c)
+                        !c.is_control() && !crate::secret_compat::is_bidi_or_invisible_control(*c)
                     })
                     .take(64)
                     .collect();

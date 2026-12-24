@@ -131,6 +131,8 @@ pub enum MobileError {
     PushBoxTooLarge { bytes: usize },
     #[error("protocol version mismatch")]
     VersionMismatch,
+    #[error("offline draft exceeds {max_bytes}-byte limit: {bytes} bytes")]
+    DraftTooLarge { bytes: usize, max_bytes: usize },
     #[error("outbound draft contains a secret")]
     SecretBlocked,
     #[error("codec error: {0}")]
@@ -223,6 +225,9 @@ pub enum MobileRequest {
         include_tombstone: bool,
         limit: u16,
     },
+    EditorFrame {
+        frame: crate::frames::EditorFrameRequest,
+    },
 }
 
 /// Coarse response envelope returned by `srx_mobile_send_frame`.
@@ -270,14 +275,25 @@ pub enum MobileResponse {
     MarketplaceSearchResult {
         page: MobileMarketplacePage,
     },
+    EditorFrameReply {
+        response: crate::frames::EditorFrameResponse,
+        viewport: Option<crate::frames::EditorViewportDiff>,
+    },
 }
 
 /// Event emitted to host UIs via `srx_mobile_poll_event`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum MobileEvent {
-    LifecycleChanged { phase: LifecyclePhase },
-    ApprovalReady { request_id: [u8; 16] },
+    LifecycleChanged {
+        phase: LifecyclePhase,
+    },
+    ApprovalReady {
+        request_id: [u8; 16],
+    },
+    EditorViewportUpdated {
+        diff: crate::frames::EditorViewportDiff,
+    },
     NetworkResetRequired,
     SuspendedCleanly,
 }

@@ -16,7 +16,7 @@ workspace = true
 
 [dependencies]
 srx-proto = { workspace = true, default-features = false }
-srx-kit = { workspace = true, default-features = false }
+srx-kit = { workspace = true, default-features = false, features = ["editor"] }
 srx-editor = { workspace = true, default-features = false }
 srx-icons = { workspace = true, default-features = false }
 serde = { workspace = true, features = ["std"] }

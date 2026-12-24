@@ -420,7 +420,7 @@ pub fn sanitize_mermaid_block(raw: &str) -> Result<String, SurfaceError> {
     let mut kept = Vec::new();
     for line in raw.lines() {
         if line.chars().any(|c| {
-            (c.is_control() && c != '\t') || crate::overlay::is_bidi_or_invisible_control(c)
+            (c.is_control() && c != '\t') || crate::secret_compat::is_bidi_or_invisible_control(c)
         }) {
             continue;
         }
@@ -790,7 +790,9 @@ impl PlanProposalReviewModel {
         fn sanitize_inline(raw: &str, max_chars: usize) -> String {
             let clean: String = raw
                 .chars()
-                .filter(|c| !c.is_control() && !crate::overlay::is_bidi_or_invisible_control(*c))
+                .filter(|c| {
+                    !c.is_control() && !crate::secret_compat::is_bidi_or_invisible_control(*c)
+                })
                 .collect();
             let trimmed = clean.trim();
             if trimmed.chars().count() > max_chars {
@@ -997,11 +999,15 @@ impl PlanProposalReviewModel {
         if let Some((alias, expanded)) = &self.expanded_alias {
             let clean_alias: String = alias
                 .chars()
-                .filter(|c| !c.is_control() && !crate::overlay::is_bidi_or_invisible_control(*c))
+                .filter(|c| {
+                    !c.is_control() && !crate::secret_compat::is_bidi_or_invisible_control(*c)
+                })
                 .collect();
             let clean_expanded: String = expanded
                 .chars()
-                .filter(|c| !c.is_control() && !crate::overlay::is_bidi_or_invisible_control(*c))
+                .filter(|c| {
+                    !c.is_control() && !crate::secret_compat::is_bidi_or_invisible_control(*c)
+                })
                 .collect();
             lines.push(format!(
                 "Expanded alias: /{clean_alias} -> {clean_expanded}"

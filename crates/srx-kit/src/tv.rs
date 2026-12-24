@@ -503,7 +503,7 @@ fn tarjan_scc_count(adj: &[Vec<usize>]) -> usize {
 }
 
 fn scrub_tv_text(matcher: &LinearSecretMatcher, raw: &str) -> String {
-    let cleaned = crate::overlay::strip_unsafe_before_redact(raw);
+    let cleaned = crate::secret_compat::strip_unsafe_before_redact(raw);
     let (redacted, _) = matcher.redact(&cleaned);
     redacted
         .chars()

@@ -54,6 +54,7 @@ struct MobileSession {
     terminal: crate::PredictiveTerminalState,
     push_decryptor: crate::PushBoxDecryptor,
     marketplace: crate::MobileMarketplaceCatalog,
+    editor_frames: crate::frames::MobileEditorFrameState,
     events: VecDeque<MobileEvent>,
     last_error: Option<String>,
     lifecycle: LifecyclePhase,
@@ -74,6 +75,7 @@ impl MobileSession {
             terminal: crate::PredictiveTerminalState::default(),
             push_decryptor: crate::PushBoxDecryptor::new(),
             marketplace: crate::MobileMarketplaceCatalog::default(),
+            editor_frames: crate::frames::MobileEditorFrameState::new(),
             events: VecDeque::new(),
             last_error: None,
             lifecycle: LifecyclePhase::Foreground,
@@ -403,6 +405,26 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
                 .marketplace
                 .query(&query, class.as_deref(), include_tombstone, limit)
                 .map(|page| MobileResponse::MarketplaceSearchResult { page }),
+            MobileRequest::EditorFrame { frame } => {
+                if session.lifecycle == LifecyclePhase::SuspendNow {
+                    Err(MobileError::Codec(
+                        "cannot handle editor frame while suspended".to_owned(),
+                    ))
+                } else {
+                    session
+                        .editor_frames
+                        .handle_request(frame)
+                        .map(|(response, viewport)| {
+                            if let Some(ref diff) = viewport {
+                                push_event_bounded(
+                                    &mut session.events,
+                                    MobileEvent::EditorViewportUpdated { diff: diff.clone() },
+                                );
+                            }
+                            MobileResponse::EditorFrameReply { response, viewport }
+                        })
+                }
+            }
         };
 
         match resp_res {
@@ -1184,6 +1206,142 @@ mod tests {
             .find(|r| r.id == "skills/c")
             .ok_or_else(|| "missing skills/c".to_owned())?;
         assert!(row_c.install_command.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn ffi_editor_frames_and_oversize_draft_error() -> Result<(), Box<dyn std::error::Error>> {
+        let mut drafts = OfflineDraftQueue::new();
+        assert_eq!(
+            drafts.enqueue(
+                srx_proto::IdempotencyKey([0x44; 16]),
+                "a".repeat(crate::MAX_DRAFT_BODY_BYTES + 1),
+                false,
+            ),
+            Err(MobileError::DraftTooLarge {
+                bytes: crate::MAX_DRAFT_BODY_BYTES + 1,
+                max_bytes: crate::MAX_DRAFT_BODY_BYTES,
+            })
+        );
+
+        let handle = srx_mobile_create();
+        assert_ne!(handle, 0);
+
+        let open_reply = call_frame(
+            handle,
+            &MobileRequest::EditorFrame {
+                frame: crate::EditorFrameRequest::Open {
+                    path: "src/lib.rs".to_owned(),
+                },
+            },
+        )
+        .map_err(|c| format!("open frame err {c}"))?;
+        let doc_id = match open_reply {
+            MobileResponse::EditorFrameReply {
+                response: crate::EditorFrameResponse::Ack { doc_id, rev: 0 },
+                viewport: Some(_),
+            } => doc_id,
+            other => panic!("unexpected open reply: {other:?}"),
+        };
+
+        let mut ev_ptr: *mut u8 = ptr::null_mut();
+        let mut ev_len: usize = 0;
+        // SAFETY: Output pointers are valid, aligned, writable, and distinct.
+        #[allow(unsafe_code)]
+        let rc = unsafe { srx_mobile_poll_event(handle, &mut ev_ptr, &mut ev_len) };
+        assert_eq!(rc, SRX_MOBILE_OK);
+        assert!(!ev_ptr.is_null());
+        // SAFETY: `srx_mobile_poll_event` returned an initialized heap buffer of `ev_len` bytes.
+        #[allow(unsafe_code)]
+        let ev_slice = unsafe { std::slice::from_raw_parts(ev_ptr, ev_len) };
+        let open_ev: MobileEvent = postcard::from_bytes(ev_slice)?;
+        // SAFETY: `(ev_ptr, ev_len)` was returned by `srx_mobile_poll_event` and is freed once.
+        #[allow(unsafe_code)]
+        unsafe {
+            srx_mobile_free_buf(ev_ptr, ev_len)
+        };
+        assert!(matches!(
+            open_ev,
+            MobileEvent::EditorViewportUpdated { ref diff } if diff.doc_id == doc_id && diff.rev == 0
+        ));
+
+        let apply_reply = call_frame(
+            handle,
+            &MobileRequest::EditorFrame {
+                frame: crate::EditorFrameRequest::ApplyOp {
+                    doc_id: doc_id.clone(),
+                    base_rev: 0,
+                    op_bytes: b"pub fn ok() {}\n".to_vec(),
+                },
+            },
+        )
+        .map_err(|c| format!("apply frame err {c}"))?;
+        assert!(matches!(
+            apply_reply,
+            MobileResponse::EditorFrameReply {
+                response: crate::EditorFrameResponse::Ack { rev: 1, .. },
+                viewport: Some(ref vp),
+            } if vp.lines == vec!["pub fn ok() {}".to_owned()]
+        ));
+
+        let mut ev2_ptr: *mut u8 = ptr::null_mut();
+        let mut ev2_len: usize = 0;
+        // SAFETY: Output pointers are valid, aligned, writable, and distinct.
+        #[allow(unsafe_code)]
+        let rc2 = unsafe { srx_mobile_poll_event(handle, &mut ev2_ptr, &mut ev2_len) };
+        assert_eq!(rc2, SRX_MOBILE_OK);
+        assert!(!ev2_ptr.is_null());
+        // SAFETY: `srx_mobile_poll_event` returned an initialized heap buffer of `ev2_len` bytes.
+        #[allow(unsafe_code)]
+        let ev2_slice = unsafe { std::slice::from_raw_parts(ev2_ptr, ev2_len) };
+        let apply_ev: MobileEvent = postcard::from_bytes(ev2_slice)?;
+        // SAFETY: `(ev2_ptr, ev2_len)` was returned by `srx_mobile_poll_event` and is freed once.
+        #[allow(unsafe_code)]
+        unsafe {
+            srx_mobile_free_buf(ev2_ptr, ev2_len)
+        };
+        assert!(matches!(
+            apply_ev,
+            MobileEvent::EditorViewportUpdated { ref diff } if diff.doc_id == doc_id && diff.rev == 1
+        ));
+
+        let secret_res = call_frame(
+            handle,
+            &MobileRequest::EditorFrame {
+                frame: crate::EditorFrameRequest::ApplyOp {
+                    doc_id: doc_id.clone(),
+                    base_rev: 1,
+                    op_bytes: b"ghp_1234567890abcdefghijklmnop".to_vec(),
+                },
+            },
+        );
+        assert_eq!(secret_res, Err(SRX_MOBILE_ERR_INTERNAL));
+
+        let big_draft = call_frame(
+            handle,
+            &MobileRequest::QueueOfflineDraft {
+                idempotency_key: srx_proto::IdempotencyKey([0x55; 16]),
+                body: "x".repeat(crate::MAX_DRAFT_BODY_BYTES + 1),
+                requires_approval: false,
+            },
+        );
+        assert_eq!(big_draft, Err(SRX_MOBILE_ERR_INTERNAL));
+
+        assert_eq!(
+            srx_mobile_lifecycle(handle, LifecyclePhase::SuspendNow as u8),
+            SRX_MOBILE_OK
+        );
+        let suspended_res = call_frame(
+            handle,
+            &MobileRequest::EditorFrame {
+                frame: crate::EditorFrameRequest::GotoQuery {
+                    query: "lib.rs".to_owned(),
+                },
+            },
+        );
+        assert_eq!(suspended_res, Err(SRX_MOBILE_ERR_INTERNAL));
+
+        assert_eq!(srx_mobile_destroy(handle), SRX_MOBILE_OK);
         Ok(())
     }
 }
