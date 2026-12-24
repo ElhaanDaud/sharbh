@@ -73,16 +73,81 @@ fn run_worker_sync_round(
 ) -> Result<serde_json::Value, String> {
     #[cfg(unix)]
     {
+        use ring::rand::{SecureRandom, SystemRandom};
+        use std::io::{Read, Write};
         use std::os::unix::fs::FileTypeExt;
+        use std::os::unix::net::UnixStream;
+        use std::time::Duration;
+
+        const MAX_WORKER_RESP_FRAME_BYTES: usize = 1024 * 1024;
         let sock_path = Path::new(worker_sock);
         let meta =
             std::fs::symlink_metadata(sock_path).map_err(|e| format!("stat worker socket: {e}"))?;
         if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
             return Err("worker socket must be a non-symlink Unix domain socket".to_owned());
         }
-        let mut client =
-            srx_proto::LocalRpcClient::connect(sock_path, srx_proto::SocketPlane::Worker)
-                .map_err(|e| format!("connect worker socket: {e}"))?;
+        let mut stream =
+            UnixStream::connect(sock_path).map_err(|e| format!("connect worker socket: {e}"))?;
+        let timeout = Some(Duration::from_secs(5));
+        let _ = stream.set_read_timeout(timeout);
+        let _ = stream.set_write_timeout(timeout);
+
+        let rng = SystemRandom::new();
+        let mut client_nonce = [0u8; 32];
+        rng.fill(&mut client_nonce)
+            .map_err(|_| "CSPRNG failure generating worker nonce".to_owned())?;
+        let hello = srx_proto::ClientHello {
+            min_ver: srx_proto::ProtoVersion::CURRENT,
+            max_ver: srx_proto::ProtoVersion::CURRENT,
+            plane: srx_proto::SocketPlane::Worker,
+            client_nonce,
+            client_caps: srx_proto::CapFlags::PROXIMITY_V1.bits(),
+            auth: srx_proto::HandshakeAuth::OsPeerCredOnly,
+        };
+        let hello_bytes = srx_proto::encode_handshake_msg(&hello)
+            .map_err(|e| format!("encode ClientHello: {e}"))?;
+        stream
+            .write_all(&hello_bytes)
+            .and_then(|()| stream.flush())
+            .map_err(|e| format!("write ClientHello: {e}"))?;
+
+        let mut len_buf = [0u8; 4];
+        stream
+            .read_exact(&mut len_buf)
+            .map_err(|e| format!("read ServerHello length: {e}"))?;
+        let reply_len = u32::from_le_bytes(len_buf) as usize;
+        if reply_len > srx_proto::MAX_HANDSHAKE_FRAME_BYTES {
+            return Err("worker ServerHello exceeds 4 KiB limit".to_owned());
+        }
+        let mut reply_buf = vec![0u8; 4 + reply_len];
+        reply_buf[..4].copy_from_slice(&len_buf);
+        stream
+            .read_exact(&mut reply_buf[4..])
+            .map_err(|e| format!("read ServerHello body: {e}"))?;
+        let sh =
+            match srx_proto::decode_handshake_msg::<srx_proto::ServerHandshakeReply>(&reply_buf)
+                .map_err(|e| format!("decode ServerHandshakeReply: {e}"))?
+            {
+                srx_proto::ServerHandshakeReply::Ok(sh) => sh,
+                srx_proto::ServerHandshakeReply::Reject(r) => {
+                    return Err(format!(
+                        "worker handshake rejected ({}): {}",
+                        r.code, r.detail
+                    ));
+                }
+            };
+
+        let ready = srx_proto::Ready {
+            negotiated: sh.negotiated,
+            reconnect_mac: None,
+        };
+        let ready_bytes =
+            srx_proto::encode_handshake_msg(&ready).map_err(|e| format!("encode Ready: {e}"))?;
+        stream
+            .write_all(&ready_bytes)
+            .and_then(|()| stream.flush())
+            .map_err(|e| format!("write Ready: {e}"))?;
+
         let payload = serde_json::json!({
             "session_id": session_id,
             "frames_sent": rollup.chunks_verified,
@@ -92,10 +157,43 @@ fn run_worker_sync_round(
             "peer_errors": rollup.dropped_invalid_packets.saturating_add(rollup.handshake_rejects).saturating_add(rollup.size_limit_rejects).saturating_add(rollup.chunks_corrupted),
         });
         let body = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
-        let resp_bytes = client
-            .call_raw(srx_proto::rpc_kind::CMD_PROXIMITY_WORKER_SYNC, body)
-            .map_err(|e| format!("worker sync RPC failed: {e}"))?;
-        serde_json::from_slice(&resp_bytes).map_err(|e| format!("decode worker sync resp: {e}"))
+        let env = srx_proto::RpcEnvelope {
+            proto_version: sh.negotiated,
+            kind: srx_proto::rpc_kind::CMD_PROXIMITY_WORKER_SYNC,
+            body_bytes: body,
+            ext_bytes: Vec::new(),
+        };
+        let frame = srx_proto::encode_worker_frame(srx_proto::FrameFlags::empty(), 0, &env)
+            .map_err(|e| format!("encode worker sync frame: {e}"))?;
+        stream
+            .write_all(&frame)
+            .and_then(|()| stream.flush())
+            .map_err(|e| format!("write worker sync frame: {e}"))?;
+
+        let mut hdr_buf = [0u8; srx_proto::FRAME_HEADER_LEN];
+        stream
+            .read_exact(&mut hdr_buf)
+            .map_err(|e| format!("read worker response header: {e}"))?;
+        let hdr = srx_proto::decode_worker_frame_header(&hdr_buf)
+            .map_err(|e| format!("decode worker response header: {e}"))?;
+        let total_len = srx_proto::FRAME_HEADER_LEN
+            .checked_add(hdr.payload_len as usize)
+            .ok_or_else(|| "worker response length overflow".to_owned())?;
+        if total_len > MAX_WORKER_RESP_FRAME_BYTES {
+            return Err("worker response frame exceeds 1 MiB limit".to_owned());
+        }
+        let mut resp_frame = vec![0u8; total_len];
+        resp_frame[..srx_proto::FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+        if hdr.payload_len > 0 {
+            stream
+                .read_exact(&mut resp_frame[srx_proto::FRAME_HEADER_LEN..])
+                .map_err(|e| format!("read worker response body: {e}"))?;
+        }
+        let mut rx_seq = srx_proto::StreamSeqTracker::new();
+        let (_resp_hdr, resp_env) = srx_proto::decode_worker_frame(&resp_frame, &mut rx_seq)
+            .map_err(|e| format!("decode worker response frame: {e}"))?;
+        serde_json::from_slice(&resp_env.body_bytes)
+            .map_err(|e| format!("decode worker sync resp: {e}"))
     }
     #[cfg(not(unix))]
     {

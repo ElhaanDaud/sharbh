@@ -16,7 +16,7 @@ use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
 use zeroize::{Zeroize, Zeroizing};
@@ -1337,6 +1337,9 @@ pub struct ProximityDtnSpool {
     total_bytes: usize,
     seen_set: BTreeSet<[u8; 32]>,
     seen_order: VecDeque<[u8; 32]>,
+    tombstone_keys: BTreeMap<[u8; 32], [u8; 32]>,
+    tombstoned_ids: BTreeSet<[u8; 32]>,
+    tombstone_order: VecDeque<[u8; 32]>,
 }
 
 impl ProximityDtnSpool {
@@ -1453,7 +1456,9 @@ impl ProximityDtnSpool {
                 "spool bundle_id does not match padded_wire digest".to_owned(),
             ));
         }
-        if self.seen_set.contains(&bundle.bundle_id) {
+        if self.tombstoned_ids.contains(&bundle.bundle_id)
+            || self.seen_set.contains(&bundle.bundle_id)
+        {
             return Ok(false);
         }
 
@@ -1508,6 +1513,349 @@ impl ProximityDtnSpool {
             }
         }
         out
+    }
+
+    /// Returns missing bundles partitioned with `Control` (`<= 4 KiB`) ahead of `Bulk`.
+    pub fn missing_for_peer_prioritized(
+        &self,
+        peer_have: &DtnHaveSummary,
+        now_ns: i64,
+    ) -> Vec<DtnSpoolBundle> {
+        let missing = self.missing_for_peer(peer_have, now_ns);
+        let mut control = Vec::new();
+        let mut bulk = Vec::new();
+        for b in missing {
+            match classify_bundle_priority(&b) {
+                DtnPriorityPool::Control => control.push(b),
+                DtnPriorityPool::Bulk => bulk.push(b),
+            }
+        }
+        control.extend(bulk);
+        control
+    }
+
+    /// Registers a one-time Ed25519 verifying key authorized to tombstone `bundle_id`.
+    pub fn register_tombstone_key(&mut self, bundle_id: [u8; 32], tombstone_vk: [u8; 32]) {
+        self.tombstone_keys.insert(bundle_id, tombstone_vk);
+    }
+
+    /// Verifies and applies a one-time [`DeliveryTombstone`], purging the bundle from the spool.
+    pub fn apply_tombstone(&mut self, tombstone: &DeliveryTombstone) -> Result<bool, CollabError> {
+        let Some(registered_vk) = self.tombstone_keys.get(&tombstone.bundle_id) else {
+            return Err(CollabError::Transport(
+                "unknown bundle_id for delivery tombstone".to_owned(),
+            ));
+        };
+        if !bool::from(registered_vk.ct_eq(&tombstone.tombstone_vk)) {
+            return Err(CollabError::SignatureInvalid {
+                op_id_hex: hex_encode(&tombstone.bundle_id),
+            });
+        }
+        let vk = VerifyingKey::from_bytes(&tombstone.tombstone_vk).map_err(|_| {
+            CollabError::SignatureInvalid {
+                op_id_hex: hex_encode(&tombstone.bundle_id),
+            }
+        })?;
+        let sig_bytes: [u8; 64] = tombstone.signature.as_slice().try_into().map_err(|_| {
+            CollabError::SignatureInvalid {
+                op_id_hex: hex_encode(&tombstone.bundle_id),
+            }
+        })?;
+        let sig = Signature::from_bytes(&sig_bytes);
+        let transcript = tombstone_signing_bytes(tombstone.bundle_id, tombstone.delivered_ns);
+        vk.verify_strict(&transcript, &sig)
+            .map_err(|_| CollabError::SignatureInvalid {
+                op_id_hex: hex_encode(&tombstone.bundle_id),
+            })?;
+
+        let mut removed_bytes = 0usize;
+        self.entries.retain(|b| {
+            if b.bundle_id == tombstone.bundle_id {
+                removed_bytes = removed_bytes.saturating_add(b.padded_wire.len());
+                false
+            } else {
+                true
+            }
+        });
+        self.total_bytes = self.total_bytes.saturating_sub(removed_bytes);
+        if self.tombstoned_ids.insert(tombstone.bundle_id) {
+            if self.tombstone_order.len() >= DTN_MAX_TOMBSTONES
+                && let Some(oldest) = self.tombstone_order.pop_front()
+            {
+                self.tombstoned_ids.remove(&oldest);
+            }
+            self.tombstone_order.push_back(tombstone.bundle_id);
+        }
+        self.record_seen(tombstone.bundle_id);
+        Ok(true)
+    }
+}
+
+/// Maximum allowed decompression expansion ratio for DTN payloads.
+pub const DTN_MAX_COMPRESSION_RATIO: usize = 8;
+/// Maximum padded wire size classified into the high-priority `Control` pool (`4 KiB`).
+pub const DTN_CONTROL_PREEMPT_BYTES: usize = 4_096;
+/// Maximum retained delivery tombstone IDs in [`ProximityDtnSpool`].
+pub const DTN_MAX_TOMBSTONES: usize = 512;
+const DTN_TOMBSTONE_DOMAIN: &[u8] = b"SRX-DTN-TOMBSTONE-V1\0";
+
+/// Priority scheduling pool for split DTN control/bulk forwarding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DtnPriorityPool {
+    Control,
+    Bulk,
+}
+
+/// Classifies a DTN bundle into `Control` (`<= 4 KiB`) or `Bulk`.
+pub fn classify_bundle_priority(bundle: &DtnSpoolBundle) -> DtnPriorityPool {
+    if bundle.padded_wire.len() <= DTN_CONTROL_PREEMPT_BYTES {
+        DtnPriorityPool::Control
+    } else {
+        DtnPriorityPool::Bulk
+    }
+}
+
+/// Framed pure-Rust zero-dep compression-before-seal (`mode = 0x01` RLE or `0x00` raw).
+pub fn compress_dtn_payload(plain: &[u8]) -> Result<Vec<u8>, CollabError> {
+    if plain.is_empty() || plain.len() > PROXIMITY_HARD_MAX_BYTES {
+        return Err(CollabError::Transport(format!(
+            "DTN compress payload length {} outside 1..={PROXIMITY_HARD_MAX_BYTES}",
+            plain.len()
+        )));
+    }
+    let mut rle = Vec::with_capacity(plain.len());
+    let mut i = 0usize;
+    while i < plain.len() {
+        let mut run = 1usize;
+        while i + run < plain.len() && run < 130 && plain[i + run] == plain[i] {
+            run += 1;
+        }
+        if run >= 3 {
+            rle.push(0x80 | ((run - 3) as u8));
+            rle.push(plain[i]);
+            i += run;
+        } else {
+            let start = i;
+            let mut lit = 0usize;
+            while i + lit < plain.len() && lit < 128 {
+                let mut peek = 1usize;
+                while i + lit + peek < plain.len()
+                    && peek < 3
+                    && plain[i + lit + peek] == plain[i + lit]
+                {
+                    peek += 1;
+                }
+                if peek >= 3 {
+                    break;
+                }
+                lit += 1;
+            }
+            if lit == 0 {
+                lit = 1;
+            }
+            rle.push((lit - 1) as u8);
+            rle.extend_from_slice(&plain[start..start + lit]);
+            i += lit;
+        }
+    }
+
+    let len_le = u32::try_from(plain.len())
+        .map_err(|_| CollabError::Transport("DTN payload length overflow".to_owned()))?
+        .to_le_bytes();
+    if rle.len() < plain.len() && plain.len() <= rle.len().saturating_mul(DTN_MAX_COMPRESSION_RATIO)
+    {
+        let mut out = Vec::with_capacity(5 + rle.len());
+        out.push(0x01);
+        out.extend_from_slice(&len_le);
+        out.extend_from_slice(&rle);
+        Ok(out)
+    } else {
+        let mut out = Vec::with_capacity(5 + plain.len());
+        out.push(0x00);
+        out.extend_from_slice(&len_le);
+        out.extend_from_slice(plain);
+        Ok(out)
+    }
+}
+
+/// Decompresses a framed DTN payload with strict anti-decompression-bomb bounds (`<= 8x`).
+pub fn decompress_dtn_payload(encoded: &[u8]) -> Result<Vec<u8>, CollabError> {
+    if encoded.len() < 5 {
+        return Err(CollabError::Transport(
+            "DTN compressed frame shorter than 5-byte header".to_owned(),
+        ));
+    }
+    let mode = encoded[0];
+    let expected_len = usize::try_from(u32::from_le_bytes([
+        encoded[1], encoded[2], encoded[3], encoded[4],
+    ]))
+    .map_err(|_| CollabError::Transport("DTN uncompressed length overflow".to_owned()))?;
+    if expected_len == 0 || expected_len > PROXIMITY_HARD_MAX_BYTES {
+        return Err(CollabError::Transport(format!(
+            "DTN uncompressed length {expected_len} outside 1..={PROXIMITY_HARD_MAX_BYTES}"
+        )));
+    }
+    let body = &encoded[5..];
+    match mode {
+        0x00 => {
+            if body.len() != expected_len {
+                return Err(CollabError::Transport(
+                    "DTN raw payload length mismatch".to_owned(),
+                ));
+            }
+            Ok(body.to_vec())
+        }
+        0x01 => {
+            if expected_len > body.len().saturating_mul(DTN_MAX_COMPRESSION_RATIO) {
+                return Err(CollabError::Transport(format!(
+                    "DTN compression ratio exceeds {DTN_MAX_COMPRESSION_RATIO}x limit"
+                )));
+            }
+            let mut out = Vec::with_capacity(expected_len);
+            let mut pos = 0usize;
+            while pos < body.len() {
+                let tag = body[pos];
+                pos += 1;
+                if (tag & 0x80) != 0 {
+                    let count = usize::from(tag & 0x7f) + 3;
+                    if pos >= body.len() || out.len().saturating_add(count) > expected_len {
+                        return Err(CollabError::Transport(
+                            "malformed or oversized DTN RLE run".to_owned(),
+                        ));
+                    }
+                    let byte = body[pos];
+                    pos += 1;
+                    out.resize(out.len() + count, byte);
+                } else {
+                    let count = usize::from(tag) + 1;
+                    if pos.saturating_add(count) > body.len()
+                        || out.len().saturating_add(count) > expected_len
+                    {
+                        return Err(CollabError::Transport(
+                            "malformed or oversized DTN literal block".to_owned(),
+                        ));
+                    }
+                    out.extend_from_slice(&body[pos..pos + count]);
+                    pos += count;
+                }
+            }
+            if out.len() != expected_len {
+                return Err(CollabError::Transport(
+                    "DTN decompressed byte count mismatch".to_owned(),
+                ));
+            }
+            Ok(out)
+        }
+        _ => Err(CollabError::Transport(format!(
+            "unsupported DTN compression mode 0x{mode:02x}"
+        ))),
+    }
+}
+
+/// Revocation-driven rotating discovery key (`K_disc`) epoch state.
+pub struct DiscoveryEpochState {
+    epoch: u64,
+    k_disc: Zeroizing<[u8; 32]>,
+    revoked_peers: BTreeSet<[u8; 32]>,
+}
+
+impl std::fmt::Debug for DiscoveryEpochState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DiscoveryEpochState")
+            .field("epoch", &self.epoch)
+            .field("revoked_count", &self.revoked_peers.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl DiscoveryEpochState {
+    /// Initializes epoch `1` from `initial_seed`.
+    pub fn new(initial_seed: [u8; 32]) -> Self {
+        Self {
+            epoch: 1,
+            k_disc: Zeroizing::new(initial_seed),
+            revoked_peers: BTreeSet::new(),
+        }
+    }
+
+    /// Returns the active discovery epoch.
+    pub const fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    /// Derives a truncated 16-byte rotating beacon tag for `time_slot`.
+    pub fn beacon_tag(&self, time_slot: u64) -> [u8; 16] {
+        let mut msg = [0u8; 48];
+        msg[..32].copy_from_slice(self.k_disc.as_ref());
+        msg[32..40].copy_from_slice(&self.epoch.to_le_bytes());
+        msg[40..48].copy_from_slice(&time_slot.to_le_bytes());
+        let derived = blake3::derive_key("srx.proximity.dtn.kdisc.v1", &msg);
+        msg.zeroize();
+        let mut tag = [0u8; 16];
+        tag.copy_from_slice(&derived[..16]);
+        tag
+    }
+
+    /// Verifies a beacon tag in constant time, rejecting stale epochs.
+    pub fn verify_beacon_tag(&self, epoch: u64, time_slot: u64, tag: &[u8; 16]) -> bool {
+        if epoch < self.epoch || epoch != self.epoch {
+            return false;
+        }
+        let expected = self.beacon_tag(time_slot);
+        bool::from(expected.ct_eq(tag))
+    }
+
+    /// Rotates `K_disc` forward on peer revocation so prior-epoch beacons fail immediately.
+    pub fn rotate_on_revocation(
+        &mut self,
+        revoked_peer_id: [u8; 32],
+        fresh_entropy: [u8; 32],
+    ) -> u64 {
+        self.revoked_peers.insert(revoked_peer_id);
+        let next_epoch = self.epoch.saturating_add(1);
+        let mut material = [0u8; 104];
+        material[..32].copy_from_slice(self.k_disc.as_ref());
+        material[32..64].copy_from_slice(&revoked_peer_id);
+        material[64..96].copy_from_slice(&fresh_entropy);
+        material[96..104].copy_from_slice(&next_epoch.to_le_bytes());
+        let next_key = blake3::derive_key("srx.proximity.dtn.kdisc.rotate.v1", &material);
+        material.zeroize();
+        self.k_disc = Zeroizing::new(next_key);
+        self.epoch = next_epoch;
+        next_epoch
+    }
+}
+
+/// One-time signed delivery tombstone allowing blind carriers to purge delivered bundles.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeliveryTombstone {
+    pub bundle_id: [u8; 32],
+    pub delivered_ns: i64,
+    pub tombstone_vk: [u8; 32],
+    pub signature: Vec<u8>,
+}
+
+fn tombstone_signing_bytes(bundle_id: [u8; 32], delivered_ns: i64) -> Vec<u8> {
+    let mut out = Vec::with_capacity(DTN_TOMBSTONE_DOMAIN.len() + 32 + 8);
+    out.extend_from_slice(DTN_TOMBSTONE_DOMAIN);
+    out.extend_from_slice(&bundle_id);
+    out.extend_from_slice(&delivered_ns.to_le_bytes());
+    out
+}
+
+/// Signs a one-time [`DeliveryTombstone`] for `bundle_id`.
+pub fn sign_delivery_tombstone(
+    bundle_id: [u8; 32],
+    delivered_ns: i64,
+    one_time_sk: &SigningKey,
+) -> DeliveryTombstone {
+    let msg = tombstone_signing_bytes(bundle_id, delivered_ns);
+    let sig = one_time_sk.sign(&msg);
+    DeliveryTombstone {
+        bundle_id,
+        delivered_ns,
+        tombstone_vk: one_time_sk.verifying_key().to_bytes(),
+        signature: sig.to_bytes().to_vec(),
     }
 }
 

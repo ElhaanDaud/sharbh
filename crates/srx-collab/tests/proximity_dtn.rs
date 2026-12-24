@@ -697,9 +697,12 @@ fn bluez_profile1_adapter_transfers_encrypted_wan_frame_over_unix_fd()
 #[test]
 fn proximity_worker_sync_once_talks_to_worker_socket() -> Result<(), Box<dyn std::error::Error>> {
     use srx_proto::{
-        FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, ProtoVersion, RpcEnvelope, SocketPlane,
-        StreamSeqTracker, read_wire_frame, rpc_kind, write_wire_frame,
+        CapFlags, ClientHello, FRAME_HEADER_LEN, FrameFlags, MAX_HANDSHAKE_FRAME_BYTES,
+        ProtoVersion, Ready, RpcEnvelope, ServerHandshakeReply, ServerHello, SocketPlane,
+        StreamSeqTracker, decode_handshake_msg, decode_worker_frame, decode_worker_frame_header,
+        encode_handshake_msg, encode_worker_frame, rpc_kind,
     };
+    use std::io::{Read, Write};
     use std::os::unix::net::UnixListener;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -716,34 +719,52 @@ fn proximity_worker_sync_once_talks_to_worker_socket() -> Result<(), Box<dyn std
 
     let server = std::thread::spawn(move || -> Result<serde_json::Value, String> {
         let (mut stream, _) = listener.accept().map_err(|e| format!("accept: {e}"))?;
-        let mut rx = StreamSeqTracker::new();
-        let (_h, hello) =
-            read_wire_frame(&mut stream, true, &mut rx).map_err(|e| format!("hello: {e}"))?;
-        if hello.kind != KIND_CLIENT_HELLO {
-            return Err("expected ClientHello".to_owned());
-        }
-        let mut sh_bytes = Vec::with_capacity(36);
-        sh_bytes.extend_from_slice(&[1u8, 0u8]);
-        sh_bytes.extend_from_slice(&[5u8; 32]);
-        sh_bytes.extend_from_slice(&[0u8, 0u8]);
-        let sh = RpcEnvelope {
-            proto_version: ProtoVersion::CURRENT,
-            kind: KIND_SERVER_HELLO,
-            body_bytes: sh_bytes,
-            ext_bytes: Vec::new(),
+        let read_hs = |s: &mut std::os::unix::net::UnixStream| -> Result<Vec<u8>, String> {
+            let mut lb = [0u8; 4];
+            s.read_exact(&mut lb).map_err(|e| format!("hs len: {e}"))?;
+            let n = u32::from_le_bytes(lb) as usize;
+            if n > MAX_HANDSHAKE_FRAME_BYTES {
+                return Err("hs too big".to_owned());
+            }
+            let mut b = vec![0u8; 4 + n];
+            b[..4].copy_from_slice(&lb);
+            s.read_exact(&mut b[4..])
+                .map_err(|e| format!("hs body: {e}"))?;
+            Ok(b)
         };
-        write_wire_frame(
-            &mut stream,
-            SocketPlane::Worker,
-            FrameFlags::empty(),
-            0,
-            &sh,
-            true,
-        )
-        .map_err(|e| format!("write ServerHello: {e}"))?;
-        read_wire_frame(&mut stream, true, &mut rx).map_err(|e| format!("read Ready: {e}"))?;
+        let hello_raw = read_hs(&mut stream)?;
+        let hello: ClientHello =
+            decode_handshake_msg(&hello_raw).map_err(|e| format!("hello: {e}"))?;
+        if hello.plane != SocketPlane::Worker {
+            return Err("expected Worker plane".to_owned());
+        }
+        let sh = ServerHandshakeReply::Ok(ServerHello {
+            negotiated: ProtoVersion::CURRENT,
+            daemon_nonce: [5u8; 32],
+            requires_reconnect_mac: false,
+            session_caps: CapFlags::PROXIMITY_V1.bits(),
+        });
+        let sh_raw = encode_handshake_msg(&sh).map_err(|e| format!("enc sh: {e}"))?;
+        stream
+            .write_all(&sh_raw)
+            .and_then(|()| stream.flush())
+            .map_err(|e| format!("write sh: {e}"))?;
+        let ready_raw = read_hs(&mut stream)?;
+        let _ready: Ready = decode_handshake_msg(&ready_raw).map_err(|e| format!("ready: {e}"))?;
+
+        let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
+        stream
+            .read_exact(&mut hdr_buf)
+            .map_err(|e| format!("read hdr: {e}"))?;
+        let hdr = decode_worker_frame_header(&hdr_buf).map_err(|e| format!("dec hdr: {e}"))?;
+        let mut frame = vec![0u8; FRAME_HEADER_LEN + hdr.payload_len as usize];
+        frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+        stream
+            .read_exact(&mut frame[FRAME_HEADER_LEN..])
+            .map_err(|e| format!("read body: {e}"))?;
+        let mut rx = StreamSeqTracker::new();
         let (_hdr, req) =
-            read_wire_frame(&mut stream, false, &mut rx).map_err(|e| format!("read req: {e}"))?;
+            decode_worker_frame(&frame, &mut rx).map_err(|e| format!("dec frame: {e}"))?;
         if req.kind != rpc_kind::CMD_PROXIMITY_WORKER_SYNC {
             return Err(format!("unexpected opcode {}", req.kind));
         }
@@ -761,15 +782,12 @@ fn proximity_worker_sync_once_talks_to_worker_socket() -> Result<(), Box<dyn std
             body_bytes: resp_body,
             ext_bytes: Vec::new(),
         };
-        write_wire_frame(
-            &mut stream,
-            SocketPlane::Worker,
-            FrameFlags::empty(),
-            1,
-            &resp,
-            false,
-        )
-        .map_err(|e| format!("write resp: {e}"))?;
+        let wire = encode_worker_frame(FrameFlags::RESPONSE, 0, &resp)
+            .map_err(|e| format!("enc resp: {e}"))?;
+        stream
+            .write_all(&wire)
+            .and_then(|()| stream.flush())
+            .map_err(|e| format!("write resp: {e}"))?;
         Ok(parsed)
     });
 
@@ -1205,5 +1223,105 @@ fn xwing_hybrid_proximity_mailbox_roundtrip_or_fail_closed()
     assert!(
         open_xwing_proximity_mailbox(&x_tamper, &recipient, now_ns + 1_000, &mut seen).is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn dtn_compression_control_preemption_kdisc_rotation_and_tombstones()
+-> Result<(), Box<dyn std::error::Error>> {
+    use ed25519_dalek::SigningKey;
+    use srx_collab::dtn::{
+        DTN_CONTROL_PREEMPT_BYTES, DTN_MAX_HOPS, DiscoveryEpochState, DtnHaveSummary,
+        DtnPriorityPool, DtnSpoolBundle, ProximityDtnSpool, classify_bundle_priority,
+        compress_dtn_payload, compute_dtn_bundle_id, decompress_dtn_payload,
+        pad_proximity_envelope, sign_delivery_tombstone,
+    };
+
+    // 1. Compressible delta (~4x) shrinks and roundtrips; incompressible falls back to raw 0x00.
+    let mut repetitive = Vec::with_capacity(400);
+    for i in 0..40u8 {
+        repetitive.extend_from_slice(&[i; 8]);
+        repetitive.push(i.wrapping_mul(7));
+        repetitive.push(i.wrapping_add(13));
+    }
+    let compressed = compress_dtn_payload(&repetitive)?;
+    assert_eq!(compressed[0], 0x01);
+    assert!(compressed.len() < repetitive.len());
+    assert_eq!(decompress_dtn_payload(&compressed)?, repetitive);
+
+    let high_entropy: Vec<u8> = (0u8..=255).collect();
+    let raw_framed = compress_dtn_payload(&high_entropy)?;
+    assert_eq!(raw_framed[0], 0x00);
+    assert_eq!(decompress_dtn_payload(&raw_framed)?, high_entropy);
+
+    // Crafted > 8x RLE bomb rejected fail-closed.
+    let mut bomb = vec![0x01u8];
+    bomb.extend_from_slice(&(10_000u32).to_le_bytes());
+    bomb.extend_from_slice(&[0xFF, b'Z']);
+    assert!(decompress_dtn_payload(&bomb).is_err());
+
+    // 2. Control (<= 4 KiB) preempts Bulk (16 KiB) in prioritized forwarding order.
+    let now_ns = 1_700_000_000_000_000_000i64;
+    let bulk_padded = pad_proximity_envelope(&vec![0xBBu8; 8_192])?;
+    let ctrl_padded = pad_proximity_envelope(b"ctrl-ack")?;
+    assert!(ctrl_padded.len() <= DTN_CONTROL_PREEMPT_BYTES);
+    assert!(bulk_padded.len() > DTN_CONTROL_PREEMPT_BYTES);
+    let bulk_id = compute_dtn_bundle_id(&bulk_padded);
+    let ctrl_id = compute_dtn_bundle_id(&ctrl_padded);
+    let bulk_bundle = DtnSpoolBundle {
+        bundle_id: bulk_id,
+        hop_count: 0,
+        max_hops: DTN_MAX_HOPS,
+        expires_ns: now_ns + 60_000_000_000,
+        local_origin: true,
+        padded_wire: bulk_padded,
+    };
+    let ctrl_bundle = DtnSpoolBundle {
+        bundle_id: ctrl_id,
+        hop_count: 0,
+        max_hops: DTN_MAX_HOPS,
+        expires_ns: now_ns + 60_000_000_000,
+        local_origin: true,
+        padded_wire: ctrl_padded,
+    };
+    assert_eq!(
+        classify_bundle_priority(&bulk_bundle),
+        DtnPriorityPool::Bulk
+    );
+    assert_eq!(
+        classify_bundle_priority(&ctrl_bundle),
+        DtnPriorityPool::Control
+    );
+
+    let mut spool = ProximityDtnSpool::new();
+    assert!(spool.insert(bulk_bundle.clone(), now_ns)?);
+    assert!(spool.insert(ctrl_bundle, now_ns)?);
+    let prioritized = spool.missing_for_peer_prioritized(&DtnHaveSummary::default(), now_ns);
+    assert_eq!(prioritized.len(), 2);
+    assert_eq!(prioritized[0].bundle_id, ctrl_id);
+    assert_eq!(prioritized[1].bundle_id, bulk_id);
+
+    // 3. Revocation-driven K_disc epoch rotation invalidates prior-epoch beacons.
+    let mut kdisc = DiscoveryEpochState::new([0x11u8; 32]);
+    let old_tag = kdisc.beacon_tag(42);
+    assert!(kdisc.verify_beacon_tag(1, 42, &old_tag));
+    let next_epoch = kdisc.rotate_on_revocation([0x99u8; 32], [0x22u8; 32]);
+    assert_eq!(next_epoch, 2);
+    assert!(!kdisc.verify_beacon_tag(1, 42, &old_tag));
+    let new_tag = kdisc.beacon_tag(42);
+    assert!(kdisc.verify_beacon_tag(2, 42, &new_tag));
+
+    // 4. One-time DeliveryTombstone rejects forged keys and purges/suppresses valid ones.
+    let good_sk = SigningKey::from_bytes(&[0x44u8; 32]);
+    let bad_sk = SigningKey::from_bytes(&[0x55u8; 32]);
+    spool.register_tombstone_key(bulk_id, good_sk.verifying_key().to_bytes());
+    let forged = sign_delivery_tombstone(bulk_id, now_ns + 1_000, &bad_sk);
+    assert!(spool.apply_tombstone(&forged).is_err());
+    assert_eq!(spool.len(), 2);
+
+    let valid = sign_delivery_tombstone(bulk_id, now_ns + 1_000, &good_sk);
+    assert!(spool.apply_tombstone(&valid)?);
+    assert_eq!(spool.len(), 1);
+    assert!(!spool.insert(bulk_bundle, now_ns + 2_000)?);
     Ok(())
 }
