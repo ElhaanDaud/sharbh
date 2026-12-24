@@ -50,15 +50,18 @@ pub(crate) fn is_windows_reserved_name(segment: &str) -> bool {
 pub use coalesce::{DEFAULT_COALESCE_WINDOW_NS, DefaultEventCoalescer, MAX_COALESCE_PENDING_PATHS};
 #[cfg(feature = "depot")]
 pub use depot::{
-    DEPOT_COMMITMENT_CONTEXT, DEPOT_COMPSIG_BYTES, DEPOT_MANIFEST_FILE, DEPOT_MAX_MANIFEST_BYTES,
-    DEPOT_MAX_SLICE_BYTES, DEPOT_SIG_FILE, DEPOT_STREAM_BUF_BYTES, DEPOT_SYNC_FRONTIER_FILE,
-    DepotDigest, DepotEntry, DepotImportReport, DepotInputSpec, DepotManifest, DepotSigSigner,
-    DepotSigVerifier, DepotSlice, FRONTIER_QR_MAX_BASE45_CHARS, FRONTIER_QR_MAX_BINARY_BYTES,
-    FRONTIER_QR_MAX_FRAMES, FRONTIER_QR_PREFIX, SyncFrontierWaterline, cleanup_stale_staging_dirs,
-    compute_manifest_commitment_xof48, compute_manifest_commitment_xof48_hex, copy_depot_dir,
-    decode_base45, decode_frontier_optical_frames, encode_base45, encode_frontier_optical_frames,
+    DEPOT_COMMITMENT_CONTEXT, DEPOT_COMPSIG_BYTES, DEPOT_MANIFEST_FILE, DEPOT_MAX_ENTRIES,
+    DEPOT_MAX_MANIFEST_BYTES, DEPOT_MAX_REVOKED_KEYS, DEPOT_MAX_REVOKED_KEYS_BYTES,
+    DEPOT_MAX_SLICE_BYTES, DEPOT_MAX_SLICES, DEPOT_SIG_FILE, DEPOT_STREAM_BUF_BYTES,
+    DEPOT_SYNC_FRONTIER_FILE, DepotDigest, DepotEntry, DepotImportReport, DepotInputSpec,
+    DepotManifest, DepotSigSigner, DepotSigVerifier, DepotSlice, FRONTIER_QR_MAX_BASE45_CHARS,
+    FRONTIER_QR_MAX_BINARY_BYTES, FRONTIER_QR_MAX_FRAMES, FRONTIER_QR_PREFIX,
+    SyncFrontierWaterline, cleanup_stale_staging_dirs, compute_manifest_commitment_xof48,
+    compute_manifest_commitment_xof48_hex, copy_depot_dir, decode_base45,
+    decode_frontier_optical_frames, encode_base45, encode_frontier_optical_frames,
     export_depot_local, export_depot_local_with_slice_cap, import_depot_manifest_first,
-    parse_manifest_capped, parse_revoked_key_fingerprints, stream_digest_pair,
+    open_new_private_file, parse_manifest_capped, parse_revoked_key_fingerprints,
+    read_regular_file_capped, stream_digest_pair,
 };
 pub use fs::{ConfinedDir, NativeFs, write_atomic_batch_under};
 pub use hardware::{

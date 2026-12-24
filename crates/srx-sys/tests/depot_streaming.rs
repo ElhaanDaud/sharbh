@@ -5,10 +5,12 @@
 
 use srx_sys::{
     ConfinedDir, DEPOT_COMPSIG_BYTES, DEPOT_MANIFEST_FILE, DEPOT_MAX_MANIFEST_BYTES,
-    DEPOT_SIG_FILE, DepotEntry, DepotInputSpec, DepotManifest, DepotSigSigner, DepotSigVerifier,
-    DepotSlice, SyncFrontierWaterline, SysError, cleanup_stale_staging_dirs, copy_depot_dir,
-    decode_base45, decode_frontier_optical_frames, encode_base45, encode_frontier_optical_frames,
-    export_depot_local, import_depot_manifest_first, stream_digest_pair,
+    DEPOT_MAX_REVOKED_KEYS, DEPOT_MAX_REVOKED_KEYS_BYTES, DEPOT_MAX_SLICES, DEPOT_SIG_FILE,
+    DepotEntry, DepotInputSpec, DepotManifest, DepotSigSigner, DepotSigVerifier, DepotSlice,
+    SyncFrontierWaterline, SysError, cleanup_stale_staging_dirs, copy_depot_dir, decode_base45,
+    decode_frontier_optical_frames, encode_base45, encode_frontier_optical_frames,
+    export_depot_local, export_depot_local_with_slice_cap, import_depot_manifest_first,
+    parse_revoked_key_fingerprints, read_regular_file_capped, stream_digest_pair,
 };
 use std::fs;
 use std::io::Cursor;
@@ -511,5 +513,135 @@ fn base45_rfc9285_vectors_and_optical_sync_frontier_roundtrip() -> Result<(), Sy
     assert!(decode_frontier_optical_frames(&multi[..2]).is_err());
     let dup = vec![multi[0].clone(), multi[0].clone(), multi[2].clone()];
     assert!(decode_frontier_optical_frames(&dup).is_err());
+    Ok(())
+}
+
+#[test]
+fn manifest_revoked_list_export_bounds_and_capped_reader() -> Result<(), SysError> {
+    let base = temp_dir("sec-bounds");
+
+    // Duplicate/case-colliding entry paths rejected.
+    let s1 = DepotSlice {
+        name: "part-0001.bin".to_owned(),
+        byte_len: 4,
+        blake3_hex: "11".repeat(32),
+        sha256_hex: "22".repeat(32),
+    };
+    let dup_entry_manifest = DepotManifest {
+        format_version: 1,
+        bundle_id: "bnd-dup-entry".to_owned(),
+        created_unix_ns: 1_000,
+        export_ttl_ns: 5_000,
+        export_scan_class: "Clean".to_owned(),
+        manifest_commitment_xof48: "aa".repeat(48),
+        crl_epoch: 1,
+        slices: vec![s1.clone()],
+        entries: vec![
+            DepotEntry {
+                kind: "text".to_owned(),
+                path: "docs/Note.txt".to_owned(),
+                license_spdx: "Apache-2.0".to_owned(),
+                slice_ref: "part-0001.bin".to_owned(),
+                extra_slices: Vec::new(),
+            },
+            DepotEntry {
+                kind: "text".to_owned(),
+                path: "docs/note.txt".to_owned(),
+                license_spdx: "Apache-2.0".to_owned(),
+                slice_ref: "part-0001.bin".to_owned(),
+                extra_slices: Vec::new(),
+            },
+        ],
+    };
+    assert!(dup_entry_manifest.validate(2_000).is_err());
+
+    // Oversized extra_slices rejected.
+    let oversized_extra_manifest = DepotManifest {
+        entries: vec![DepotEntry {
+            kind: "text".to_owned(),
+            path: "docs/big.txt".to_owned(),
+            license_spdx: "Apache-2.0".to_owned(),
+            slice_ref: "part-0001.bin".to_owned(),
+            extra_slices: (0..DEPOT_MAX_SLICES)
+                .map(|i| format!("part-{i:04}.bin"))
+                .collect(),
+        }],
+        ..dup_entry_manifest
+    };
+    assert!(oversized_extra_manifest.validate(2_000).is_err());
+
+    // parse_revoked_key_fingerprints rejects BiDi/control chars, oversized bytes, and excess entries.
+    assert!(parse_revoked_key_fingerprints("# comment\u{202E}bad\n").is_err());
+    assert!(parse_revoked_key_fingerprints("aa\x08\n").is_err());
+    let too_big_text = "a".repeat((DEPOT_MAX_REVOKED_KEYS_BYTES + 1) as usize);
+    assert!(parse_revoked_key_fingerprints(&too_big_text).is_err());
+    let mut too_many = String::new();
+    for i in 1..=(DEPOT_MAX_REVOKED_KEYS + 1) {
+        too_many.push_str(&format!("{i:064x}\n"));
+    }
+    assert!(parse_revoked_key_fingerprints(&too_many).is_err());
+
+    // export_depot_local_with_slice_cap rejects empty inputs and unsafe bundle_id without creating stage_dir.
+    let stage_empty = base.join("stage-empty");
+    assert!(
+        export_depot_local_with_slice_cap(
+            &[],
+            &stage_empty,
+            "bnd-empty",
+            "Clean",
+            1,
+            1_000,
+            5_000,
+            None,
+            1_024,
+            &FixedSigner,
+        )
+        .is_err()
+    );
+    assert!(!stage_empty.exists());
+
+    let in_file = base.join("in.txt");
+    fs::write(&in_file, b"ok").map_err(|e| SysError::Io(e.to_string()))?;
+    let specs = [DepotInputSpec {
+        source_path: &in_file,
+        kind: "text",
+        logical_path: "in.txt",
+        license_spdx: "Apache-2.0",
+    }];
+    let stage_bad_id = base.join("stage-bad-id");
+    assert!(
+        export_depot_local_with_slice_cap(
+            &specs,
+            &stage_bad_id,
+            "../escape",
+            "Clean",
+            1,
+            1_000,
+            5_000,
+            None,
+            1_024,
+            &FixedSigner,
+        )
+        .is_err()
+    );
+    assert!(!stage_bad_id.exists());
+
+    // cleanup_stale_staging_dirs rejects parent traversal.
+    let trav_root = base.join("sub").join("..").join("root");
+    assert!(cleanup_stale_staging_dirs(&trav_root, 0).is_err());
+
+    // read_regular_file_capped enforces byte cap and rejects symlinks on Unix.
+    let small = base.join("small.bin");
+    fs::write(&small, b"12345").map_err(|e| SysError::Io(e.to_string()))?;
+    assert_eq!(read_regular_file_capped(&small, 5, "small")?, b"12345");
+    assert!(read_regular_file_capped(&small, 4, "small").is_err());
+    #[cfg(unix)]
+    {
+        let sym = base.join("sym.bin");
+        std::os::unix::fs::symlink(&small, &sym).map_err(|e| SysError::Io(e.to_string()))?;
+        assert!(read_regular_file_capped(&sym, 16, "sym").is_err());
+    }
+
+    let _ = fs::remove_dir_all(&base);
     Ok(())
 }

@@ -30,6 +30,10 @@ pub const DEPOT_SYNC_FRONTIER_FILE: &str = "sync-frontier.toml";
 pub const DEPOT_MAX_SLICES: usize = 256;
 /// Maximum permitted entry count inside a depot manifest.
 pub const DEPOT_MAX_ENTRIES: usize = 4_096;
+/// Maximum permitted unique entries inside an offline revoked-keys list.
+pub const DEPOT_MAX_REVOKED_KEYS: usize = 16_384;
+/// Maximum permitted byte size of an offline revoked-keys list (`2 MiB`).
+pub const DEPOT_MAX_REVOKED_KEYS_BYTES: u64 = 2 * 1024 * 1024;
 const DEPOT_MAX_PATH_BYTES: usize = 512;
 const DEPOT_MAX_KIND_BYTES: usize = 64;
 const DEPOT_MAX_SPDX_BYTES: usize = 128;
@@ -162,6 +166,7 @@ impl DepotManifest {
                 .checked_add(slice.byte_len)
                 .ok_or_else(|| SysError::Io("depot total byte count overflow".to_owned()))?;
         }
+        let mut seen_entry_paths_lower = BTreeSet::new();
         for entry in &self.entries {
             if entry.kind.is_empty()
                 || entry.kind.len() > DEPOT_MAX_KIND_BYTES
@@ -176,6 +181,12 @@ impl DepotManifest {
             if !is_safe_entry_path(&entry.path) {
                 return Err(SysError::PathTraversal(format!(
                     "unsafe entry path `{}`",
+                    entry.path
+                )));
+            }
+            if !seen_entry_paths_lower.insert(entry.path.to_ascii_lowercase()) {
+                return Err(SysError::PathTraversal(format!(
+                    "duplicate or case-colliding entry path `{}`",
                     entry.path
                 )));
             }
@@ -194,6 +205,13 @@ impl DepotManifest {
                 return Err(SysError::Io(format!(
                     "entry `{}` references unknown slice `{}`",
                     entry.path, entry.slice_ref
+                )));
+            }
+            if entry.extra_slices.len() >= DEPOT_MAX_SLICES {
+                return Err(SysError::Io(format!(
+                    "entry `{}` extra_slices count {} exceeds limit",
+                    entry.path,
+                    entry.extra_slices.len()
                 )));
             }
             let mut entry_seen = BTreeSet::new();
@@ -338,10 +356,22 @@ pub fn compute_manifest_commitment_xof48_hex(
 /// Seals a `.srx-depot/` bundle into a local `0700` staging directory before any media copy.
 /// Uses `O_NOFOLLOW` on every input file and removes `stage_dir` on error.
 /// Parses a newline-delimited offline revoked verifying-key fingerprint list (`SHA-256` hex).
-/// Blank lines and `#` comments are skipped; malformed entries fail closed.
+/// Blank lines and `#` comments are skipped; malformed entries, control/invisible chars, and
+/// oversized inputs fail closed.
 pub fn parse_revoked_key_fingerprints(text: &str) -> Result<BTreeSet<String>, SysError> {
+    if text.len() as u64 > DEPOT_MAX_REVOKED_KEYS_BYTES {
+        return Err(SysError::Io(format!(
+            "revoked keys list exceeds {DEPOT_MAX_REVOKED_KEYS_BYTES} bytes"
+        )));
+    }
     let mut set = BTreeSet::new();
     for (idx, line) in text.lines().enumerate() {
+        if line.chars().any(|c| c != '\t' && is_invisible_format(c)) {
+            return Err(SysError::Io(format!(
+                "revoked keys list contains control or invisible character on line {}",
+                idx + 1
+            )));
+        }
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
@@ -353,6 +383,11 @@ pub fn parse_revoked_key_fingerprints(text: &str) -> Result<BTreeSet<String>, Sy
             )));
         }
         set.insert(trimmed.to_ascii_lowercase());
+        if set.len() > DEPOT_MAX_REVOKED_KEYS {
+            return Err(SysError::Io(format!(
+                "revoked keys list exceeds {DEPOT_MAX_REVOKED_KEYS} entries"
+            )));
+        }
     }
     Ok(set)
 }
@@ -402,6 +437,17 @@ pub fn export_depot_local_with_slice_cap(
         return Err(SysError::Io(format!(
             "max_slice_bytes {max_slice_bytes} outside 1..={DEPOT_MAX_SLICE_BYTES}"
         )));
+    }
+    if inputs.is_empty() || inputs.len() > DEPOT_MAX_ENTRIES {
+        return Err(SysError::Io(format!(
+            "input count {} outside 1..={DEPOT_MAX_ENTRIES}",
+            inputs.len()
+        )));
+    }
+    if !is_safe_bundle_id(bundle_id) {
+        return Err(SysError::PathTraversal(
+            "bundle_id must be 1..=128 clean non-traversal bytes".to_owned(),
+        ));
     }
     validate_clean_dir_path(stage_dir, "stage_dir")?;
     if fs::symlink_metadata(stage_dir).is_ok() {
@@ -697,9 +743,18 @@ pub fn copy_depot_dir(src_stage: &Path, dst_media: &Path) -> Result<u64, SysErro
         let dst_slices = dst_media.join("slices");
         let _ = ensure_non_symlink_dir(&dst_slices, true)?;
 
+        let mut slice_count = 0usize;
         for entry in fs::read_dir(&src_slices)
             .map_err(|e| SysError::Io(format!("read staging slices dir failed: {e}")))?
         {
+            slice_count = slice_count
+                .checked_add(1)
+                .ok_or_else(|| SysError::Io("slice count overflow".to_owned()))?;
+            if slice_count > DEPOT_MAX_SLICES {
+                return Err(SysError::Io(format!(
+                    "slice count exceeds {DEPOT_MAX_SLICES}"
+                )));
+            }
             let entry =
                 entry.map_err(|e| SysError::Io(format!("read staging slice entry failed: {e}")))?;
             let name = entry.file_name();
@@ -762,6 +817,7 @@ pub fn copy_depot_dir(src_stage: &Path, dst_media: &Path) -> Result<u64, SysErro
 
 /// Removes abandoned staging subdirectories older than `max_age_secs` without an active `.lock`.
 pub fn cleanup_stale_staging_dirs(staging_root: &Path, max_age_secs: u64) -> Result<u64, SysError> {
+    validate_clean_dir_path(staging_root, "staging_root")?;
     match fs::symlink_metadata(staging_root) {
         Ok(meta) => {
             if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
@@ -1198,7 +1254,28 @@ fn ensure_non_symlink_dir(path: &Path, mode_0700: bool) -> Result<bool, SysError
     }
 }
 
-fn open_new_private_file(path: &Path, label: &str) -> Result<std::fs::File, SysError> {
+/// Reads a non-symlink regular file without blocking on FIFOs, capped at `max_bytes`.
+pub fn read_regular_file_capped(
+    path: &Path,
+    max_bytes: u64,
+    label: &str,
+) -> Result<Vec<u8>, SysError> {
+    validate_clean_dir_path(path, label)?;
+    let file = open_regular_read_nofollow(path)?;
+    let mut out = Vec::new();
+    let cap = max_bytes.saturating_add(1);
+    file.take(cap)
+        .read_to_end(&mut out)
+        .map_err(|e| SysError::Io(format!("read {label} `{}` failed: {e}", path.display())))?;
+    if out.len() as u64 > max_bytes {
+        return Err(SysError::Io(format!("{label} exceeds {max_bytes} bytes")));
+    }
+    Ok(out)
+}
+
+/// Atomically creates a new non-symlink `0600` regular file (`O_CREAT | O_EXCL | O_NOFOLLOW`).
+pub fn open_new_private_file(path: &Path, label: &str) -> Result<std::fs::File, SysError> {
+    validate_clean_dir_path(path, label)?;
     let mut opts = OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]

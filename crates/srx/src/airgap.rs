@@ -28,10 +28,10 @@ use srx_sys::{
     export_depot_local_with_slice_cap, import_depot_manifest_first, parse_manifest_capped,
     parse_revoked_key_fingerprints,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::io::{ErrorKind, Read, Write};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -40,6 +40,9 @@ const DEFAULT_EXPORT_TTL_NS: i64 = 7 * 24 * 3600 * 1_000_000_000;
 const SCAN_CHUNK_BYTES: usize = 64 * 1024;
 const KERNEL_DB_FILE: &str = "srx-kernel.db";
 const DEFAULT_FREE_QUOTA_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+const MAX_CARGO_LOCK_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_RECEIPT_BYTES: u64 = 64 * 1024;
+const MAX_HUMAN_REVIEW_BYTES: u64 = 64 * 1024 * 1024;
 
 const AMBIENT_EGRESS_KEYS: &[&str] = &[
     "HTTP_PROXY",
@@ -443,12 +446,17 @@ pub struct PqcCompsigSigner {
 }
 
 impl PqcCompsigSigner {
-    /// Loads a raw 4,064-byte `G17.5` signing key file.
+    /// Loads a raw 4,064-byte non-zero `G17.5` signing key file via `O_NOFOLLOW | O_NONBLOCK`.
     pub fn from_file(path: &Path) -> Result<Self, String> {
-        let bytes = fs::read(path).map_err(|e| format!("read signing key: {e}"))?;
+        let bytes =
+            srx_sys::read_regular_file_capped(path, PQC_COMPSIG_SK_BYTES as u64, "signing key")
+                .map_err(|e| format!("read signing key: {e}"))?;
         let sk: [u8; PQC_COMPSIG_SK_BYTES] = bytes
             .try_into()
             .map_err(|_| format!("signing key must be exactly {PQC_COMPSIG_SK_BYTES} bytes"))?;
+        if sk.iter().all(|&b| b == 0) {
+            return Err("signing key must not be all zeros".to_owned());
+        }
         Ok(Self { sk: Some(sk) })
     }
 }
@@ -483,12 +491,17 @@ pub struct PqcCompsigVerifier {
 }
 
 impl PqcCompsigVerifier {
-    /// Loads a raw 1,984-byte `G17.5` verifying key file.
+    /// Loads a raw 1,984-byte non-zero `G17.5` verifying key file via `O_NOFOLLOW | O_NONBLOCK`.
     pub fn from_file(path: &Path) -> Result<Self, String> {
-        let bytes = fs::read(path).map_err(|e| format!("read verifying key: {e}"))?;
+        let bytes =
+            srx_sys::read_regular_file_capped(path, PQC_COMPSIG_VK_BYTES as u64, "verifying key")
+                .map_err(|e| format!("read verifying key: {e}"))?;
         let vk: [u8; PQC_COMPSIG_VK_BYTES] = bytes
             .try_into()
             .map_err(|_| format!("verifying key must be exactly {PQC_COMPSIG_VK_BYTES} bytes"))?;
+        if vk.iter().all(|&b| b == 0) {
+            return Err("verifying key must not be all zeros".to_owned());
+        }
         Ok(Self { vk })
     }
 
@@ -502,7 +515,14 @@ impl PqcCompsigVerifier {
         let Some(path) = revoked_keys_path else {
             return Ok(());
         };
-        let text = fs::read_to_string(path).map_err(|e| format!("read revoked keys list: {e}"))?;
+        let raw = srx_sys::read_regular_file_capped(
+            path,
+            srx_sys::DEPOT_MAX_REVOKED_KEYS_BYTES,
+            "revoked keys list",
+        )
+        .map_err(|e| format!("read revoked keys list: {e}"))?;
+        let text =
+            String::from_utf8(raw).map_err(|e| format!("revoked keys list must be UTF-8: {e}"))?;
         let revoked = parse_revoked_key_fingerprints(&text).map_err(|e| e.to_string())?;
         let fp = self.fingerprint_sha256_hex();
         if revoked.contains(&fp) {
@@ -657,7 +677,10 @@ pub fn strip_terminal_hazards(input: &str) -> String {
 
 /// Parses 64-hex SHA-256 checksums strictly from a local pre-import `Cargo.lock`.
 pub fn parse_local_cargo_lock_checksums(path: &Path) -> Result<BTreeSet<String>, String> {
-    let text = fs::read_to_string(path).map_err(|e| format!("read local Cargo.lock: {e}"))?;
+    let raw = srx_sys::read_regular_file_capped(path, MAX_CARGO_LOCK_BYTES, "local Cargo.lock")
+        .map_err(|e| format!("read local Cargo.lock: {e}"))?;
+    let text =
+        String::from_utf8(raw).map_err(|e| format!("local Cargo.lock must be UTF-8: {e}"))?;
     let mut set = BTreeSet::new();
     for line in text.lines() {
         let trimmed = line.trim();
@@ -711,14 +734,27 @@ pub fn classify_import_lane(
                 entry.path, entry.slice_ref
             ));
         };
-
-        let entry_pinned = match entry.kind.as_str() {
-            "crate" => local_lock_checksums.contains(slice_sha),
-            "model" => {
-                !is_onnx_external_data_path(&entry.path) && local_model_pins.contains(slice_sha)
+        for extra in &entry.extra_slices {
+            if !slice_sha_map.contains_key(extra.as_str()) {
+                return Err(format!(
+                    "entry `{}` references missing extra slice `{extra}`",
+                    entry.path
+                ));
             }
-            "shulni" => local_model_pins.contains(slice_sha),
-            _ => false,
+        }
+
+        // Never auto-promote multi-slice entries via single-slice pin hashes.
+        let entry_pinned = if !entry.extra_slices.is_empty() {
+            false
+        } else {
+            match entry.kind.as_str() {
+                "crate" => local_lock_checksums.contains(slice_sha),
+                "model" => {
+                    !is_onnx_external_data_path(&entry.path) && local_model_pins.contains(slice_sha)
+                }
+                "shulni" => local_model_pins.contains(slice_sha),
+                _ => false,
+            }
         };
         if !entry_pinned {
             all_lane_a = false;
@@ -747,9 +783,198 @@ fn now_ns() -> i64 {
         .unwrap_or(1)
 }
 
+fn is_invisible_or_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+        )
+}
+
+fn is_windows_reserved_stem(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn validate_clean_path(path: &Path, label: &str) -> Result<(), String> {
+    if path.as_os_str().is_empty() {
+        return Err(format!("{label} must not be empty"));
+    }
+    if path.to_string_lossy().chars().any(is_invisible_or_control) {
+        return Err(format!("{label} contains control or invisible characters"));
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(format!("{label} must not contain parent traversal"));
+    }
+    Ok(())
+}
+
+fn is_safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && !id.starts_with('.')
+        && !id.contains('/')
+        && !id.contains('\\')
+        && !id.contains("..")
+        && !is_windows_reserved_stem(id)
+        && !id
+            .chars()
+            .any(|c| is_invisible_or_control(c) || c.is_whitespace())
+}
+
+fn is_safe_dest_filename(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 255
+        && name != "."
+        && name != ".."
+        && !name.eq_ignore_ascii_case(".git")
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains(':')
+        && !name.starts_with(' ')
+        && !name.ends_with(' ')
+        && !name.ends_with('.')
+        && !is_windows_reserved_stem(name)
+        && !name.chars().any(is_invisible_or_control)
+}
+
+fn ensure_regular_dir(path: &Path, mode_0700: bool, label: &str) -> Result<bool, String> {
+    validate_clean_path(path, label)?;
+    let created = match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "{label} is not a regular directory: {}",
+                    path.display()
+                ));
+            }
+            false
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            fs::create_dir_all(path).map_err(|err| format!("create {label}: {err}"))?;
+            let meta = fs::symlink_metadata(path).map_err(|err| format!("stat {label}: {err}"))?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "{label} is not a regular directory: {}",
+                    path.display()
+                ));
+            }
+            true
+        }
+        Err(e) => return Err(format!("stat {label}: {e}")),
+    };
+    #[cfg(unix)]
+    if mode_0700 {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("chmod 0700 {label}: {e}"))?;
+    }
+    #[cfg(not(unix))]
+    let _ = mode_0700;
+    Ok(created)
+}
+
+fn stream_verify_slice_into(
+    q_root: &ConfinedDir,
+    slice: &srx_sys::DepotSlice,
+    buf: &mut [u8],
+    mut on_chunk: impl FnMut(&[u8]) -> Result<(), String>,
+) -> Result<(), String> {
+    let nfs = NativeFs;
+    let rel = format!("slices/{}", slice.name);
+    let mut reader = nfs
+        .open_read_nofollow_under(q_root, &rel)
+        .map_err(|e| format!("open quarantine slice `{}`: {e}", slice.name))?;
+    let mut blake = blake3::Hasher::new();
+    let mut sha = Sha256::new();
+    let mut seen = 0u64;
+    loop {
+        let n = reader
+            .read(buf)
+            .map_err(|e| format!("read quarantine slice `{}`: {e}", slice.name))?;
+        if n == 0 {
+            break;
+        }
+        seen = seen
+            .checked_add(n as u64)
+            .ok_or_else(|| format!("slice `{}` length overflow", slice.name))?;
+        if seen > slice.byte_len || seen > srx_sys::DEPOT_MAX_SLICE_BYTES {
+            return Err(format!(
+                "quarantine slice `{}` exceeded declared length",
+                slice.name
+            ));
+        }
+        let chunk = &buf[..n];
+        blake.update(chunk);
+        sha.update(chunk);
+        on_chunk(chunk)?;
+    }
+    if seen != slice.byte_len {
+        return Err(format!(
+            "quarantine slice `{}` truncated: expected {} bytes, got {seen}",
+            slice.name, slice.byte_len
+        ));
+    }
+    let got_b3 = blake.finalize().to_hex().to_string();
+    let got_sha = lower_hex(&sha.finalize());
+    if got_b3 != slice.blake3_hex.to_ascii_lowercase()
+        || got_sha != slice.sha256_hex.to_ascii_lowercase()
+    {
+        return Err(format!("quarantine slice `{}` digest mismatch", slice.name));
+    }
+    Ok(())
+}
+
 fn open_kernel_store(state_dir: &Path) -> Result<KernelStore, String> {
-    fs::create_dir_all(state_dir).map_err(|e| format!("create state dir: {e}"))?;
-    KernelStore::open(&state_dir.join(KERNEL_DB_FILE)).map_err(|e| format!("open kernel db: {e}"))
+    let _ = ensure_regular_dir(state_dir, true, "state_dir")?;
+    let db_path = state_dir.join(KERNEL_DB_FILE);
+    if let Ok(meta) = fs::symlink_metadata(&db_path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(format!(
+            "kernel db path is not a regular file: {}",
+            db_path.display()
+        ));
+    }
+    KernelStore::open(&db_path).map_err(|e| format!("open kernel db: {e}"))
 }
 
 fn base_policy_ctx(
@@ -859,13 +1084,39 @@ pub fn run_bundle_export_with_signer(
     req: &ExportRequest<'_>,
     signer: &dyn DepotSigSigner,
 ) -> Result<ExportReport, String> {
+    if req.inputs.is_empty() || req.inputs.len() > srx_sys::DEPOT_MAX_ENTRIES {
+        return Err(format!(
+            "input count {} outside 1..={}",
+            req.inputs.len(),
+            srx_sys::DEPOT_MAX_ENTRIES
+        ));
+    }
+    validate_clean_path(req.out_dir, "out_dir")?;
     let scan_class = scan_files_for_export(req.inputs)?;
     let store = open_kernel_store(req.state_dir)?;
 
     let receipt = if let Some(rpath) = req.receipt_path {
-        let raw = fs::read_to_string(rpath).map_err(|e| format!("read receipt: {e}"))?;
+        let raw_bytes =
+            srx_sys::read_regular_file_capped(rpath, MAX_RECEIPT_BYTES, "export receipt")
+                .map_err(|e| format!("read receipt: {e}"))?;
+        let raw = String::from_utf8(raw_bytes)
+            .map_err(|e| format!("export receipt must be UTF-8: {e}"))?;
         let parsed: AirgapExportReceipt =
             serde_json::from_str(&raw).map_err(|e| format!("invalid receipt JSON: {e}"))?;
+        if !is_safe_id(&parsed.receipt_id) {
+            return Err("export receipt_id must be 1..=128 clean non-traversal bytes".to_owned());
+        }
+        if parsed.issuer_key_id.is_empty()
+            || parsed.issuer_key_id.len() > 128
+            || parsed.issuer_key_id.chars().any(is_invisible_or_control)
+        {
+            return Err("export receipt issuer_key_id is invalid".to_owned());
+        }
+        if !parsed.manifest_commitment_xof48.iter().any(|&b| b != 0) {
+            return Err(
+                "export receipt manifest_commitment_xof48 must not be all zeros".to_owned(),
+            );
+        }
         if !parsed.validate_timing(req.now_ns) {
             return Err("export receipt timing invalid or expired".to_owned());
         }
@@ -888,6 +1139,9 @@ pub fn run_bundle_export_with_signer(
         (None, Some(r)) => r.receipt_id.clone(),
         (None, None) => Uuid::now_v7().to_string(),
     };
+    if !is_safe_id(&bundle_id) {
+        return Err("bundle_id must be 1..=128 clean non-traversal bytes".to_owned());
+    }
     let (export_created_ns, export_ttl_ns) = match receipt.as_ref() {
         Some(r) => (r.created_unix_ns, r.export_ttl_ns),
         None => (req.now_ns, DEFAULT_EXPORT_TTL_NS),
@@ -940,7 +1194,9 @@ pub fn run_bundle_export_with_signer(
         ));
     }
 
-    let staging_dir = req.state_dir.join("depot-staging").join(&bundle_id);
+    let staging_root = req.state_dir.join("depot-staging");
+    let _ = ensure_regular_dir(&staging_root, true, "depot-staging")?;
+    let staging_dir = staging_root.join(&bundle_id);
     let mut specs = Vec::with_capacity(req.inputs.len());
     for input in req.inputs {
         let logical = input
@@ -1086,9 +1342,15 @@ pub fn run_bundle_import_with_verifier(
     quota_bytes: u64,
     now_ns: i64,
 ) -> Result<ImportReport, String> {
+    let lock_pins = match local_cargo_lock {
+        Some(p) => parse_local_cargo_lock_checksums(p)?,
+        None => BTreeSet::new(),
+    };
     let store = open_kernel_store(state_dir)?;
+    let quarantine_root = state_dir.join("quarantine");
+    let _ = ensure_regular_dir(&quarantine_root, true, "quarantine")?;
     let import_id = Uuid::now_v7().to_string();
-    let quarantine_dir = state_dir.join("quarantine").join(&import_id);
+    let quarantine_dir = quarantine_root.join(&import_id);
 
     let report = import_depot_manifest_first(
         src_dir,
@@ -1100,13 +1362,12 @@ pub fn run_bundle_import_with_verifier(
     )
     .map_err(|e| e.to_string())?;
 
-    let q_root = ConfinedDir::open(&quarantine_dir).map_err(|e| e.to_string())?;
-    let (_raw, manifest) = parse_manifest_capped(&q_root).map_err(|e| e.to_string())?;
-    let lock_pins = match local_cargo_lock {
-        Some(p) => parse_local_cargo_lock_checksums(p)?,
-        None => BTreeSet::new(),
-    };
-    let lane = match classify_import_lane(&manifest, &lock_pins, local_model_pins, crl_fresh) {
+    let lane = (|| -> Result<QuarantineLane, String> {
+        let q_root = ConfinedDir::open(&quarantine_dir).map_err(|e| e.to_string())?;
+        let (_raw, manifest) = parse_manifest_capped(&q_root).map_err(|e| e.to_string())?;
+        classify_import_lane(&manifest, &lock_pins, local_model_pins, crl_fresh)
+    })();
+    let lane = match lane {
         Ok(l) => l,
         Err(err) => {
             let _ = fs::remove_dir_all(&quarantine_dir);
@@ -1114,18 +1375,19 @@ pub fn run_bundle_import_with_verifier(
         }
     };
 
-    store
-        .upsert_quarantine_import(&QuarantineImportRecord {
-            import_id: import_id.clone(),
-            bundle_id: report.bundle_id.clone(),
-            lane: lane as u8,
-            state: "Verified".to_owned(),
-            crl_epoch: report.crl_epoch,
-            byte_size: report.total_bytes,
-            created_unix_ns: now_ns,
-            updated_unix_ns: now_ns,
-        })
-        .map_err(|e| e.to_string())?;
+    if let Err(err) = store.upsert_quarantine_import(&QuarantineImportRecord {
+        import_id: import_id.clone(),
+        bundle_id: report.bundle_id.clone(),
+        lane: lane as u8,
+        state: "Verified".to_owned(),
+        crl_epoch: report.crl_epoch,
+        byte_size: report.total_bytes,
+        created_unix_ns: now_ns,
+        updated_unix_ns: now_ns,
+    }) {
+        let _ = fs::remove_dir_all(&quarantine_dir);
+        return Err(err.to_string());
+    }
 
     Ok(ImportReport {
         import_id,
@@ -1144,6 +1406,24 @@ pub fn run_bundle_promote(
     human_approved: bool,
     now_ns: i64,
 ) -> Result<(), String> {
+    if !is_safe_id(import_id) {
+        return Err("import_id must be 1..=128 clean non-traversal bytes".to_owned());
+    }
+    validate_clean_path(dst_dir, "dst_dir")?;
+    let dst_existed = match fs::symlink_metadata(dst_dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "dst_dir is not a regular directory: {}",
+                    dst_dir.display()
+                ));
+            }
+            true
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => false,
+        Err(e) => return Err(format!("stat dst_dir: {e}")),
+    };
+
     let store = open_kernel_store(state_dir)?;
     let rec = store
         .get_quarantine_import(import_id)
@@ -1186,59 +1466,156 @@ pub fn run_bundle_promote(
     }
 
     let q_dir = state_dir.join("quarantine").join(import_id);
-    fs::create_dir_all(dst_dir).map_err(|e| format!("create destination dir: {e}"))?;
+    let q_root = ConfinedDir::open(&q_dir).map_err(|e| e.to_string())?;
     let q_slices = q_dir.join("slices");
-    if q_slices.is_dir() {
-        let q_root = ConfinedDir::open(&q_dir).map_err(|e| e.to_string())?;
-        let manifest_opt = parse_manifest_capped(&q_root).ok().map(|(_, m)| m);
-        if let Some(manifest) = manifest_opt
-            && !manifest.entries.is_empty()
-        {
-            for entry in &manifest.entries {
-                let safe_name = Path::new(&entry.path)
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .filter(|s| !s.is_empty() && *s != "." && *s != "..")
-                    .ok_or_else(|| format!("unsafe entry destination `{}`", entry.path))?;
-                let dst_file = dst_dir.join(safe_name);
-                let mut combined = Vec::new();
-                let mut slice_names = vec![entry.slice_ref.as_str()];
-                slice_names.extend(entry.extra_slices.iter().map(String::as_str));
-                for sname in slice_names {
-                    let s_path = q_slices.join(sname);
-                    let chunk = fs::read(&s_path)
-                        .map_err(|e| format!("read quarantine slice `{sname}`: {e}"))?;
-                    combined.extend_from_slice(&chunk);
+    let q_slices_meta =
+        fs::symlink_metadata(&q_slices).map_err(|e| format!("stat quarantine slices: {e}"))?;
+    if q_slices_meta.file_type().is_symlink() || !q_slices_meta.file_type().is_dir() {
+        return Err("quarantine slices dir is not a regular directory".to_owned());
+    }
+
+    let (_raw, manifest) = parse_manifest_capped(&q_root).map_err(|e| e.to_string())?;
+    if manifest.bundle_id != rec.bundle_id {
+        return Err("quarantine manifest bundle_id does not match ledger record".to_owned());
+    }
+    if manifest.entries.is_empty() {
+        return Err("quarantine manifest contains no promotable entries".to_owned());
+    }
+
+    let mut slice_map: BTreeMap<&str, &srx_sys::DepotSlice> = BTreeMap::new();
+    for s in &manifest.slices {
+        if slice_map.insert(s.name.as_str(), s).is_some() {
+            return Err(format!(
+                "duplicate slice `{}` in quarantine manifest",
+                s.name
+            ));
+        }
+    }
+
+    let mut plan: Vec<(String, Vec<&srx_sys::DepotSlice>)> =
+        Vec::with_capacity(manifest.entries.len());
+    let mut seen_dest_lower = BTreeSet::new();
+    for entry in &manifest.entries {
+        let safe_name = Path::new(&entry.path)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .filter(|s| is_safe_dest_filename(s))
+            .ok_or_else(|| format!("unsafe entry destination `{}`", entry.path))?;
+        if !seen_dest_lower.insert(safe_name.to_ascii_lowercase()) {
+            return Err(format!(
+                "duplicate or case-colliding destination filename `{safe_name}`"
+            ));
+        }
+        if dst_existed {
+            let dst_file = dst_dir.join(safe_name);
+            match fs::symlink_metadata(&dst_file) {
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Ok(_) => {
+                    return Err(format!(
+                        "destination file already exists: {}",
+                        dst_file.display()
+                    ));
                 }
-                if rec.lane == QuarantineLane::HumanReview as u8
-                    && let Ok(text) = std::str::from_utf8(&combined)
-                {
-                    let sanitized = strip_terminal_hazards(text);
-                    fs::write(&dst_file, sanitized)
-                        .map_err(|e| format!("write sanitized file: {e}"))?;
-                } else {
-                    fs::write(&dst_file, &combined)
-                        .map_err(|e| format!("write promoted file: {e}"))?;
-                }
-            }
-        } else {
-            for entry in
-                fs::read_dir(&q_slices).map_err(|e| format!("read quarantine slices: {e}"))?
-            {
-                let entry = entry.map_err(|e| format!("read slice entry: {e}"))?;
-                let dst_file = dst_dir.join(entry.file_name());
-                if rec.lane == QuarantineLane::HumanReview as u8
-                    && let Ok(text) = fs::read_to_string(entry.path())
-                {
-                    let sanitized = strip_terminal_hazards(&text);
-                    fs::write(&dst_file, sanitized)
-                        .map_err(|e| format!("write sanitized file: {e}"))?;
-                } else {
-                    fs::copy(entry.path(), &dst_file)
-                        .map_err(|e| format!("copy promoted file: {e}"))?;
-                }
+                Err(e) => return Err(format!("stat destination `{safe_name}`: {e}")),
             }
         }
+        let mut entry_seen_slices = BTreeSet::new();
+        let mut entry_slices = Vec::with_capacity(1 + entry.extra_slices.len());
+        let mut entry_bytes = 0u64;
+        for sname in std::iter::once(entry.slice_ref.as_str())
+            .chain(entry.extra_slices.iter().map(String::as_str))
+        {
+            if !entry_seen_slices.insert(sname) {
+                return Err(format!(
+                    "entry `{}` references duplicate slice `{sname}`",
+                    entry.path
+                ));
+            }
+            let slice = slice_map.get(sname).copied().ok_or_else(|| {
+                format!("entry `{}` references unknown slice `{sname}`", entry.path)
+            })?;
+            entry_bytes = entry_bytes
+                .checked_add(slice.byte_len)
+                .ok_or_else(|| format!("entry `{}` byte length overflow", entry.path))?;
+            entry_slices.push(slice);
+        }
+        if rec.lane == QuarantineLane::HumanReview as u8 && entry_bytes > MAX_HUMAN_REVIEW_BYTES {
+            return Err(format!(
+                "Lane B entry `{}` exceeds {MAX_HUMAN_REVIEW_BYTES} bytes",
+                entry.path
+            ));
+        }
+        plan.push((safe_name.to_owned(), entry_slices));
+    }
+
+    let created_dst_dir = ensure_regular_dir(dst_dir, false, "dst_dir")?;
+    let mut created_files: Vec<PathBuf> = Vec::new();
+    let promote_res = (|| -> Result<(), String> {
+        let mut buf = vec![0u8; srx_sys::DEPOT_STREAM_BUF_BYTES];
+        for (safe_name, entry_slices) in &plan {
+            let dst_file_path = dst_dir.join(safe_name);
+            if rec.lane == QuarantineLane::HumanReview as u8 {
+                let cap: u64 = entry_slices
+                    .iter()
+                    .try_fold(0u64, |acc, s| acc.checked_add(s.byte_len))
+                    .ok_or_else(|| format!("entry `{safe_name}` byte length overflow"))?;
+                let mut combined = Vec::with_capacity(
+                    usize::try_from(cap)
+                        .map_err(|_| format!("entry `{safe_name}` exceeds addressable memory"))?,
+                );
+                for slice in entry_slices {
+                    stream_verify_slice_into(&q_root, slice, &mut buf, |chunk| {
+                        let next_len = (combined.len() as u64)
+                            .checked_add(chunk.len() as u64)
+                            .ok_or_else(|| format!("entry `{safe_name}` length overflow"))?;
+                        if next_len > MAX_HUMAN_REVIEW_BYTES {
+                            return Err(format!(
+                                "Lane B entry `{safe_name}` exceeds {MAX_HUMAN_REVIEW_BYTES} bytes"
+                            ));
+                        }
+                        combined.extend_from_slice(chunk);
+                        Ok(())
+                    })?;
+                }
+                let mut out_file = srx_sys::open_new_private_file(&dst_file_path, safe_name)
+                    .map_err(|e| format!("create promoted file `{safe_name}`: {e}"))?;
+                created_files.push(dst_file_path);
+                let out_bytes = if let Ok(text) = std::str::from_utf8(&combined) {
+                    strip_terminal_hazards(text).into_bytes()
+                } else {
+                    combined
+                };
+                out_file
+                    .write_all(&out_bytes)
+                    .and_then(|()| out_file.sync_all())
+                    .map_err(|e| format!("write promoted file `{safe_name}`: {e}"))?;
+            } else {
+                let mut out_file = srx_sys::open_new_private_file(&dst_file_path, safe_name)
+                    .map_err(|e| format!("create promoted file `{safe_name}`: {e}"))?;
+                created_files.push(dst_file_path);
+                for slice in entry_slices {
+                    stream_verify_slice_into(&q_root, slice, &mut buf, |chunk| {
+                        out_file
+                            .write_all(chunk)
+                            .map_err(|e| format!("write promoted file `{safe_name}`: {e}"))
+                    })?;
+                }
+                out_file
+                    .sync_all()
+                    .map_err(|e| format!("sync promoted file `{safe_name}`: {e}"))?;
+            }
+        }
+        Ok(())
+    })();
+
+    if let Err(err) = promote_res {
+        for path in created_files {
+            let _ = fs::remove_file(&path);
+        }
+        if created_dst_dir {
+            let _ = fs::remove_dir(dst_dir);
+        }
+        return Err(err);
     }
 
     store
@@ -1253,14 +1630,27 @@ pub fn run_bundle_promote(
 
 /// Removes a staged quarantine import directory and marks the ledger row `Discarded`.
 pub fn run_bundle_discard(import_id: &str, state_dir: &Path, now_ns: i64) -> Result<(), String> {
+    if !is_safe_id(import_id) {
+        return Err("import_id must be 1..=128 clean non-traversal bytes".to_owned());
+    }
     let store = open_kernel_store(state_dir)?;
     let rec = store
         .get_quarantine_import(import_id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("unknown quarantine import `{import_id}`"))?;
     let q_dir = state_dir.join("quarantine").join(import_id);
-    if q_dir.exists() {
-        fs::remove_dir_all(&q_dir).map_err(|e| format!("remove quarantine dir: {e}"))?;
+    match fs::symlink_metadata(&q_dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "quarantine dir is not a regular directory: {}",
+                    q_dir.display()
+                ));
+            }
+            fs::remove_dir_all(&q_dir).map_err(|e| format!("remove quarantine dir: {e}"))?;
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("stat quarantine dir: {e}")),
     }
     store
         .upsert_quarantine_import(&QuarantineImportRecord {
@@ -2152,6 +2542,360 @@ mod tests {
         )?;
         assert_eq!(synced.lane, QuarantineLane::AutoPinned as u8);
         assert_eq!(synced.state, "Promoted");
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn multi_slice_lane_a_pin_bypass_blocked_and_missing_extra_rejected() -> Result<(), String> {
+        let sha_crate = "aa".repeat(32);
+        let sha_extra = "ee".repeat(32);
+        let mut lock_pins = BTreeSet::new();
+        lock_pins.insert(sha_crate.clone());
+        let mut model_pins = BTreeSet::new();
+        model_pins.insert(sha_crate.clone());
+
+        for kind in ["crate", "model", "shulni"] {
+            let manifest = DepotManifest {
+                format_version: 1,
+                bundle_id: "b-multi-pin".to_owned(),
+                created_unix_ns: 1,
+                export_ttl_ns: 10,
+                export_scan_class: "Clean".to_owned(),
+                manifest_commitment_xof48: "cc".repeat(48),
+                crl_epoch: 1,
+                slices: vec![
+                    srx_sys::DepotSlice {
+                        name: "part-0001.bin".to_owned(),
+                        byte_len: 10,
+                        blake3_hex: "dd".repeat(32),
+                        sha256_hex: sha_crate.clone(),
+                    },
+                    srx_sys::DepotSlice {
+                        name: "part-0002.bin".to_owned(),
+                        byte_len: 10,
+                        blake3_hex: "ff".repeat(32),
+                        sha256_hex: sha_extra.clone(),
+                    },
+                ],
+                entries: vec![srx_sys::DepotEntry {
+                    kind: kind.to_owned(),
+                    path: "artifact.bin".to_owned(),
+                    license_spdx: "Apache-2.0".to_owned(),
+                    slice_ref: "part-0001.bin".to_owned(),
+                    extra_slices: vec!["part-0002.bin".to_owned()],
+                }],
+            };
+            assert_eq!(
+                classify_import_lane(&manifest, &lock_pins, &model_pins, true)?,
+                QuarantineLane::Hardened,
+                "multi-slice {kind} must not auto-promote via Lane A"
+            );
+
+            let mut missing_extra = manifest;
+            missing_extra.entries[0].extra_slices = vec!["part-9999.bin".to_owned()];
+            assert!(classify_import_lane(&missing_extra, &lock_pins, &model_pins, true).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn pqc_key_and_revocation_loaders_fail_closed() -> Result<(), String> {
+        let base = temp_dir("pqc-loaders");
+
+        let zero_sk = base.join("zero_sk.bin");
+        fs::write(&zero_sk, vec![0u8; PQC_COMPSIG_SK_BYTES]).map_err(|e| e.to_string())?;
+        assert!(PqcCompsigSigner::from_file(&zero_sk).is_err());
+
+        let zero_vk = base.join("zero_vk.bin");
+        fs::write(&zero_vk, vec![0u8; PQC_COMPSIG_VK_BYTES]).map_err(|e| e.to_string())?;
+        assert!(PqcCompsigVerifier::from_file(&zero_vk).is_err());
+
+        let big_sk = base.join("big_sk.bin");
+        fs::write(&big_sk, vec![0x11u8; PQC_COMPSIG_SK_BYTES + 1]).map_err(|e| e.to_string())?;
+        assert!(PqcCompsigSigner::from_file(&big_sk).is_err());
+
+        let good_vk_path = base.join("good_vk.bin");
+        fs::write(&good_vk_path, vec![0x22u8; PQC_COMPSIG_VK_BYTES]).map_err(|e| e.to_string())?;
+        let verifier = PqcCompsigVerifier::from_file(&good_vk_path)?;
+
+        let big_revoked = base.join("big_revoked.txt");
+        fs::write(
+            &big_revoked,
+            vec![b'a'; (srx_sys::DEPOT_MAX_REVOKED_KEYS_BYTES + 1) as usize],
+        )
+        .map_err(|e| e.to_string())?;
+        assert!(verifier.ensure_not_revoked(Some(&big_revoked)).is_err());
+
+        #[cfg(unix)]
+        {
+            let sym_vk = base.join("sym_vk.bin");
+            std::os::unix::fs::symlink(&good_vk_path, &sym_vk).map_err(|e| e.to_string())?;
+            assert!(PqcCompsigVerifier::from_file(&sym_vk).is_err());
+
+            let sym_sk = base.join("sym_sk.bin");
+            std::os::unix::fs::symlink(&good_vk_path, &sym_sk).map_err(|e| e.to_string())?;
+            assert!(PqcCompsigSigner::from_file(&sym_sk).is_err());
+
+            let revoked_real = base.join("revoked_real.txt");
+            fs::write(&revoked_real, "\n").map_err(|e| e.to_string())?;
+            let sym_revoked = base.join("sym_revoked.txt");
+            std::os::unix::fs::symlink(&revoked_real, &sym_revoked).map_err(|e| e.to_string())?;
+            assert!(verifier.ensure_not_revoked(Some(&sym_revoked)).is_err());
+        }
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn export_promote_and_discard_enforce_integrity_collisions_and_no_symlink() -> Result<(), String>
+    {
+        let base = temp_dir("promote-sec");
+        let state = base.join("state");
+        let now = 3_000_000_000_000i64;
+
+        // Unsafe bundle_id rejected without creating depot-staging entry.
+        let note = base.join("note.txt");
+        fs::write(&note, "hello clean world").map_err(|e| e.to_string())?;
+        assert!(
+            run_bundle_export_with_signer(
+                &ExportRequest {
+                    inputs: std::slice::from_ref(&note),
+                    kind: "text",
+                    license_spdx: "Apache-2.0",
+                    out_dir: &base.join("bad_out"),
+                    state_dir: &state,
+                    crl_epoch: 1,
+                    tainted: false,
+                    org_mdm_override: false,
+                    receipt_path: None,
+                    bundle_id: Some("../escape"),
+                    max_slice_bytes: None,
+                    now_ns: now,
+                },
+                &TestSigner,
+            )
+            .is_err()
+        );
+        assert!(!state.join("depot-staging").exists());
+
+        // Unsafe import_id rejected by promote and discard.
+        assert!(run_bundle_promote("../escape", &base.join("out"), &state, true, now).is_err());
+        assert!(run_bundle_discard("../escape", &state, now).is_err());
+
+        // Multi-slice Lane C streaming promote succeeds byte-for-byte with 0600 permissions.
+        let multi_in = base.join("multi.bin");
+        let mut multi_bytes = Vec::with_capacity(10_000);
+        for i in 0..10_000u32 {
+            multi_bytes.push(if i % 64 == 63 {
+                b'\n'
+            } else {
+                b'a' + (i % 26) as u8
+            });
+        }
+        fs::write(&multi_in, &multi_bytes).map_err(|e| e.to_string())?;
+        let multi_media = base.join("multi_media");
+        let _ = run_bundle_export_with_signer(
+            &ExportRequest {
+                inputs: std::slice::from_ref(&multi_in),
+                kind: "crate",
+                license_spdx: "MIT",
+                out_dir: &multi_media,
+                state_dir: &state,
+                crl_epoch: 1,
+                tainted: false,
+                org_mdm_override: false,
+                receipt_path: None,
+                bundle_id: Some("multi-lane-c-1"),
+                max_slice_bytes: Some(3_000),
+                now_ns: now,
+            },
+            &TestSigner,
+        )?;
+        let multi_imp = run_bundle_import_with_verifier(
+            &multi_media,
+            &state,
+            &TestVerifier,
+            1,
+            true,
+            None,
+            &BTreeSet::new(),
+            10_000_000,
+            now,
+        )?;
+        assert_eq!(multi_imp.lane, QuarantineLane::Hardened as u8);
+        let multi_out = base.join("multi_out");
+        run_bundle_promote(&multi_imp.import_id, &multi_out, &state, true, now)?;
+        let reassembled = fs::read(multi_out.join("multi.bin")).map_err(|e| e.to_string())?;
+        assert_eq!(reassembled, multi_bytes);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(multi_out.join("multi.bin"))
+                .map_err(|e| e.to_string())?
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
+        // Tampered quarantine slice fails promote, cleans up output, and keeps state Verified.
+        let tamper_imp = run_bundle_import_with_verifier(
+            &multi_media,
+            &state,
+            &TestVerifier,
+            1,
+            true,
+            None,
+            &BTreeSet::new(),
+            10_000_000,
+            now,
+        )?;
+        let tampered_slice = state
+            .join("quarantine")
+            .join(&tamper_imp.import_id)
+            .join("slices/part-0002.bin");
+        let mut sbytes = fs::read(&tampered_slice).map_err(|e| e.to_string())?;
+        sbytes[0] ^= 0xFF;
+        fs::write(&tampered_slice, &sbytes).map_err(|e| e.to_string())?;
+        let tamper_out = base.join("tamper_out");
+        assert!(run_bundle_promote(&tamper_imp.import_id, &tamper_out, &state, true, now).is_err());
+        assert!(!tamper_out.exists());
+        let store = open_kernel_store(&state)?;
+        let rec = store
+            .get_quarantine_import(&tamper_imp.import_id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "missing tamper_imp record".to_owned())?;
+        assert_eq!(rec.state, "Verified");
+
+        // Colliding entry basenames (a/same.txt + b/same.txt) rejected before creating dst_dir.
+        let collide_id = "imp-collide-1";
+        let q_collide = state.join("quarantine").join(collide_id);
+        let q_collide_slices = q_collide.join("slices");
+        fs::create_dir_all(&q_collide_slices).map_err(|e| e.to_string())?;
+        let payload_a = b"alpha";
+        let payload_b = b"bravo";
+        fs::write(q_collide_slices.join("part-0001.bin"), payload_a).map_err(|e| e.to_string())?;
+        fs::write(q_collide_slices.join("part-0002.bin"), payload_b).map_err(|e| e.to_string())?;
+        let collide_manifest = DepotManifest {
+            format_version: 1,
+            bundle_id: "bnd-collide-1".to_owned(),
+            created_unix_ns: now - 1000,
+            export_ttl_ns: DEFAULT_EXPORT_TTL_NS,
+            export_scan_class: "Clean".to_owned(),
+            manifest_commitment_xof48: "aa".repeat(48),
+            crl_epoch: 1,
+            slices: vec![
+                srx_sys::DepotSlice {
+                    name: "part-0001.bin".to_owned(),
+                    byte_len: payload_a.len() as u64,
+                    blake3_hex: blake3::hash(payload_a).to_hex().to_string(),
+                    sha256_hex: lower_hex(&Sha256::digest(payload_a)),
+                },
+                srx_sys::DepotSlice {
+                    name: "part-0002.bin".to_owned(),
+                    byte_len: payload_b.len() as u64,
+                    blake3_hex: blake3::hash(payload_b).to_hex().to_string(),
+                    sha256_hex: lower_hex(&Sha256::digest(payload_b)),
+                },
+            ],
+            entries: vec![
+                srx_sys::DepotEntry {
+                    kind: "text".to_owned(),
+                    path: "a/same.txt".to_owned(),
+                    license_spdx: "Apache-2.0".to_owned(),
+                    slice_ref: "part-0001.bin".to_owned(),
+                    extra_slices: Vec::new(),
+                },
+                srx_sys::DepotEntry {
+                    kind: "text".to_owned(),
+                    path: "b/same.txt".to_owned(),
+                    license_spdx: "Apache-2.0".to_owned(),
+                    slice_ref: "part-0002.bin".to_owned(),
+                    extra_slices: Vec::new(),
+                },
+            ],
+        };
+        fs::write(
+            q_collide.join(DEPOT_MANIFEST_FILE),
+            toml::to_string(&collide_manifest).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        store
+            .upsert_quarantine_import(&QuarantineImportRecord {
+                import_id: collide_id.to_owned(),
+                bundle_id: "bnd-collide-1".to_owned(),
+                lane: QuarantineLane::HumanReview as u8,
+                state: "Verified".to_owned(),
+                crl_epoch: 1,
+                byte_size: (payload_a.len() + payload_b.len()) as u64,
+                created_unix_ns: now,
+                updated_unix_ns: now,
+            })
+            .map_err(|e| e.to_string())?;
+        let collide_out = base.join("collide_out");
+        assert!(run_bundle_promote(collide_id, &collide_out, &state, true, now).is_err());
+        assert!(!collide_out.exists());
+
+        #[cfg(unix)]
+        {
+            // Symlink dst_dir rejected without clobbering outside dir.
+            let outside_dir = base.join("outside_dir");
+            fs::create_dir_all(&outside_dir).map_err(|e| e.to_string())?;
+            let sym_dst = base.join("sym_dst");
+            std::os::unix::fs::symlink(&outside_dir, &sym_dst).map_err(|e| e.to_string())?;
+            assert!(
+                run_bundle_promote(&tamper_imp.import_id, &sym_dst, &state, true, now).is_err()
+            );
+
+            // Symlink destination file rejected without clobbering outside file.
+            let ok_imp = run_bundle_import_with_verifier(
+                &multi_media,
+                &state,
+                &TestVerifier,
+                1,
+                true,
+                None,
+                &BTreeSet::new(),
+                10_000_000,
+                now,
+            )?;
+            let outside_file = base.join("keep_me.bin");
+            fs::write(&outside_file, b"keep-outside").map_err(|e| e.to_string())?;
+            let dst_with_sym = base.join("dst_with_sym");
+            fs::create_dir_all(&dst_with_sym).map_err(|e| e.to_string())?;
+            std::os::unix::fs::symlink(&outside_file, dst_with_sym.join("multi.bin"))
+                .map_err(|e| e.to_string())?;
+            assert!(
+                run_bundle_promote(&ok_imp.import_id, &dst_with_sym, &state, true, now).is_err()
+            );
+            assert_eq!(fs::read(&outside_file).ok(), Some(b"keep-outside".to_vec()));
+
+            // Symlink quarantine dir rejected by discard without deleting target contents.
+            let sym_q_id = "imp-sym-discard-1";
+            let real_target = base.join("real_discard_target");
+            fs::create_dir_all(&real_target).map_err(|e| e.to_string())?;
+            let sentinel = real_target.join("keep.txt");
+            fs::write(&sentinel, b"do-not-delete").map_err(|e| e.to_string())?;
+            std::os::unix::fs::symlink(&real_target, state.join("quarantine").join(sym_q_id))
+                .map_err(|e| e.to_string())?;
+            store
+                .upsert_quarantine_import(&QuarantineImportRecord {
+                    import_id: sym_q_id.to_owned(),
+                    bundle_id: "bnd-sym-discard-1".to_owned(),
+                    lane: QuarantineLane::HumanReview as u8,
+                    state: "Verified".to_owned(),
+                    crl_epoch: 1,
+                    byte_size: 1,
+                    created_unix_ns: now,
+                    updated_unix_ns: now,
+                })
+                .map_err(|e| e.to_string())?;
+            assert!(run_bundle_discard(sym_q_id, &state, now).is_err());
+            assert_eq!(fs::read(&sentinel).ok(), Some(b"do-not-delete".to_vec()));
+        }
 
         let _ = fs::remove_dir_all(&base);
         Ok(())
