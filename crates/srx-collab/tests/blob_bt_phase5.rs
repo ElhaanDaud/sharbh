@@ -6,8 +6,9 @@
 use srx_collab::bt::{
     BEP52_BLOCK_BYTES, BT_HANDSHAKE_LEN, BtHandshake, BtLeechClient, BtMessage, BtSessionConfig,
     MAX_BT_MESSAGE_BYTES, MAX_BT_PIECE_BYTES, announce_http_tracker_checked,
-    compute_bep52_merkle_root_from_pieces, compute_bep52_piece_hash, parse_compact_tracker_peers,
-    read_bt_message, validate_and_resolve_tracker, validate_peer_addr, write_bt_message,
+    bep52_piece_layer_index, compute_bep52_merkle_root_from_pieces, compute_bep52_piece_hash,
+    fetch_bep52_piece_layer_from_peers, parse_compact_tracker_peers, read_bt_message,
+    validate_and_resolve_tracker, validate_peer_addr, write_bt_message,
 };
 use srx_sandbox::SsrfPolicy;
 use std::fs;
@@ -1133,6 +1134,357 @@ async fn worker_bt_public_discovers_peer_via_checked_http_tracker_and_fetches() 
             .iter()
             .all(|u| !u.contains("supersecret"))
     );
+    let staged_bytes =
+        fs::read(&report.files[0].staging_slot).unwrap_or_else(|e| panic!("read staged: {e}"));
+    assert_eq!(staged_bytes, data);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn bep52_hash_request_rejects_byzantine_layer_and_recovers_from_honest_peer() {
+    // 3-piece (48 KiB) non-power-of-two payload requires 4-entry Hashes reply with 1 zero pad.
+    let piece_len = BEP52_BLOCK_BYTES;
+    let (data, piece_hashes, root) = build_test_payload(piece_len, 3);
+    assert_eq!(bep52_piece_layer_index(piece_len as u32).ok(), Some(0));
+
+    // Peer 1 returns a forged piece hash layer.
+    let bad_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind bad: {e}"));
+    let bad_addr = bad_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("bad addr: {e}"));
+    let mut forged = piece_hashes.clone();
+    forged[1][0] ^= 0xFF;
+    forged.push([0u8; 32]);
+    let bad_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = bad_listener.accept().await else {
+            return;
+        };
+        let mut hs_buf = [0u8; BT_HANDSHAKE_LEN];
+        if sock.read_exact(&mut hs_buf).await.is_err() {
+            return;
+        }
+        let _ = sock
+            .write_all(&BtHandshake::new_v2(root, [0xB1u8; 20]).encode())
+            .await;
+        if let Ok(BtMessage::HashRequest {
+            pieces_root,
+            base_layer,
+            index,
+            length,
+            proof_layers,
+        }) = read_bt_message(&mut sock).await
+        {
+            let _ = write_bt_message(
+                &mut sock,
+                &BtMessage::Hashes {
+                    pieces_root,
+                    base_layer,
+                    index,
+                    length,
+                    proof_layers,
+                    hashes: forged,
+                },
+            )
+            .await;
+        }
+        let _ = sock.shutdown().await;
+    });
+
+    // Peer 2 returns the valid 3 piece hashes + 1 zero padding leaf.
+    let good_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind good: {e}"));
+    let good_addr = good_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("good addr: {e}"));
+    let mut valid_padded = piece_hashes.clone();
+    valid_padded.push([0u8; 32]);
+    let good_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = good_listener.accept().await else {
+            return;
+        };
+        let mut hs_buf = [0u8; BT_HANDSHAKE_LEN];
+        if sock.read_exact(&mut hs_buf).await.is_err() {
+            return;
+        }
+        let _ = sock
+            .write_all(&BtHandshake::new_v2(root, [0xB2u8; 20]).encode())
+            .await;
+        if let Ok(BtMessage::HashRequest {
+            pieces_root,
+            base_layer,
+            index,
+            length,
+            proof_layers,
+        }) = read_bt_message(&mut sock).await
+        {
+            let _ = write_bt_message(
+                &mut sock,
+                &BtMessage::Hashes {
+                    pieces_root,
+                    base_layer,
+                    index,
+                    length,
+                    proof_layers,
+                    hashes: valid_padded,
+                },
+            )
+            .await;
+        }
+        let _ = sock.shutdown().await;
+    });
+
+    let cfg = BtSessionConfig {
+        private: false,
+        ssrf_policy: SsrfPolicy::InternetRelay,
+        allow_loopback_for_tests: true,
+        ..BtSessionConfig::default()
+    };
+    let out = fetch_bep52_piece_layer_from_peers(
+        root,
+        data.len() as u64,
+        piece_len as u32,
+        &[bad_addr, good_addr],
+        &cfg,
+    )
+    .await
+    .unwrap_or_else(|e| panic!("fetch_bep52_piece_layer_from_peers: {e}"));
+    let _ = bad_task.await;
+    let _ = good_task.await;
+
+    assert_eq!(out.byzantine_hash_drops, 1);
+    assert_eq!(out.ssrf_blocks, 0);
+    assert_eq!(out.piece_hashes, piece_hashes);
+}
+
+#[cfg(feature = "blob-iroh")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn worker_bt_public_bare_magnet_fetches_piece_layer_and_payload() {
+    use srx_proto::rpc_kind::{CMD_BLOB_WORKER_FETCH, CMD_BLOB_WORKER_PROGRESS};
+    use srx_proto::{
+        BLOB_POINTER_SCHEMA_VERSION, BlobArtifactKind, BlobDigestSet, BlobHints,
+        BlobPointerManifest, BlobStageState, BlobWorkerFetchRequest, BlobWorkerProgress,
+        FRAME_HEADER_LEN, FrameFlags, ProtoVersion, RpcEnvelope, StagedBlobReport,
+        StreamSeqTracker, decode_worker_frame, decode_worker_frame_header, encode_worker_frame,
+    };
+    use std::io::{ErrorKind, Read, Write};
+    use std::process::{Command, Stdio};
+
+    let dir = unique_temp_dir("worker-bare-magnet");
+    let cas_dir = dir.join("cas");
+    let stage_dir = dir.join("stage");
+    fs::create_dir_all(&cas_dir).unwrap_or_else(|e| panic!("mkdir cas: {e}"));
+    fs::create_dir_all(&stage_dir).unwrap_or_else(|e| panic!("mkdir stage: {e}"));
+
+    let piece_len = BEP52_BLOCK_BYTES;
+    let (data, piece_hashes, root) = build_test_payload(piece_len, 3);
+    let to_hex = |b: &[u8]| -> String {
+        let mut s = String::with_capacity(b.len() * 2);
+        for byte in b {
+            use std::fmt::Write;
+            let _ = write!(&mut s, "{byte:02x}");
+        }
+        s
+    };
+    let root_hex = to_hex(&root);
+    let b3_hex = blake3::hash(&data).to_hex().to_string();
+
+    // Peer answers HashRequest on the first connection and serves payload blocks on the second.
+    let peer_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind peer: {e}"));
+    let peer_addr = peer_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("peer addr: {e}"));
+    let peer_data = data.clone();
+    let mut padded_hashes = piece_hashes.clone();
+    padded_hashes.push([0u8; 32]);
+    let peer_task = tokio::spawn(async move {
+        for _ in 0..2 {
+            let Ok((mut sock, _)) = peer_listener.accept().await else {
+                return;
+            };
+            let mut hs_buf = [0u8; BT_HANDSHAKE_LEN];
+            if sock.read_exact(&mut hs_buf).await.is_err() {
+                return;
+            }
+            let _ = sock
+                .write_all(&BtHandshake::new_v2(root, [0xE1u8; 20]).encode())
+                .await;
+            loop {
+                match tokio::time::timeout(Duration::from_secs(3), read_bt_message(&mut sock)).await
+                {
+                    Ok(Ok(BtMessage::HashRequest {
+                        pieces_root,
+                        base_layer,
+                        index,
+                        length,
+                        proof_layers,
+                    })) => {
+                        let _ = write_bt_message(
+                            &mut sock,
+                            &BtMessage::Hashes {
+                                pieces_root,
+                                base_layer,
+                                index,
+                                length,
+                                proof_layers,
+                                hashes: padded_hashes.clone(),
+                            },
+                        )
+                        .await;
+                    }
+                    Ok(Ok(BtMessage::Interested)) => {
+                        let _ = write_bt_message(&mut sock, &BtMessage::Unchoke).await;
+                    }
+                    Ok(Ok(BtMessage::Request {
+                        index,
+                        begin,
+                        length,
+                    })) => {
+                        let off = index as usize * piece_len + begin as usize;
+                        let block = peer_data[off..off + length as usize].to_vec();
+                        let _ = write_bt_message(
+                            &mut sock,
+                            &BtMessage::Piece {
+                                index,
+                                begin,
+                                block,
+                            },
+                        )
+                        .await;
+                    }
+                    Ok(Ok(_)) => continue,
+                    Ok(Err(_)) | Err(_) => break,
+                }
+            }
+        }
+    });
+
+    let bin = env!("CARGO_BIN_EXE_srx-blob");
+    let mut child = Command::new(bin)
+        .args([
+            "--mode",
+            "bt-public",
+            "--staging-dir",
+            &stage_dir.to_string_lossy(),
+            "--cas-dir",
+            &cas_dir.to_string_lossy(),
+        ])
+        .env("SRX_BLOB_BT_ALLOW_LOOPBACK", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn srx-blob bt-public: {e}"));
+
+    let mut stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
+    let mut stdout = child.stdout.take().unwrap_or_else(|| panic!("stdout"));
+
+    let manifest = BlobPointerManifest {
+        schema_version: BLOB_POINTER_SCHEMA_VERSION,
+        name: "bare-magnet.bin".to_owned(),
+        private: false,
+        total_bytes: data.len() as u64,
+        piece_length: piece_len as u32,
+        file_count: 1,
+        artifact_kind: BlobArtifactKind::Dataset,
+        digests: BlobDigestSet {
+            btmh_sha256: root_hex,
+            iroh_blake3: b3_hex,
+            btih_sha1: None,
+            file_sha256: None,
+        },
+        torrent_meta_blake3: None,
+        hints: BlobHints::default(),
+        sshsig: None,
+    };
+    let peer_hint_json = serde_json::json!({
+        "peers": [peer_addr.to_string()],
+        "trackers": [],
+        "piece_hashes_hex": [],
+        "seed_after": false,
+        "allow_loopback_for_tests": true
+    })
+    .to_string();
+    let w_req = BlobWorkerFetchRequest {
+        transfer_id: [0x66u8; 16],
+        manifest,
+        peer_addr_json: peer_hint_json,
+        staging_dir: stage_dir.to_string_lossy().into_owned(),
+        rel_path: "bare-magnet.bin".to_owned(),
+    };
+    let body = serde_json::to_vec(&w_req).unwrap_or_else(|e| panic!("enc req: {e}"));
+    let env = RpcEnvelope {
+        proto_version: ProtoVersion::CURRENT,
+        kind: CMD_BLOB_WORKER_FETCH,
+        ext_bytes: Vec::new(),
+        body_bytes: body,
+    };
+    let wire =
+        encode_worker_frame(FrameFlags::empty(), 0, &env).unwrap_or_else(|e| panic!("enc: {e}"));
+    stdin
+        .write_all(&wire)
+        .and_then(|()| stdin.flush())
+        .unwrap_or_else(|e| panic!("write stdin: {e}"));
+    drop(stdin);
+
+    let mut tracker_seq = StreamSeqTracker::new();
+    let mut saw_staged = false;
+    let mut final_report: Option<StagedBlobReport> = None;
+    loop {
+        let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
+        let mut filled = 0usize;
+        let eof = loop {
+            match stdout.read(&mut hdr_buf[filled..]) {
+                Ok(0) if filled == 0 => break true,
+                Ok(0) => panic!("truncated header"),
+                Ok(n) => {
+                    filled += n;
+                    if filled == FRAME_HEADER_LEN {
+                        break false;
+                    }
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => panic!("read hdr: {e}"),
+            }
+        };
+        if eof {
+            break;
+        }
+        let hdr = decode_worker_frame_header(&hdr_buf).unwrap_or_else(|e| panic!("hdr: {e}"));
+        let mut fbuf = vec![0u8; FRAME_HEADER_LEN + hdr.payload_len as usize];
+        fbuf[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+        stdout
+            .read_exact(&mut fbuf[FRAME_HEADER_LEN..])
+            .unwrap_or_else(|e| panic!("read body: {e}"));
+        let (_h, resp_env) =
+            decode_worker_frame(&fbuf, &mut tracker_seq).unwrap_or_else(|e| panic!("dec: {e}"));
+        match resp_env.kind {
+            CMD_BLOB_WORKER_PROGRESS => {
+                let p: BlobWorkerProgress = serde_json::from_slice(&resp_env.body_bytes)
+                    .unwrap_or_else(|e| panic!("dec progress: {e}"));
+                if p.state == BlobStageState::Staged {
+                    saw_staged = true;
+                }
+            }
+            CMD_BLOB_WORKER_FETCH => {
+                final_report = Some(
+                    serde_json::from_slice(&resp_env.body_bytes)
+                        .unwrap_or_else(|e| panic!("dec report: {e}")),
+                );
+            }
+            other => panic!("unexpected kind {other:#06x}"),
+        }
+    }
+
+    let status = child.wait().unwrap_or_else(|e| panic!("wait child: {e}"));
+    let _ = peer_task.await;
+    assert!(status.success());
+    assert!(saw_staged);
+    let report = final_report.unwrap_or_else(|| panic!("missing report"));
+    assert_eq!(report.audit.byzantine_pieces_dropped, 0);
     let staged_bytes =
         fs::read(&report.files[0].staging_slot).unwrap_or_else(|e| panic!("read staged: {e}"));
     assert_eq!(staged_bytes, data);

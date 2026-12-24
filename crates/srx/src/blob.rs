@@ -3,8 +3,8 @@
 //! Pure-Rust CLI commands for content-verified blob and torrent distribution (`ADR-0016`).
 
 use clap::{Subcommand, ValueEnum};
-use srx_collab::bencode::validate_torrent_rel_path;
-use srx_collab::sanitize_url_for_audit;
+use srx_collab::bencode::{parse_bep52_torrent, validate_torrent_rel_path};
+use srx_collab::{encode_blob_pointer_toml, sanitize_url_for_audit};
 use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyRequest, PolicyVerdict};
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, BlobArtifactKind, BlobExplainRequest, BlobExplainResponse,
@@ -15,9 +15,13 @@ use srx_proto::{
 };
 use srx_sys::{CowClone, NativeCowClone, SysError};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Maximum `.torrent` file size accepted by offline `srx blob inspect-torrent` (`10 MiB`).
+const MAX_INSPECT_TORRENT_BYTES: u64 = 10 * 1024 * 1024;
 
 /// Artifact classification selector for `srx blob import --kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -58,6 +62,9 @@ pub enum BlobCommand {
         /// Request an SSHSIG signature on the generated pointer manifest.
         #[arg(long)]
         sign: bool,
+        /// Write the returned pointer manifest TOML to this path.
+        #[arg(long)]
+        write_pointer: Option<PathBuf>,
         /// Override srxd state directory.
         #[arg(long)]
         state_dir: Option<PathBuf>,
@@ -153,6 +160,156 @@ pub enum BlobCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Inspect and validate a local BEP 52 `.torrent` file offline.
+    InspectTorrent {
+        /// Path to the local `.torrent` file to inspect.
+        path: PathBuf,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// One validated file entry reported by `srx blob inspect-torrent`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct TorrentInspectFile {
+    pub rel_path: String,
+    pub byte_len: u64,
+    pub pieces_root: Option<String>,
+}
+
+/// Offline inspection report returned by [`inspect_torrent_offline`].
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct TorrentInspectReport {
+    pub name: String,
+    pub private: bool,
+    pub piece_length: u32,
+    pub total_bytes: u64,
+    pub file_count: usize,
+    pub btmh_sha256: String,
+    pub btih_sha1: Option<String>,
+    pub piece_layer_files: usize,
+    pub files: Vec<TorrentInspectFile>,
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+/// Validates and writes a canonical `.srx/blobs/<name>.toml` pointer file without following
+/// symlinks or allowing parent-directory traversal.
+pub fn write_pointer_toml_file(
+    path: &Path,
+    manifest: &BlobPointerManifest,
+) -> Result<usize, String> {
+    if path.as_os_str().is_empty() || path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err("pointer path must be non-empty and must not contain '..'".to_owned());
+    }
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err("pointer target must be a regular non-symlink file".to_owned());
+    }
+    let toml_text =
+        encode_blob_pointer_toml(manifest).map_err(|e| format!("encode pointer TOML: {e}"))?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|e| format!("create pointer parent dir: {e}"))?;
+
+    let tmp_name = format!(".srx-pointer-{}-{}", std::process::id(), now_ns());
+    let tmp_path = parent.join(tmp_name);
+    let write_res = (|| -> Result<usize, String> {
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)
+            .map_err(|e| format!("create temp pointer file: {e}"))?;
+        std::io::Write::write_all(&mut f, toml_text.as_bytes())
+            .map_err(|e| format!("write temp pointer file: {e}"))?;
+        f.sync_all()
+            .map_err(|e| format!("sync temp pointer file: {e}"))?;
+        drop(f);
+        if let Ok(meta) = fs::symlink_metadata(path)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+        {
+            return Err("pointer target changed to non-regular file".to_owned());
+        }
+        fs::rename(&tmp_path, path).map_err(|e| format!("rename pointer file: {e}"))?;
+        Ok(toml_text.len())
+    })();
+    if write_res.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    write_res
+}
+
+/// Parses and validates a local `BEP 52` `.torrent` file offline with strict size and symlink
+/// guards.
+pub fn inspect_torrent_offline(path: &Path) -> Result<TorrentInspectReport, String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("stat torrent file: {e}"))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err("torrent path must be a regular non-symlink file".to_owned());
+    }
+    if meta.len() > MAX_INSPECT_TORRENT_BYTES {
+        return Err(format!(
+            "torrent file size {} exceeds {} byte limit",
+            meta.len(),
+            MAX_INSPECT_TORRENT_BYTES
+        ));
+    }
+    let file = fs::File::open(path).map_err(|e| format!("open torrent file: {e}"))?;
+    let mut raw = Vec::new();
+    file.take(MAX_INSPECT_TORRENT_BYTES + 1)
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("read torrent file: {e}"))?;
+    if raw.len() as u64 > MAX_INSPECT_TORRENT_BYTES {
+        return Err(format!(
+            "torrent file exceeded {} byte limit while reading",
+            MAX_INSPECT_TORRENT_BYTES
+        ));
+    }
+    let parsed = parse_bep52_torrent(&raw).map_err(|e| format!("invalid BEP 52 torrent: {e}"))?;
+    let files = parsed
+        .files
+        .into_iter()
+        .map(|f| TorrentInspectFile {
+            rel_path: f.rel_path,
+            byte_len: f.byte_len,
+            pieces_root: f.pieces_root.map(|r| hex_lower(&r)),
+        })
+        .collect::<Vec<_>>();
+    Ok(TorrentInspectReport {
+        name: parsed.name,
+        private: parsed.private,
+        piece_length: parsed.piece_length,
+        total_bytes: parsed.total_bytes,
+        file_count: files.len(),
+        btmh_sha256: hex_lower(&parsed.btmh_sha256),
+        btih_sha1: parsed.btih_sha1.map(|h| hex_lower(&h)),
+        piece_layer_files: parsed.piece_layers.len(),
+        files,
+    })
+}
+
+fn format_inspect_text(report: &TorrentInspectReport) -> String {
+    format!(
+        "name={} private={} piece_length={} total_bytes={} files={} piece_layer_files={} btmh_sha256={} btih_sha1={}",
+        report.name,
+        report.private,
+        report.piece_length,
+        report.total_bytes,
+        report.file_count,
+        report.piece_layer_files,
+        report.btmh_sha256,
+        report.btih_sha1.as_deref().unwrap_or("none")
+    )
 }
 
 fn resolve_state_dir(explicit: Option<PathBuf>) -> PathBuf {
@@ -339,23 +496,37 @@ pub fn checkout_cas_files_cow(
 pub fn cmd_blob(cmd: BlobCommand) -> ExitCode {
     #[cfg(not(unix))]
     {
-        if let BlobCommand::Explain { target, json, .. } = cmd {
-            return match explain_offline(&target) {
-                Ok(resp) => print_json_or_text(&resp, json, || {
-                    format!(
-                        "target={} egress={:?} allowed={} reason={} stripped_hints={}",
-                        resp.target,
-                        resp.egress_tier,
-                        resp.allowed,
-                        resp.reason,
-                        resp.stripped_hints
-                    )
-                }),
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    ExitCode::FAILURE
-                }
-            };
+        match cmd {
+            BlobCommand::Explain { target, json, .. } => {
+                return match explain_offline(&target) {
+                    Ok(resp) => print_json_or_text(&resp, json, || {
+                        format!(
+                            "target={} egress={:?} allowed={} reason={} stripped_hints={}",
+                            resp.target,
+                            resp.egress_tier,
+                            resp.allowed,
+                            resp.reason,
+                            resp.stripped_hints
+                        )
+                    }),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
+            BlobCommand::InspectTorrent { path, json } => {
+                return match inspect_torrent_offline(&path) {
+                    Ok(report) => {
+                        print_json_or_text(&report, json, || format_inspect_text(&report))
+                    }
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
+            _ => {}
         }
         eprintln!("error: srxd blob RPC is currently supported on Unix hosts only");
         ExitCode::FAILURE
@@ -369,6 +540,7 @@ pub fn cmd_blob(cmd: BlobCommand) -> ExitCode {
             kind,
             public,
             sign,
+            write_pointer,
             state_dir,
             json,
         } => {
@@ -386,15 +558,23 @@ pub fn cmd_blob(cmd: BlobCommand) -> ExitCode {
                 rpc_kind::CMD_BLOB_IMPORT,
                 &req,
             ) {
-                Ok(manifest) => print_json_or_text(&manifest, json, || {
-                    format!(
-                        "imported {} bytes={} btmh_sha256={} iroh_blake3={}",
-                        manifest.name,
-                        manifest.total_bytes,
-                        manifest.digests.btmh_sha256,
-                        manifest.digests.iroh_blake3
-                    )
-                }),
+                Ok(manifest) => {
+                    if let Some(pointer_path) = write_pointer
+                        && let Err(e) = write_pointer_toml_file(&pointer_path, &manifest)
+                    {
+                        eprintln!("error: failed to write pointer manifest: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                    print_json_or_text(&manifest, json, || {
+                        format!(
+                            "imported {} bytes={} btmh_sha256={} iroh_blake3={}",
+                            manifest.name,
+                            manifest.total_bytes,
+                            manifest.digests.btmh_sha256,
+                            manifest.digests.iroh_blake3
+                        )
+                    })
+                }
                 Err(e) => {
                     eprintln!("error: {e}");
                     ExitCode::FAILURE
@@ -616,6 +796,13 @@ pub fn cmd_blob(cmd: BlobCommand) -> ExitCode {
                 )
             })
         }
+        BlobCommand::InspectTorrent { path, json } => match inspect_torrent_offline(&path) {
+            Ok(report) => print_json_or_text(&report, json, || format_inspect_text(&report)),
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::FAILURE
+            }
+        },
     }
 }
 
@@ -636,6 +823,8 @@ mod tests {
             "eval-set",
             "--kind",
             "model-gguf",
+            "--write-pointer",
+            ".srx/blobs/eval-set.toml",
             "--json",
         ]);
         assert!(import.is_ok());
@@ -685,6 +874,10 @@ mod tests {
                 "magnet:?xt=urn:btmh:1220aa&tr=https://t.example/a?tok=secret"
             ])
             .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from(["srx", "blob", "inspect-torrent", "data.torrent", "--json"])
+                .is_ok()
         );
     }
 
@@ -741,5 +934,97 @@ mod tests {
         };
         assert!(!v1_resp.allowed);
         assert!(v1_resp.reason.starts_with("invalid_magnet_v2:"));
+    }
+
+    #[test]
+    fn inspect_torrent_offline_and_write_pointer_round_trip() {
+        use srx_collab::bencode::{Bep52FileEntry, encode_bep52_torrent_v2};
+        use srx_collab::parse_blob_pointer_toml;
+        use srx_proto::{BLOB_POINTER_SCHEMA_VERSION, BlobDigestSet, BlobHints};
+        use std::collections::BTreeMap;
+
+        let root = std::env::temp_dir().join(format!(
+            "srx-blob-inspect-test-{}-{}",
+            std::process::id(),
+            now_ns()
+        ));
+        assert!(fs::create_dir_all(&root).is_ok());
+
+        let pieces_root = [0x33u8; 32];
+        let mut layers = BTreeMap::new();
+        layers.insert(pieces_root, vec![[0x11u8; 32], [0x22u8; 32]]);
+        let torrent_bytes = match encode_bep52_torrent_v2(
+            "weights",
+            true,
+            16_384,
+            &[Bep52FileEntry {
+                rel_path: "weights/model.bin".to_owned(),
+                byte_len: 32_768,
+                pieces_root: Some(pieces_root),
+            }],
+            &layers,
+        ) {
+            Ok(b) => b,
+            Err(e) => panic!("encode_bep52_torrent_v2 failed: {e}"),
+        };
+        let torrent_path = root.join("weights.torrent");
+        assert!(fs::write(&torrent_path, &torrent_bytes).is_ok());
+
+        let report = match inspect_torrent_offline(&torrent_path) {
+            Ok(r) => r,
+            Err(e) => panic!("inspect_torrent_offline failed: {e}"),
+        };
+        assert_eq!(report.name, "weights");
+        assert!(report.private);
+        assert_eq!(report.piece_length, 16_384);
+        assert_eq!(report.total_bytes, 32_768);
+        assert_eq!(report.file_count, 1);
+        assert_eq!(report.piece_layer_files, 1);
+        assert!(report.btih_sha1.is_none());
+        assert_eq!(report.files[0].rel_path, "weights/model.bin");
+        assert_eq!(
+            report.files[0].pieces_root.as_deref(),
+            Some("33".repeat(32).as_str())
+        );
+
+        #[cfg(unix)]
+        {
+            let link_path = root.join("weights-link.torrent");
+            assert!(std::os::unix::fs::symlink(&torrent_path, &link_path).is_ok());
+            assert!(inspect_torrent_offline(&link_path).is_err());
+        }
+
+        let manifest = BlobPointerManifest {
+            schema_version: BLOB_POINTER_SCHEMA_VERSION,
+            name: "weights".to_owned(),
+            private: true,
+            total_bytes: 32_768,
+            piece_length: 16_384,
+            file_count: 1,
+            artifact_kind: BlobArtifactKind::Dataset,
+            digests: BlobDigestSet {
+                btmh_sha256: report.btmh_sha256.clone(),
+                iroh_blake3: "aa".repeat(32),
+                btih_sha1: None,
+                file_sha256: None,
+            },
+            torrent_meta_blake3: None,
+            hints: BlobHints::default(),
+            sshsig: None,
+        };
+        let ptr_path = root.join("pointers/weights.toml");
+        let written = write_pointer_toml_file(&ptr_path, &manifest);
+        assert!(matches!(written, Ok(n) if n > 0));
+        let raw_ptr = fs::read_to_string(&ptr_path).unwrap_or_default();
+        let parsed_ptr = match parse_blob_pointer_toml(&raw_ptr) {
+            Ok(m) => m,
+            Err(e) => panic!("parse_blob_pointer_toml failed: {e}"),
+        };
+        assert_eq!(parsed_ptr.digests.btmh_sha256, report.btmh_sha256);
+
+        let traversal = root.join("../escape.toml");
+        assert!(write_pointer_toml_file(&traversal, &manifest).is_err());
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

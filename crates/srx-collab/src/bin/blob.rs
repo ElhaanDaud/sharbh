@@ -495,6 +495,7 @@ struct BtWorkerPeerHint {
     peers: Vec<std::net::SocketAddr>,
     #[serde(default)]
     trackers: Vec<String>,
+    #[serde(default)]
     piece_hashes_hex: Vec<String>,
     #[serde(default)]
     seed_after: bool,
@@ -573,6 +574,23 @@ async fn run_bt_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
         }
     }
 
+    let mut extra_byzantine_drops = 0u64;
+    if piece_hashes.is_empty() && req.manifest.total_bytes > 0 {
+        let layer_outcome = srx_collab::bt::fetch_bep52_piece_layer_from_peers(
+            root,
+            req.manifest.total_bytes,
+            req.manifest.piece_length,
+            &all_peers,
+            &cfg,
+        )
+        .await
+        .map_err(|e| format!("bt piece-layer fetch failed: {e}"))?;
+        extra_ssrf_blocks = extra_ssrf_blocks.saturating_add(layer_outcome.ssrf_blocks);
+        extra_byzantine_drops =
+            extra_byzantine_drops.saturating_add(layer_outcome.byzantine_hash_drops);
+        piece_hashes = layer_outcome.piece_hashes;
+    }
+
     let mut outcome = srx_collab::bt::BtLeechClient::fetch_file_to_staging_slot(
         root,
         &piece_hashes,
@@ -588,6 +606,10 @@ async fn run_bt_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
         .audit
         .ssrf_tracker_blocks
         .saturating_add(extra_ssrf_blocks);
+    outcome.audit.byzantine_pieces_dropped = outcome
+        .audit
+        .byzantine_pieces_dropped
+        .saturating_add(extra_byzantine_drops);
     outcome
         .audit
         .tracker_hosts_sanitized

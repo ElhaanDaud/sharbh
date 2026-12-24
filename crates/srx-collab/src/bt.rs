@@ -11,9 +11,13 @@ use crate::CollabError;
 use crate::bencode::{BencodeValue, decode_bencode};
 use crate::swarm::sanitize_url_for_audit;
 use sha2::{Digest, Sha256};
-use srx_proto::{BlobAuditCounters, EgressTier};
+use srx_proto::{
+    BlobAuditCounters, EgressTier, MAX_BLOB_PIECE_COUNT, MAX_BLOB_PIECE_LENGTH,
+    MIN_BLOB_PIECE_LENGTH,
+};
 use srx_sandbox::{SsrfPolicy, check_ip_with_policy};
 use srx_sandbox_sys::{apply_nocache_hint, flush_and_drop_page_cache};
+use subtle::ConstantTimeEq;
 
 /// Standard `BEP 52` Merkle block size (`16 KiB`).
 pub const BEP52_BLOCK_BYTES: usize = 16 * 1024;
@@ -1121,6 +1125,211 @@ pub async fn announce_http_tracker_checked(
     })
 }
 
+/// Computes the `BEP 52` `base_layer` index (`log2(piece_length / 16 KiB)`).
+pub fn bep52_piece_layer_index(piece_length: u32) -> Result<u32, CollabError> {
+    if !(MIN_BLOB_PIECE_LENGTH..=MAX_BLOB_PIECE_LENGTH).contains(&piece_length)
+        || !piece_length.is_power_of_two()
+    {
+        return Err(CollabError::Transport(format!(
+            "BEP 52 piece_length {piece_length} must be a power of two in 16 KiB..=16 MiB"
+        )));
+    }
+    Ok((piece_length / BEP52_BLOCK_BYTES as u32).trailing_zeros())
+}
+
+/// Verifies a `BEP 52` piece-hash layer against `pieces_root` in constant time.
+pub fn verify_bep52_piece_layer(
+    pieces_root: [u8; 32],
+    piece_hashes: &[[u8; 32]],
+    expected_count: usize,
+) -> Result<(), CollabError> {
+    if piece_hashes.len() != expected_count {
+        return Err(CollabError::Transport(format!(
+            "piece hash count mismatch: expected {expected_count}, got {}",
+            piece_hashes.len()
+        )));
+    }
+    if expected_count == 0 {
+        if bool::from(pieces_root.ct_eq(&[0u8; 32])) {
+            return Ok(());
+        }
+        return Err(CollabError::Transport(
+            "empty BEP 52 payload must carry zero pieces_root".to_owned(),
+        ));
+    }
+    let actual = compute_bep52_merkle_root_from_pieces(piece_hashes);
+    if bool::from(actual.ct_eq(&pieces_root)) {
+        Ok(())
+    } else {
+        Err(CollabError::Transport(
+            "BEP 52 piece layer Merkle root does not match btmh_sha256".to_owned(),
+        ))
+    }
+}
+
+/// Outcome returned by [`fetch_bep52_piece_layer_from_peers`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PieceLayerFetchOutcome {
+    pub piece_hashes: Vec<[u8; 32]>,
+    pub ssrf_blocks: u64,
+    pub byzantine_hash_drops: u64,
+}
+
+/// Fetches and Merkle-verifies the `BEP 52` piece-hash layer from candidate peers via
+/// `HashRequest` / `Hashes` (`BEP 52` §5) for bare magnet targets lacking local `.torrent`
+/// `piece layers`.
+pub async fn fetch_bep52_piece_layer_from_peers(
+    pieces_root: [u8; 32],
+    total_bytes: u64,
+    piece_length: u32,
+    peers: &[SocketAddr],
+    config: &BtSessionConfig,
+) -> Result<PieceLayerFetchOutcome, CollabError> {
+    config.validate()?;
+    let base_layer = bep52_piece_layer_index(piece_length)?;
+    if total_bytes == 0 {
+        return Ok(PieceLayerFetchOutcome {
+            piece_hashes: Vec::new(),
+            ssrf_blocks: 0,
+            byzantine_hash_drops: 0,
+        });
+    }
+    let piece_count_u64 = total_bytes.div_ceil(u64::from(piece_length));
+    if piece_count_u64 > u64::from(MAX_BLOB_PIECE_COUNT) {
+        return Err(CollabError::Transport(format!(
+            "BEP 52 piece count {piece_count_u64} exceeds {MAX_BLOB_PIECE_COUNT}"
+        )));
+    }
+    let piece_count = usize::try_from(piece_count_u64)
+        .ok()
+        .filter(|&c| u32::try_from(c).is_ok())
+        .ok_or_else(|| {
+            CollabError::Transport("BEP 52 piece count exceeds u32 bounds".to_owned())
+        })?;
+    if piece_count == 1 {
+        return Ok(PieceLayerFetchOutcome {
+            piece_hashes: vec![pieces_root],
+            ssrf_blocks: 0,
+            byzantine_hash_drops: 0,
+        });
+    }
+    let req_len_usize = piece_count
+        .checked_next_power_of_two()
+        .ok_or_else(|| CollabError::Transport("BEP 52 HashRequest length overflow".to_owned()))?;
+    let req_len = u32::try_from(req_len_usize)
+        .map_err(|_| CollabError::Transport("BEP 52 HashRequest length exceeds u32".to_owned()))?;
+    if 49usize.saturating_add(req_len_usize.saturating_mul(32)) > MAX_BT_MESSAGE_BYTES {
+        return Err(CollabError::Transport(
+            "BEP 52 HashRequest response exceeds frame cap".to_owned(),
+        ));
+    }
+
+    let mut ssrf_blocks = 0u64;
+    let mut byzantine_hash_drops = 0u64;
+    let mut peer_id = [0u8; 20];
+    peer_id[..8].copy_from_slice(b"-SRX001-");
+
+    for &peer_addr in peers {
+        if validate_peer_addr(peer_addr, config).is_err() {
+            ssrf_blocks = ssrf_blocks.saturating_add(1);
+            continue;
+        }
+        let Ok(mut stream) = connect_peer_checked(peer_addr, config).await else {
+            continue;
+        };
+
+        let hs = BtHandshake::new_v2(pieces_root, peer_id);
+        if stream.write_all(&hs.encode()).await.is_err() {
+            let _ = stream.shutdown().await;
+            continue;
+        }
+        let mut remote_hs_buf = [0u8; BT_HANDSHAKE_LEN];
+        let hs_res =
+            tokio::time::timeout(config.io_timeout, stream.read_exact(&mut remote_hs_buf)).await;
+        let Ok(Ok(_)) = hs_res else {
+            let _ = stream.shutdown().await;
+            continue;
+        };
+        let Ok(remote_hs) = BtHandshake::decode(&remote_hs_buf) else {
+            let _ = stream.shutdown().await;
+            continue;
+        };
+        if !remote_hs.supports_v2() || remote_hs.info_hash_v2_trunc != hs.info_hash_v2_trunc {
+            let _ = stream.shutdown().await;
+            continue;
+        }
+
+        if write_bt_message(
+            &mut stream,
+            &BtMessage::HashRequest {
+                pieces_root,
+                base_layer,
+                index: 0,
+                length: req_len,
+                proof_layers: 0,
+            },
+        )
+        .await
+        .is_err()
+        {
+            let _ = stream.shutdown().await;
+            continue;
+        }
+
+        for _ in 0..8 {
+            let msg = tokio::time::timeout(config.io_timeout, read_bt_message(&mut stream)).await;
+            match msg {
+                Ok(Ok(BtMessage::Hashes {
+                    pieces_root: resp_root,
+                    base_layer: resp_layer,
+                    index: resp_index,
+                    length: resp_len,
+                    proof_layers: resp_proof,
+                    hashes,
+                })) => {
+                    let valid_header = bool::from(resp_root.ct_eq(&pieces_root))
+                        && resp_layer == base_layer
+                        && resp_index == 0
+                        && resp_len == req_len
+                        && resp_proof == 0
+                        && hashes.len() == req_len_usize;
+                    let valid_padding = valid_header
+                        && hashes[piece_count..]
+                            .iter()
+                            .all(|pad| bool::from(pad.ct_eq(&[0u8; 32])));
+                    if valid_padding
+                        && verify_bep52_piece_layer(
+                            pieces_root,
+                            &hashes[..piece_count],
+                            piece_count,
+                        )
+                        .is_ok()
+                    {
+                        let _ = stream.shutdown().await;
+                        return Ok(PieceLayerFetchOutcome {
+                            piece_hashes: hashes[..piece_count].to_vec(),
+                            ssrf_blocks,
+                            byzantine_hash_drops,
+                        });
+                    }
+                    byzantine_hash_drops = byzantine_hash_drops.saturating_add(1);
+                    break;
+                }
+                Ok(Ok(BtMessage::HashReject { .. }))
+                | Ok(Ok(BtMessage::Choke))
+                | Ok(Err(_))
+                | Err(_) => break,
+                Ok(Ok(_)) => continue,
+            }
+        }
+        let _ = stream.shutdown().await;
+    }
+
+    Err(CollabError::Transport(
+        "failed to fetch verified BEP 52 piece layer from candidate peers".to_owned(),
+    ))
+}
+
 /// Upload budget enforcing public leech-then-stop (`public_inflight_upload_ratio_bps = 10_000`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UploadBudgetTracker {
@@ -1227,18 +1436,8 @@ impl BtLeechClient {
                     CollabError::Transport("BEP 52 piece count exceeds u32 bounds".to_owned())
                 })?
         };
-        if total_bytes > 0 && expected_piece_hashes.len() != expected_pieces {
-            return Err(CollabError::Transport(format!(
-                "piece hash count mismatch: expected {expected_pieces}, got {}",
-                expected_piece_hashes.len()
-            )));
-        }
-        if total_bytes > 0
-            && compute_bep52_merkle_root_from_pieces(expected_piece_hashes) != btmh_sha256
-        {
-            return Err(CollabError::Transport(
-                "BEP 52 piece layer Merkle root does not match btmh_sha256".to_owned(),
-            ));
+        if total_bytes > 0 {
+            verify_bep52_piece_layer(btmh_sha256, expected_piece_hashes, expected_pieces)?;
         }
 
         if staging_slot.as_os_str().is_empty()
