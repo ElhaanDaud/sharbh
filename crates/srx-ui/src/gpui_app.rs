@@ -12709,6 +12709,31 @@ pub fn run_native_window_with_fonts(
     cvd_safe: bool,
     font_profile: Option<String>,
 ) -> Result<(), String> {
+    run_native_window_with_morph(
+        state_dir,
+        workspace_root,
+        kiosk_tv,
+        theme_id,
+        cvd_safe,
+        font_profile,
+        srx_kit::BackdropMode::Auto,
+        None,
+    )
+}
+
+/// Launches the native GPUI desktop window with optional sidecar fonts, backdrop mode, and fidelity pin.
+#[cfg(feature = "gpui-native")]
+#[allow(clippy::too_many_arguments)]
+pub fn run_native_window_with_morph(
+    state_dir: Option<PathBuf>,
+    workspace_root: Option<PathBuf>,
+    kiosk_tv: bool,
+    theme_id: ThemeId,
+    cvd_safe: bool,
+    font_profile: Option<String>,
+    backdrop_mode: srx_kit::BackdropMode,
+    requested_profile: Option<srx_proto::FidelityProfile>,
+) -> Result<(), String> {
     gpui_platform::application()
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
@@ -12758,6 +12783,21 @@ pub fn run_native_window_with_fonts(
                             active_profile.as_deref(),
                             &font_dirs,
                         );
+                        if !kiosk_tv {
+                            let _ = view.shell.set_backdrop_mode(backdrop_mode, 0);
+                            if let Some(profile) = requested_profile {
+                                let pct = match profile {
+                                    srx_proto::FidelityProfile::Terminal => 0,
+                                    srx_proto::FidelityProfile::Embedded => 20,
+                                    srx_proto::FidelityProfile::Flat => 40,
+                                    srx_proto::FidelityProfile::Balanced => 60,
+                                    srx_proto::FidelityProfile::Full => 100,
+                                };
+                                let _ = view
+                                    .shell
+                                    .set_morph_slider(false, pct, Some(profile), 0);
+                            }
+                        }
                         view.set_focus_handle(handle.clone());
                         view.bootstrap_interactive_window();
                         window.focus(&handle, cx);

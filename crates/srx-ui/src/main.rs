@@ -36,10 +36,10 @@ fn print_help() {
     println!("srx-ui - Sharbh desktop and TV kiosk shell");
     println!("Usage:");
     println!(
-        "  srx-ui [--window] [--workspace <path>] [--state-dir <path>] [--theme <slug>] [--font-profile <slug>] [--cvd-safe] [--kiosk-tv]"
+        "  srx-ui [--window] [--workspace <path>] [--state-dir <path>] [--theme <slug>] [--font-profile <slug>] [--fidelity-profile <auto|f0..f4|flat|balanced|full>] [--backdrop-mode <auto|vibrancy|opaque>] [--cvd-safe] [--kiosk-tv]"
     );
     println!(
-        "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--cvd-safe] [--font-profile <slug>] [--state-dir <path>] [--ui-state <path>] [--srxcap-dir <path>]"
+        "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--cvd-safe] [--font-profile <slug>] [--fidelity-profile <auto|f0..f4|flat|balanced|full>] [--backdrop-mode <auto|vibrancy|opaque>] [--state-dir <path>] [--ui-state <path>] [--srxcap-dir <path>]"
     );
     println!("  srx-ui --headless-bench [--frames <N>] [--theme <slug>]");
     println!("  srx-ui --live-status --state-dir <path> [--json] [--kiosk-tv]");
@@ -47,6 +47,53 @@ fn print_help() {
     println!(
         "Note: opens the native GPUI window by default when built with --features gpui-native."
     );
+}
+
+fn resolve_fidelity_and_backdrop(
+    cli_fidelity: Option<&str>,
+    cli_backdrop: Option<&str>,
+) -> Result<(Option<srx_proto::FidelityProfile>, srx_kit::BackdropMode), String> {
+    let env_profile = std::env::var("SRX_RENDER_PROFILE").ok();
+    let raw_profile = cli_fidelity
+        .or(env_profile.as_deref())
+        .unwrap_or("auto")
+        .trim()
+        .to_ascii_lowercase();
+    let profile = match raw_profile.as_str() {
+        "" | "auto" => None,
+        "terminal" | "f0" => Some(srx_proto::FidelityProfile::Terminal),
+        "embedded" | "f1" => Some(srx_proto::FidelityProfile::Embedded),
+        "flat" | "f2" => Some(srx_proto::FidelityProfile::Flat),
+        "balanced" | "f3" => Some(srx_proto::FidelityProfile::Balanced),
+        "full" | "f4" => Some(srx_proto::FidelityProfile::Full),
+        other => {
+            return Err(format!(
+                "invalid --fidelity-profile value '{other}' (expected auto, f0..f4, terminal, embedded, flat, balanced, full)"
+            ));
+        }
+    };
+    let raw_backdrop = cli_backdrop.unwrap_or("auto").trim().to_ascii_lowercase();
+    let backdrop = match raw_backdrop.as_str() {
+        "" | "auto" => srx_kit::BackdropMode::Auto,
+        "vibrancy" => srx_kit::BackdropMode::Vibrancy,
+        "opaque" => srx_kit::BackdropMode::Opaque,
+        other => {
+            return Err(format!(
+                "invalid --backdrop-mode value '{other}' (expected auto, vibrancy, opaque)"
+            ));
+        }
+    };
+    Ok((profile, backdrop))
+}
+
+fn level_pct_for_profile(profile: srx_proto::FidelityProfile) -> u8 {
+    match profile {
+        srx_proto::FidelityProfile::Terminal => 0,
+        srx_proto::FidelityProfile::Embedded => 20,
+        srx_proto::FidelityProfile::Flat => 40,
+        srx_proto::FidelityProfile::Balanced => 60,
+        srx_proto::FidelityProfile::Full => 100,
+    }
 }
 
 fn run() -> Result<(), String> {
@@ -62,6 +109,8 @@ fn run() -> Result<(), String> {
     let mut frames: u64 = 1000;
     let mut cli_theme: Option<String> = None;
     let mut cli_font_profile: Option<String> = None;
+    let mut cli_fidelity_profile: Option<String> = None;
+    let mut cli_backdrop_mode: Option<String> = None;
     let mut cvd_safe = false;
     let mut ui_state_path: Option<PathBuf> = None;
     let mut srxcap_dir: Option<PathBuf> = None;
@@ -129,6 +178,22 @@ fn run() -> Result<(), String> {
                 cli_font_profile = Some(slug.clone());
                 i += 1;
             }
+            "--fidelity-profile" => {
+                let Some(raw) = args.get(i + 1) else {
+                    return Err("missing value for --fidelity-profile".to_owned());
+                };
+                validate_cli_value(raw, "--fidelity-profile")?;
+                cli_fidelity_profile = Some(raw.clone());
+                i += 1;
+            }
+            "--backdrop-mode" => {
+                let Some(raw) = args.get(i + 1) else {
+                    return Err("missing value for --backdrop-mode".to_owned());
+                };
+                validate_cli_value(raw, "--backdrop-mode")?;
+                cli_backdrop_mode = Some(raw.clone());
+                i += 1;
+            }
             "--ui-state" => {
                 let Some(path) = args.get(i + 1) else {
                     return Err("missing value for --ui-state".to_owned());
@@ -164,19 +229,25 @@ fn run() -> Result<(), String> {
     let theme_id = resolved.selection.id;
     let resolved_cvd_safe = resolved.selection.cvd_safe;
 
+    let (requested_profile, backdrop_mode) = resolve_fidelity_and_backdrop(
+        cli_fidelity_profile.as_deref(),
+        cli_backdrop_mode.as_deref(),
+    )?;
     let requested_font_profile = cli_font_profile.or_else(srx_ui::read_user_global_font_profile);
 
     let explicit_headless = smoke_render || headless_bench || live_status;
     #[cfg(feature = "gpui-native")]
     if open_window || !explicit_headless {
         let ws = workspace_root.or_else(|| std::env::current_dir().ok());
-        return srx_ui::gpui_app::run_native_window_with_fonts(
+        return srx_ui::gpui_app::run_native_window_with_morph(
             state_dir,
             ws,
             kiosk_tv,
             theme_id,
             resolved_cvd_safe,
             requested_font_profile,
+            backdrop_mode,
+            requested_profile,
         );
     }
     #[cfg(not(feature = "gpui-native"))]
@@ -199,6 +270,16 @@ fn run() -> Result<(), String> {
     let backend = Box::new(HeadlessDesktopBackend::default());
     let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
     shell.set_theme(theme_id, resolved_cvd_safe);
+    if !kiosk_tv {
+        shell
+            .set_backdrop_mode(backdrop_mode, 0)
+            .map_err(|e| e.to_string())?;
+        if let Some(profile) = requested_profile {
+            shell
+                .set_morph_slider(false, level_pct_for_profile(profile), Some(profile), 0)
+                .map_err(|e| e.to_string())?;
+        }
+    }
     // First frame renders with SystemNative fonts before verifying sidecar font hashes.
     let _first_frame = shell.render_frame(0).map_err(|e| e.to_string())?;
     shell.boot_state.sidecar_fonts_verified = false;
@@ -289,7 +370,7 @@ fn run() -> Result<(), String> {
         }
         let summary = shell.smoke_summary().map_err(|e| e.to_string())?;
         println!(
-            "srx-ui smoke: backend={} theme={} mode={:?} kiosk_tv={} webviews={} size={}x{} idle_hz={} proto={}.{}",
+            "srx-ui smoke: backend={} theme={} mode={:?} kiosk_tv={} webviews={} size={}x{} idle_hz={} proto={}.{} fidelity={} backdrop={}",
             summary.backend,
             summary.theme_slug,
             summary.mode,
@@ -299,7 +380,9 @@ fn run() -> Result<(), String> {
             summary.height,
             summary.tick_hz_idle,
             summary.daemon_proto.major,
-            summary.daemon_proto.minor
+            summary.daemon_proto.minor,
+            shell.morph_engine.active_profile().as_str(),
+            shell.host_snapshot.backdrop_mode.as_str()
         );
         if has_state_dir {
             println!(

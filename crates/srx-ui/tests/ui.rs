@@ -1751,3 +1751,32 @@ fn desktop_shell_morph_policy_slider_pressure_and_status_chip() {
     );
     assert_eq!(tv.a11y().live_announcements().len(), tv_a11y_before);
 }
+
+#[test]
+fn srx_ui_smoke_render_honors_fidelity_and_backdrop_flags() {
+    let ok = std::process::Command::new(env!("CARGO_BIN_EXE_srx-ui"))
+        .args([
+            "--smoke-render",
+            "--fidelity-profile",
+            "flat",
+            "--backdrop-mode",
+            "opaque",
+        ])
+        .env_remove("SRX_RENDER_PROFILE")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn srx-ui: {e}"));
+    assert!(
+        ok.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&ok.stdout);
+    assert!(stdout.contains("fidelity=flat"), "stdout={stdout}");
+    assert!(stdout.contains("backdrop=opaque"), "stdout={stdout}");
+
+    let bad = std::process::Command::new(env!("CARGO_BIN_EXE_srx-ui"))
+        .args(["--smoke-render", "--fidelity-profile", "ultra"])
+        .output()
+        .unwrap_or_else(|e| panic!("spawn srx-ui bad: {e}"));
+    assert!(!bad.status.success());
+}
