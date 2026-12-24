@@ -3,10 +3,30 @@
 //! `srx-pqc-sys` stays outside root `Cargo.toml` members, `dispatch::TOOL_CRATES`, and Track B `sn`.
 
 use crate::sha256::{sha256_file, sha256_hex};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 
 const PQC_MANIFEST: &str = "crates/srx-pqc-sys/Cargo.toml";
+const SHULNI_WORKSPACE_MANIFEST: &str = "shulni/Cargo.toml";
+const SHULNI_PROBE_REL: &str = "shulni/crates/sn-sys/examples/pqc_wire_probe.rs";
+const CROSS_TRACK_PARITY_KEYS: [&str; 15] = [
+    "mlkem768_ek_sha3",
+    "mlkem768_dk_sha3",
+    "mlkem768_ct_sha3",
+    "mlkem768_ss",
+    "mlkem768_implicit_reject_ss",
+    "mldsa65_vk_sha3",
+    "mldsa65_sk_sha3",
+    "mldsa65_sig_det_sha3",
+    "mldsa65_sig_hedged_sha3",
+    "xwing_ss",
+    "compsig_vk_sha3",
+    "compsig_sk_sha3",
+    "compsig_sig_sha3",
+    "slhdsa_192s_verify_ok",
+    "slhdsa_192s_tamper_reject",
+];
 const REQUIRED_SYMBOLS: [&str; 27] = [
     "srx_pqc_abi_version",
     "srx_pqc_zeroize",
@@ -66,7 +86,7 @@ const REQUIRED_MAIN_CALLS: [&str; 25] = [
 ];
 
 fn print_usage() {
-    println!("Usage: cargo xtask pqc <check|test|kat|deny|verify-archive>");
+    println!("Usage: cargo xtask pqc <check|test|kat|deny|verify-archive|cross-track>");
     println!("  check           Run cargo check on excluded crates/srx-pqc-sys");
     println!("  test            Run cargo test on excluded crates/srx-pqc-sys");
     println!(
@@ -75,6 +95,9 @@ fn print_usage() {
     println!("  deny            Run cargo deny --config deny.toml on crates/srx-pqc-sys");
     println!(
         "  verify-archive  Build non-LTO staticlib (.a/.lib) and verify G17.3 symbols, disassembly, and stripped text byte-identity"
+    );
+    println!(
+        "  cross-track     Verify bit-for-bit ADR-0010 wire parity between Track A srx-pqc-sys and Track B shulni/crates/sn-sys"
     );
 }
 
@@ -128,6 +151,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         ),
         "deny" => run_deny(repo_root),
         "verify-archive" => verify_archive(repo_root),
+        "cross-track" => run_cross_track(repo_root),
         "-h" | "--help" | "help" => {
             print_usage();
             Ok(())
@@ -181,6 +205,220 @@ fn run_deny(repo_root: &Path) -> Result<(), String> {
         ],
         None,
     )
+}
+
+fn run_probe_kv(repo_root: &Path, args: &[&str]) -> Result<BTreeMap<String, String>, String> {
+    let output = Command::new("cargo")
+        .current_dir(repo_root)
+        .args(args)
+        .output()
+        .map_err(|e| format!("Failed invoking cargo {args:?}: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "cargo {args:?} exited with {}.\n{stderr}",
+            output.status
+        ));
+    }
+    let stdout = String::from_utf8(output.stdout)
+        .map_err(|e| format!("Probe stdout was not valid UTF-8: {e}"))?;
+    parse_probe_kv(&stdout)
+}
+
+fn parse_probe_kv(stdout: &str) -> Result<BTreeMap<String, String>, String> {
+    let mut map = BTreeMap::new();
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Some((key, value)) = trimmed.split_once('=') else {
+            return Err(format!("Malformed probe output line: '{trimmed}'."));
+        };
+        if key.is_empty() || value.is_empty() {
+            return Err(format!("Empty key or value in probe line: '{trimmed}'."));
+        }
+        map.insert(key.to_owned(), value.to_owned());
+    }
+    Ok(map)
+}
+
+fn verify_cross_track_parity(
+    track_a: &BTreeMap<String, String>,
+    track_b: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    for key in CROSS_TRACK_PARITY_KEYS {
+        let val_a = track_a
+            .get(key)
+            .ok_or_else(|| format!("Track A probe output missing key '{key}'."))?;
+        let val_b = track_b
+            .get(key)
+            .ok_or_else(|| format!("Track B probe output missing key '{key}'."))?;
+        if val_a != val_b {
+            return Err(format!(
+                "Cross-track PQC parity mismatch for '{key}': track_a={val_a}, track_b={val_b}."
+            ));
+        }
+    }
+    if track_a.get("slhdsa_192s_verify_ok").map(String::as_str) != Some("1") {
+        return Err("SLH-DSA-SHAKE-192s oracle verification did not succeed.".to_owned());
+    }
+    if track_a
+        .get("slhdsa_192s_tamper_reject")
+        .map(String::as_str)
+        != Some("1")
+    {
+        return Err("SLH-DSA-SHAKE-192s tampered signature was not rejected.".to_owned());
+    }
+    Ok(())
+}
+
+fn require_kv<'a>(map: &'a BTreeMap<String, String>, key: &str, label: &str) -> Result<&'a str, String> {
+    map.get(key)
+        .map(String::as_str)
+        .ok_or_else(|| format!("{label} probe output missing key '{key}'."))
+}
+
+fn run_cross_track(repo_root: &Path) -> Result<(), String> {
+    if !repo_root.join(SHULNI_PROBE_REL).is_file() {
+        return Err(format!(
+            "Missing Track B probe '{SHULNI_PROBE_REL}'. Run `git submodule update --init shulni` and update shulni."
+        ));
+    }
+
+    let track_a = run_probe_kv(
+        repo_root,
+        &[
+            "run",
+            "--quiet",
+            "--release",
+            "--manifest-path",
+            PQC_MANIFEST,
+            "--features",
+            "rustls-provider",
+            "--example",
+            "pqc_wire_probe",
+            "--",
+            "vectors",
+        ],
+    )?;
+    let track_b = run_probe_kv(
+        repo_root,
+        &[
+            "run",
+            "--quiet",
+            "--release",
+            "--manifest-path",
+            SHULNI_WORKSPACE_MANIFEST,
+            "-p",
+            "sn-sys",
+            "--example",
+            "pqc_wire_probe",
+            "--",
+            "vectors",
+        ],
+    )?;
+    verify_cross_track_parity(&track_a, &track_b)?;
+
+    // Live cross-track RFC 10024 X25519MLKEM768 handshake: Track B client -> Track A server -> Track B decap.
+    let client_share = require_kv(&track_b, "x25519_mlkem768_client_share", "Track B")?;
+    let encap_out = run_probe_kv(
+        repo_root,
+        &[
+            "run",
+            "--quiet",
+            "--release",
+            "--manifest-path",
+            PQC_MANIFEST,
+            "--features",
+            "rustls-provider",
+            "--example",
+            "pqc_wire_probe",
+            "--",
+            "encap-x25519mlkem768",
+            client_share,
+        ],
+    )?;
+    let server_share = require_kv(&encap_out, "x25519_mlkem768_server_share", "Track A encap")?;
+    let server_ss = require_kv(&encap_out, "x25519_mlkem768_server_ss", "Track A encap")?;
+    let decap_out = run_probe_kv(
+        repo_root,
+        &[
+            "run",
+            "--quiet",
+            "--release",
+            "--manifest-path",
+            SHULNI_WORKSPACE_MANIFEST,
+            "-p",
+            "sn-sys",
+            "--example",
+            "pqc_wire_probe",
+            "--",
+            "decap-x25519mlkem768",
+            server_share,
+        ],
+    )?;
+    let client_ss = require_kv(&decap_out, "x25519_mlkem768_client_ss", "Track B decap")?;
+    if server_ss.len() != 128 || server_ss.bytes().all(|b| b == b'0') || server_ss != client_ss {
+        return Err(format!(
+            "Live cross-track X25519MLKEM768 shared secret mismatch (len={}, server_ss={server_ss}, client_ss={client_ss}).",
+            server_ss.len()
+        ));
+    }
+
+    // Live bidirectional COMPSIG verification (Track A -> Track B and Track B -> Track A).
+    let a_vk = require_kv(&track_a, "compsig_vk_hex", "Track A")?;
+    let a_sig = require_kv(&track_a, "compsig_sig_hex", "Track A")?;
+    let b_verify_a = run_probe_kv(
+        repo_root,
+        &[
+            "run",
+            "--quiet",
+            "--release",
+            "--manifest-path",
+            SHULNI_WORKSPACE_MANIFEST,
+            "-p",
+            "sn-sys",
+            "--example",
+            "pqc_wire_probe",
+            "--",
+            "verify-compsig",
+            a_vk,
+            a_sig,
+        ],
+    )?;
+    if b_verify_a.get("compsig_cross_verify").map(String::as_str) != Some("1") {
+        return Err("Track B failed verifying Track A COMPSIG signature.".to_owned());
+    }
+
+    let b_vk = require_kv(&track_b, "compsig_vk_hex", "Track B")?;
+    let b_sig = require_kv(&track_b, "compsig_sig_hex", "Track B")?;
+    let a_verify_b = run_probe_kv(
+        repo_root,
+        &[
+            "run",
+            "--quiet",
+            "--release",
+            "--manifest-path",
+            PQC_MANIFEST,
+            "--features",
+            "rustls-provider",
+            "--example",
+            "pqc_wire_probe",
+            "--",
+            "verify-compsig",
+            b_vk,
+            b_sig,
+        ],
+    )?;
+    if a_verify_b.get("compsig_cross_verify").map(String::as_str) != Some("1") {
+        return Err("Track A failed verifying Track B COMPSIG signature.".to_owned());
+    }
+
+    println!(
+        "OK: ADR-0010 cross-track PQC wire parity verified across 6 suites (ML-KEM-768, ML-DSA-65, X-Wing, COMPSIG, live X25519MLKEM768 handshake, SLH-DSA-SHAKE-192s)."
+    );
+    Ok(())
 }
 
 fn verify_archive(repo_root: &Path) -> Result<(), String> {
@@ -827,6 +1065,36 @@ Contents of section .rodata:
                 0xfc, 0x00, 0x44, 0x45, 0x41, 0x44
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn parses_probe_kv_and_checks_cross_track_parity() -> Result<(), String> {
+        let mut raw = String::new();
+        for key in CROSS_TRACK_PARITY_KEYS {
+            if key == "slhdsa_192s_verify_ok" || key == "slhdsa_192s_tamper_reject" {
+                raw.push_str(&format!("{key}=1\n"));
+            } else {
+                raw.push_str(&format!("{key}=deadbeef\n"));
+            }
+        }
+        let parsed = parse_probe_kv(&raw)?;
+        verify_cross_track_parity(&parsed, &parsed)?;
+
+        let mut mismatch = parsed.clone();
+        mismatch.insert("mlkem768_ss".to_owned(), "cafebabe".to_owned());
+        assert!(verify_cross_track_parity(&parsed, &mismatch).is_err());
+
+        let mut missing = parsed.clone();
+        missing.remove("xwing_ss");
+        assert!(verify_cross_track_parity(&parsed, &missing).is_err());
+
+        let mut failed_slh = parsed.clone();
+        failed_slh.insert("slhdsa_192s_verify_ok".to_owned(), "0".to_owned());
+        assert!(verify_cross_track_parity(&failed_slh, &failed_slh).is_err());
+
+        assert!(parse_probe_kv("no_equals_here\n").is_err());
+        assert!(parse_probe_kv("empty_val=\n").is_err());
         Ok(())
     }
 }

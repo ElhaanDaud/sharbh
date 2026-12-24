@@ -12,6 +12,10 @@ description = "Excluded non-LTO C-ABI static archive for Track A and Track B PQC
 name = "srx_pqc_sys"
 crate-type = ["rlib", "staticlib"]
 
+[[example]]
+name = "pqc_wire_probe"
+required-features = ["rustls-provider"]
+
 [features]
 default = []
 rustls-provider = ["dep:rustls"]
