@@ -496,6 +496,9 @@ jobs:
       - name: Run Wave 4 G8 Stage 2 bootstrap fixed-point check
         run: cargo xtask sn bootstrap-stage2
 
+      - name: Verify cross-track ADR-0010 PQC wire parity (6 suites)
+        run: cargo xtask pqc cross-track
+
       - name: Test srx-sn release gates (V-SN-03 10k LOC <= 100 ms)
         run: cargo test --release --manifest-path shulni/crates/srx-sn/Cargo.toml
 
