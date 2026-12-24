@@ -12,13 +12,13 @@
 
 Under [ADR-0019](./0019-licensing.md), all public `SharbhDev` repositories ship under sole `Apache-2.0` with `DCO` 1.1 sign-off and zero relicensing CLA. Forks retain perpetual rights to the open-source code.
 
-Sharbh targets a bootstrapped software company (`Regime 1`: `$1M–$20M` ARR, `1–18` staff) described in [design/business.md](../design/business.md). Optional `Regime 2` (`H3–H5`, `$20M–$200M` ARR) scale-up architecture lives in [design/enterprise.md](../design/enterprise.md) behind explicit revenue, margin, and capital gates. Commercial buyers require signed notarized releases, triaged vulnerability feeds, compliance crosswalks, SLA turnaround, indemnity, and source escrow. At the same time, regulated teams reject vendor accounts, license telemetry, token markups on `BYOK` keys, and runtime lockouts inside air-gapped networks.
+Sharbh targets a bootstrapped software company (`Regime 1`: `$1M–$20M` ARR, `1–20` staff) described in [design/business.md](../design/business.md). Optional `Regime 2` (`H3–H5`, `$20M–$200M` ARR) scale-up architecture lives in [design/enterprise.md](../design/enterprise.md) behind explicit revenue, margin, and capital gates. Commercial buyers require signed notarized releases, triaged vulnerability feeds, compliance crosswalks, SLA turnaround, indemnity, and source escrow. At the same time, regulated teams reject vendor accounts, license telemetry, token markups on `BYOK` keys, and runtime lockouts inside air-gapped networks.
 
 This record locks the architectural boundary between the open-source Trinity repositories and the private commercial offering. It is engineering policy, not formal legal advice.
 
 ## Decision
 
-1. **Zero-entitlement `Apache-2.0` boundary (`cargo xtask validate` and sibling `gates check`):** Keep all `44` workspace crates, `12` excluded first-party crates, `SharbhDev/shulni`, `SharbhDev/prangri`, and `SharbhDev/hub` free of commercial entitlement checks, expiry timers, account gates, and marketplace metering calls. Enforce this rule continuously with `check_zero_entitlement_boundary` in `crates/srx-xtask/src/validate.rs`, `SharbhDev/shulni` (`crates/sn-xtask/src/gates.rs`), and `SharbhDev/prangri` (`crates/pn-xtask/src/gates.rs`).
+1. **Zero-entitlement `Apache-2.0` boundary (`cargo xtask validate` and sibling `gates check`):** Keep all `44` workspace crates, `14` excluded first-party crates, `SharbhDev/shulni`, `SharbhDev/prangri`, and `SharbhDev/hub` free of commercial entitlement checks, expiry timers, account gates, and marketplace metering calls. Enforce this rule continuously with `check_zero_entitlement_boundary` in `crates/srx-xtask/src/validate.rs`, `SharbhDev/shulni` (`crates/sn-xtask/src/gates.rs`), and `SharbhDev/prangri` (`crates/pn-xtask/src/gates.rs`).
    * Prohibit `sharbh-enterprise` references in root and crate `Cargo.toml` manifests.
    * Prohibit `sharbh-enterprise`, `check_entitlement`, `license_expiry`, `license_key_expired`, `LicenseEnforcer`, `MeterUsage`, and `RegisterUsage` inside `crates/*/src/**/*.rs` (excluding the validator itself).
    * Keep optional prepaid quota logic strictly inside `SharbhDev/gateway` ([ADR-0014](./0014-platforms.md)).
@@ -37,8 +37,8 @@ This record locks the architectural boundary between the open-source Trinity rep
    * POSIX `uid == 0` / mode `0o022` and Windows `SYSTEM`/`Administrators` owner SID plus DACL checks for `ConfigLayer::OrgMdm` (`crates/srx-proto-sys`, `crates/srx-kernel`).
 5. **Act-2 Trinity proof-gate stop-loss:** Keep Act-1 `Sharbh` at `90%` focus and `Shulni`/`Prangri` at `10%` Sharbh Labs budget with zero Cargo edges from Track A (`K-INV-15`, [ADR-0009](./0009-shulini.md)).
    * Do not offer paid `Shulni` SKUs, SLAs, or marketing before `M4` (`G0`, `G2`, and `G14`) records a `Measured` pass. Keep `crates/sn-base` under `Apache-2.0 WITH LLVM-exception` with zero royalties.
-   * Do not offer paid `Prangri` SKUs, SLAs, or marketing before `G14` (`512 MiB` Pi Zero 2 W) records a `Measured` pass. Keep zero per-device royalties and hold desktop `srx-gui` behind a `P-12` Hard Fail trigger.
-6. **Contractual PO enforcement with zero runtime lockouts:** Enforce seat bands and Governed Policy Domains for Customers `#1–#25` strictly through annual purchase orders (`POs`) and private download credentials. Never halt local `srxd`, active policy rules, emergency freeze commands, or audit writes upon license expiry.
+   * Do not offer paid `Prangri` SKUs, SLAs, or marketing before `G14` (`512 MiB` Pi Zero 2 W) records a `Measured` pass (`G14 + M4` for Regulated HMI). Keep zero per-device royalties and hold desktop `srx-gui` behind a `P-12` Hard Fail trigger.
+6. **Contractual PO enforcement with zero runtime lockouts:** Enforce seat bands and Isolated Security Enclaves for Customers `#1–#25` strictly through annual purchase orders (`POs`) and private download credentials. Never halt local `srxd`, active policy rules, emergency freeze commands, or audit writes upon license expiry.
 
 ## Consequences
 

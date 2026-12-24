@@ -242,7 +242,7 @@ flowchart LR
 
 * **Pin actions and scope permissions:** Pin all GitHub Actions across all nine `.github/workflows/*.yml` files to full 40-character commit SHAs. Set top-level `permissions: contents: read` on every workflow, and move `contents: write` and `pull-requests: write` explicitly onto `watch.yml`'s `track-upstream` job.
 * **Bot email cleanup:** Replace `sarvex.jatasra@gmail.com` with `sharbh-bot[bot]@users.noreply.github.com` (or dedicated org bot noreply email) in both `watch.yml` (`sharbh-watch-bot`) and `release.yml` (`sharbh-release-bot` Homebrew and Scoop steps).
-* **Track A isolation (`ADR-0009`):** Keep `continue-on-error: true` on `ci.yml` `track-b-sn`. Run `cargo-deny --all-features` (root plus `--manifest-path` loop across all 11 excluded crates, handling `bolero-kani` feature exclusion explicitly) in its own standalone blocking job.
+* **Track A isolation (`ADR-0009`):** Keep `continue-on-error: true` on `ci.yml` `track-b-sn`. Run `cargo-deny --all-features` (root plus `--manifest-path` loop across all 14 excluded crates, handling `bolero-kani` feature exclusion explicitly) in its own standalone blocking job.
 * **`release.yml` hardening (`0.0.1`):** Fail closed if `SHARBH_RELEASE_SSH_KEY` is missing (never publish without `SHA256SUMS.sig`). Restrict `assemble-and-release` to signed `refs/tags/v*` inside a protected `release` GitHub Environment (blocks `workflow_dispatch --clobber` hijack from arbitrary branches). Disable `publish_registries` and remove `|| echo "WARNING"` (adding an idempotent crates.io version check when re-enabled at `v0.1.0` after `OQ-S4` closes). Track replacing static `HOMEBREW_TAP_TOKEN` / `SCOOP_BUCKET_TOKEN` PATs and bootstrapping `crates.io` OIDC Trusted Publishing as `v0.1.0` release gates.
 * **`CODEOWNERS` and `GOVERNANCE.md`:** Lock `.github/workflows/`, `LICENSE`, `NOTICE`, `DCO`, `TRADEMARKS.md`, `REUSE.toml`, `GOVERNANCE.md`, `deny.toml`, `.srx/allowed_signers`, `vendor/`, `crates/srx-{sandbox,policy,pqc-sys}/`, and `build.rs` to `@sarvex` (upgraded to `@SharbhDev/core-maintainers` at `v0.1.0+`). Separate **Human Cold Reviewers** from **Automated LLM Cold-Review Agents** in `GOVERNANCE.md`. Ban opaque binary test fixtures unless generated deterministically or paired with source and SHA-256.
 * **No `srx:sync` in `.agents/rules/sharbh.md`:** Keep sync markers out of `.agents/rules/sharbh.md` so `.cursor/rules/sharbh.mdc` stays consistent. Note `cargo xtask flow agents render` writes `.agents/rules/sharbh.md` to `AGENTS.md`, `GEMINI.md`, `.claude/rules/sharbh.md`, and `.cursor/rules/sharbh.mdc`.
@@ -420,7 +420,7 @@ Execute edits inside a dedicated worktree under `~/Knowledge/worktrees/sharbh-so
     * Delete `zed`, `rscode`, `opencode`, and `orca` entries (and `.git/modules/{zed,rscode,opencode,orca}`).
     * Convert `shulni`, `prangri`, `gateway`, and `hub` URLs to `https://github.com/SharbhDev/{shulni,prangri,gateway,hub}.git`.
     * Remove unused `/yantra/`, `/trinity/`, and `/mycelium/` entries from `.gitignore`.
-12. **12 Cargo manifests (`Cargo.toml` and 11 excluded crates)** (Modify)
+12. **15 Cargo manifests (`Cargo.toml` and 14 excluded crates)** (Modify)
     * Update `license = "MIT"` to `license = "Apache-2.0"` across `Cargo.toml` and `crates/srx-{arcade-sys,arcade,docgen,dossier,flow,font,pqc-sys,research,site,track,xtask}/Cargo.toml` (workspace members inherit `license.workspace = true`).
     * Standardize `authors` to `"Sarvex Jatasra <sarvex.jatasra@gmail.com>"` across all 12 manifests. Add `repository = "https://github.com/SharbhDev/sharbh"` to `crates/srx-pqc-sys/Cargo.toml`.
 13. **`vendor/` and `crates/srx-editor/` Zone 2 notices** (Modify)
@@ -455,7 +455,7 @@ Execute edits inside a dedicated worktree under `~/Knowledge/worktrees/sharbh-so
 #### 2D. Supply-Chain Policy and GitHub Workflows
 
 18. **`deny.toml` and `.github/dependabot.yml`** (Modify)
-    * Flip `deny.toml:5` to `all-features = true` only after confirming target triples (`[graph].targets`) and handling banned optional features (`bolero-kani`). Keep `cargo deny --manifest-path` checks for all 11 excluded crates.
+    * Flip `deny.toml:5` to `all-features = true` only after confirming target triples (`[graph].targets`) and handling banned optional features (`bolero-kani`). Keep `cargo deny --manifest-path` checks for all 14 excluded crates.
     * Enable Cargo updates in `.github/dependabot.yml` (aligned with `OQ-S7`).
 19. **All 9 workflows under `.github/workflows/{bench-interop,ci,docs,miri,pages,release,soak,watch,website}.yml`** (Modify)
     * Pin every `uses:` entry to a full 40-character commit SHA. Set top-level `permissions: contents: read`.
@@ -481,7 +481,7 @@ Execute edits inside a dedicated worktree under `~/Knowledge/worktrees/sharbh-so
   * `sbom.rs` rejects `CC-BY-4.0` on executable crates and allows it on doc/weight artifacts.
   * `vendor/` manifests set `publish = false` and patched files contain Section 4(b) notices; package outputs emit `Apache-2.0`.
 * **License, Docs, and Agent Checks:**
-  * `cargo deny check --all-features` at root and via `--manifest-path` across all 11 excluded crates (no banned licenses or crates such as `MPL-2.0`, `GPL`, or `openssl-sys`).
+  * `cargo deny check --all-features` at root and via `--manifest-path` across all 14 excluded crates (no banned licenses or crates such as `MPL-2.0`, `GPL`, or `openssl-sys`).
   * `reuse lint` passes against root `REUSE.toml` with zero uncovered files and no `**` catch-all glob.
   * `cargo xtask docs check`, `cargo xtask track check`, `cargo xtask validate`, and `cargo xtask flow agents check`.
 * **Workflow Checks:** Verify zero mutable action tags, zero `sarvex.jatasra@gmail.com` in bot commits, `watch.yml` permissions compile cleanly, and `release.yml` fails closed on missing `SHARBH_RELEASE_SSH_KEY` (validated via actionlint / static check without pushing a `v*` tag).

@@ -1116,6 +1116,22 @@ fn pitch_solicitation_lint_allows_safe_compounds_and_blocks_offering_terms() {
         non_investor.is_empty(),
         "expected non-investor docs to skip pitch solicitation lint: {non_investor:?}"
     );
+
+    for rel in ["design/venture.md", "design/investors.md"] {
+        for bad in [
+            "Signed a SAFE with angels.",
+            "Standard valuation cap applies.",
+            "```yaml\ninstrument: SAFE\n```",
+            "```text\nwire instructions: send funds\n```",
+            "Planned fundraise opens next quarter.",
+        ] {
+            let hits = srx_docgen::check::check_public_jargon_text(rel, bad);
+            assert!(
+                hits.iter().any(|v| v.code == "PITCH_SOLICITATION_TERM"),
+                "expected PITCH_SOLICITATION_TERM for '{bad}' in {rel}, got: {hits:?}"
+            );
+        }
+    }
 }
 
 fn extract_rel_links(block: &str) -> Vec<String> {

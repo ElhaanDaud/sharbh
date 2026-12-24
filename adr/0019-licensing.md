@@ -6,11 +6,11 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-23`
 * **Amends:** [ADR-0009](./0009-shulini.md), [ADR-0012](./0012-font.md), [ADR-0013](./0013-arcade.md), [ADR-0014](./0014-platforms.md), [ADR-0015](./0015-plugin.md)
-* **Scope:** Sole `Apache-2.0` licensing across all `SharbhDev` OSS repositories (`44` workspace crates + `12` excluded crates), `sn-base` `LLVM-exception`, DCO-only contributions, explicit `REUSE.toml`, `5`-submodule HTTPS allowlist, and provenance notes.
+* **Scope:** Sole `Apache-2.0` licensing across all `SharbhDev` OSS repositories (`44` workspace crates + `14` excluded crates), `sn-base` `LLVM-exception`, DCO-only contributions, explicit `REUSE.toml`, `5`-submodule HTTPS allowlist, and provenance notes.
 
 ## Context
 
-Sharbh originally licensed its root workspace and `12` excluded crates under `MIT`. `MIT` omits an explicit patent grant, Section 3 defensive patent termination, and Section 6 trademark carve-out.
+Sharbh originally licensed its root workspace and `14` excluded crates under `MIT`. `MIT` omits an explicit patent grant, Section 3 defensive patent termination, and Section 6 trademark carve-out.
 
 At the same time, rival submodules (`zed` `GPL-3.0`, `rscode`, `opencode`, `orca`) sat in `.gitmodules`, `.githooks/` lacked a `commit-msg` DCO gate, and `.github/workflows/` used mutable Action tags. This ADR locks the Stage 8 Minimal Viable Defense Set (`0.0.1`) defined in [design/sovereignty.md](../design/sovereignty.md). It is engineering and licensing policy, not formal legal advice.
 
@@ -28,23 +28,24 @@ At the same time, rival submodules (`zed` `GPL-3.0`, `rscode`, `opencode`, `orca
 6. **Linear SSH-signed history (`OQ-S7`):** Keep flat linear history on `main` with maintainer SSH-signed commits (`Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>`). Maintainers rebase and sign occasional `dependabot[bot]` PRs locally without `web-flow`.
 7. **Sequential ADR slot (`OQ-S2`):** `adr/0015-plugin.md` and `adr/0016-blobs.md` occupy slots `0015` through `0018` on `origin/main` (including `0017-airgap.md` and `0018-proximity.md`). This record takes `ADR-0019`, and the future commercial ADR moves to `ADR-0020`.
 
-## Crate Coverage Table (`44` Workspace + `12` Excluded)
+## Crate Coverage Table (`44` Workspace + `14` Excluded)
 
 | Group | Count | License | Notes |
 | :--- | :--- | :--- | :--- |
 | Runtime workspace crates (`38` in `v0.1.0`) | `38` | `Apache-2.0` | Inherit `license.workspace = true` from root `Cargo.toml` |
 | Tooling and site workspace crates (`3` in `v0.2.0`) | `3` | `Apache-2.0` | Inherit `license.workspace = true` |
 | Remaining workspace release groups (`0 + 3`) | `3` | `Apache-2.0` | Part of canonical `38 + 3 + 0 + 3 = 44` workspace count |
-| Excluded first-party crates (`srx-arcade-sys`, `srx-arcade`, `srx-docgen`, `srx-dossier`, `srx-flow`, `srx-font`, `srx-pitch`, `srx-pqc-sys`, `srx-research`, `srx-site`, `srx-track`, `srx-xtask`) | `12` | `Apache-2.0` | Explicit `license = "Apache-2.0"` and standardized `authors` |
+| Excluded first-party crates (`srx-arcade-sys`, `srx-arcade`, `srx-docgen`, `srx-dossier`, `srx-flow`, `srx-font`, `srx-island`, `srx-island-sys`, `srx-pitch`, `srx-pqc-sys`, `srx-research`, `srx-site`, `srx-track`, `srx-xtask`) | `14` | `Apache-2.0` | Explicit `license = "Apache-2.0"` and standardized `authors` |
 | Sibling `SharbhDev/shulni` (`crates/sn-base`) | `1` | `Apache-2.0 WITH LLVM-exception` | Runtime library exception; rest of `shulni` is `Apache-2.0` |
-| Sibling `SharbhDev/prangri`, `gateway`, `hub` | `3` repos | `Apache-2.0` | Verified zero external human contributors (`OQ-S1`) |
+| Sibling `SharbhDev/prangri`, `gateway`, `hub`, `catalog` | `4` repos | `Apache-2.0` | Verified zero external human contributors (`OQ-S1`) |
 
 ## Sibling Audit and Historical Provenance (`OQ-S1`)
 
-An audit on `2026-12-23` confirmed zero external third-party human contributors across all four sibling repositories:
+An audit on `2026-12-23` confirmed zero external third-party human contributors across all five sibling repositories:
 
 * `SharbhDev/gateway`: `2` commits by `sarvex.jatasra@gmail.com` (cut over to `Apache-2.0` at `c673bb25`).
 * `SharbhDev/hub`: `2` commits by `sarvex.jatasra@gmail.com` (cut over to `Apache-2.0` at `a0826663`).
+* `SharbhDev/catalog`: zero external third-party human contributors (`Apache-2.0`, 10-file plus ruleset parity at `ad26778e`).
 * `SharbhDev/shulni`: `110` commits by `sarvex.jatasra@gmail.com`, `1` founding commit (`8abe6a2`, `README.md`, 1 line) by `sarvex@ethara.ai` (cut over to `Apache-2.0` at `fce11051`).
 * `SharbhDev/prangri`: `96` commits by `sarvex.jatasra@gmail.com`, `1` founding commit (`6ccb536`, 5 doc files, 7 lines) by `sarvex@ethara.ai` (cut over to `Apache-2.0` at `7d145bcf`).
 * `SharbhDev/sharbh`: preserves pushed founding commits `25aefaa0` and `adb75978` containing `sarvex@ethara.ai` to avoid history rewriting or discovery spoliation.

@@ -33,7 +33,7 @@ flowchart LR
 
 ## 90-Second Technical Angel Diligence Checklist
 
-Run these six checks against `SharbhDev/sharbh` to verify governance, isolation, and release discipline directly from code (an optional zero-JS informational thesis page also sits at `sharbh.dev/investors/` per [pitch.md](./pitch.md)).
+Run these seven checks against `SharbhDev/sharbh` to verify governance, isolation, and release discipline directly from code (an optional zero-JS informational thesis page also sits at `sharbh.dev/investors/` per [pitch.md](./pitch.md)).
 
 | Check | Command or Artifact | Pass Criterion | Primary Source |
 | :--- | :--- | :--- | :--- |
@@ -42,7 +42,7 @@ Run these six checks against `SharbhDev/sharbh` to verify governance, isolation,
 | **Reproducible `M1` Proof Pipeline** | `cargo xtask bench hooks --skip-build --bin-dir <dist> --json --out <path>` and `ssh-keygen -Y verify` | `hello_tax_tokens < 1000`, `verify_self_test == "pass"`, and valid `SHA256SUMS.sig`. Output renders at `sharbh.dev/benchmarks/` and `sharbh.dev/labs/`. | [portal.md](./portal.md) |
 | **Offline 4-Layer Containment Proof** | `srx verify drill --keep-evidence ./proof` and `srx audit verify-bundle ./proof/audit.dsse.json --verifying-key-hex <pk>` | `passed == true`, `canary_leaked_bytes == 0`, honest OS `egress_enforcement` tier, and `pinned_key_verified == true`. Simulated traces run on [Attack vs. Contain](https://sharbh.dev/contain/). | [proof.md](./proof.md) |
 | **Wave 0 Stop-Loss Honesty (`M4`)** | `cargo xtask sn probe`, `cargo xtask sn bench`, and [m4-track-b.yml](../.github/workflows/m4-track-b.yml) | Reports tri-state status (`Measured`, `Blocked_MissingPrereq`, or `Failed`). Quarterly `M4` runner uses `--require-hardware` and `--require-models`. | [venture.md](./venture.md) |
-| **Hygiene and Epistemic Citations** | `cargo xtask docs check && cargo xtask research check && cargo xtask validate` | Zero drift across `44` crates, `20` ADRs, `15` principles, and `10` specs. All catalog papers stay cited. | [research/README.md](../research/README.md) |
+| **Hygiene and Epistemic Citations** | `cargo xtask docs check && cargo xtask research check && cargo xtask validate` | Zero drift across `44` crates, `23` ADRs, `15` principles, and `10` specs. All catalog papers stay cited. | [research/README.md](../research/README.md) |
 | **Commercial Pillar 1 and Bus Factor** | [business.md](./business.md) and [venture.md](./venture.md) | Separate private `SharbhDev/sharbh-enterprise` provides **Self-Hosted / Customer-VPC Deployment**. Contracts include source escrow. Revenue triggers a second-maintainer hire at three annual contracts. | [business.md](./business.md), [ADR-0020](../adr/0020-commercial.md) |
 
 ### One-Pass Local Verification

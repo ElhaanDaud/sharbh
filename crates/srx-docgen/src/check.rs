@@ -173,6 +173,8 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
 
         if PUBLIC_DOCS.contains(&rel.as_str()) {
             check_public_jargon(&rel, &text, &mut violations);
+        } else if is_investor_surface(&rel) {
+            check_pitch_solicitation(&rel, &text, &mut violations);
         }
 
         if STYLE_STRICT_DOCS.contains(&rel.as_str())
@@ -1737,13 +1739,14 @@ pub fn check_public_jargon_text(rel: &str, text: &str) -> Vec<Violation> {
 }
 
 fn is_investor_surface(rel: &str) -> bool {
-    rel.starts_with("pitch/") || rel.starts_with("investors/")
+    rel.starts_with("pitch/")
+        || rel.starts_with("investors/")
+        || rel == "design/venture.md"
+        || rel == "design/investors.md"
 }
 
 fn check_pitch_solicitation(rel: &str, text: &str, out: &mut Vec<Violation>) {
     let (skipped, body_text) = strip_frontmatter(text);
-    let mut in_fence = false;
-    let mut fence_marker = String::new();
     let lower_phrases = [
         "valuation cap",
         "pre-money",
@@ -1764,11 +1767,21 @@ fn check_pitch_solicitation(rel: &str, text: &str, out: &mut Vec<Violation>) {
         "accredited only",
         "wire instructions",
         "back us",
+        "fundraise",
+        "fundraising",
+        "series seed",
+        "series a",
+        "bridge round",
+        "priced round",
+        "soft-circle",
+        "liquidation preference",
+        "accredited investor",
+        "private placement",
+        "general solicitation",
+        "saft",
+        "rule 502(c)",
     ];
     for (idx, line) in body_text.lines().enumerate() {
-        if update_fence(line, &mut in_fence, &mut fence_marker) || in_fence {
-            continue;
-        }
         if contains_word_strict_hyphen(line, "SAFE") {
             out.push(Violation::error(
                 rel.to_owned(),

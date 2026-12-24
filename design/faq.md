@@ -89,7 +89,7 @@ No. Open-source pull requests use Developer Certificate of Origin (`DCO`) 1.1 (`
 
 ### Can Sharbh add secret DRM or expiry timers to the open core?
 
-No. `cargo xtask validate` runs `check_zero_entitlement_boundary` across all `44` workspace crates and `11` excluded first-party crates. Sibling repositories `SharbhDev/shulni` and `SharbhDev/prangri` run the same check in `gates check`. CI rejects `sharbh-enterprise` dependencies and entitlement or metering tokens.
+No. `cargo xtask validate` runs `check_zero_entitlement_boundary` across all `44` workspace crates and `14` excluded first-party crates. Sibling repositories `SharbhDev/shulni` and `SharbhDev/prangri` run the same check in `gates check`. CI rejects `sharbh-enterprise` dependencies and entitlement or metering tokens.
 
 ### What stays private in `SharbhDev/sharbh-enterprise`?
 
@@ -113,7 +113,7 @@ No. Sharbh charges `0%` markup on Bring Your Own Key (`BYOK`) and local open-wei
 
 ### How are enterprise seats counted and enforced?
 
-Commercial contracts pair a Platform Base (by Governed Policy Domains) with tiered developer seat bands. For Customers `#1–#25`, enforcement uses annual purchase orders (`POs`) and private download credentials. Zero runtime license checks run on developer laptops.
+Commercial contracts pair a Platform Base (by Isolated Security Enclaves) with tiered developer seat bands. For Customers `#1–#25`, enforcement uses annual purchase orders (`POs`) and private download credentials. Zero runtime license checks run on developer laptops.
 
 ### What legal and signing steps complete before Pilot `#1` signs?
 

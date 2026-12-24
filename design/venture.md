@@ -45,7 +45,7 @@ This document owns angel-readiness sequencing, 90/10 repository priority, stop-l
 
 Verbal identity rules, locked taglines, phonetics, and bounded copy slots live in [design/voice.md](./voice.md) ([brand/VOICE.md](../brand/VOICE.md)).
 
-For exact crate counts across releases, see [roadmap.md](./roadmap.md). Root [Cargo.toml](../Cargo.toml) excludes `9` standalone tool crates (including `srx-font` and `srx-pitch`) plus `3` non-tool packages (`srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`).
+For exact crate counts across releases, see [roadmap.md](./roadmap.md). Root [Cargo.toml](../Cargo.toml) excludes `9` standalone tool crates (including `srx-font` and `srx-pitch`) plus `5` non-tool packages (`srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`, `srx-island`, `srx-island-sys`).
 
 ---
 
@@ -92,6 +92,14 @@ Sharbh operates as a default-alive business in **Regime 1** (`$1M–$20M` ARR, [
 * **Bus-factor controls:** Automated `cargo xtask` checks keep builds reproducible without tribal knowledge. Commercial contracts include source escrow per [business.md](./business.md). Revenue triggers a second-maintainer hire at three paid annual contracts.
 * **Ring-fenced Act-2 co-funding (`Sharbh Labs`):** Pre-`M4` accepts only passive `< $3k` hardware or bench grants. Post-`M2` and `M4` `Measured` pass, `$50k–$150k+` upstream-only `Apache-2.0` OEM/silicon target sponsorships fund dedicated Act-2 contractors and assessors in a ring-fenced ledger (`<= 10%` founder hours, zero `K-INV-15` Cargo edges).
 * **`H1` focus discipline:** Keep `H1` (`M0–M3`) strictly on `Checkpoint 0C` -> `v0.1.0` GA -> `3–5` Design Partner pilots. Gate `SRX-TEAM`, `ADD-CATALOG` binary rebuilds, and partner channels strictly to `H2+` (future `H2` `ADR-0020` Decision `#6` updates leave Decision `#1` zero-entitlement CI untouched).
+
+### Off-Git Investor Boundary
+
+Public repositories publish architecture, proof gates, and non-binding pre-revenue target models only.
+Entity memos, cross-border legal filings, cap tables, instrument drafts, customer letters, and data-room files stay strictly off-Git under dual-counsel review.
+Do not commit personal residency records, tax identifiers, or offering documents to Git or `.srx/`.
+Route informational inquiries to <!--email_off-->`investors@sharbh.dev`<!--/email_off--> (human triage only; zero automated offering replies).
+Do not send source code, API keys, or confidential data to that address.
 
 ---
 
@@ -157,7 +165,7 @@ flowchart TD
 
 ### Alternative B: Fixed-Date Seed Raise or Silent Bootstrap Hold
 
-* **Pros:** A fixed date sets a clear fundraising schedule; a silent hold avoids early external scrutiny.
+* **Pros:** A fixed date sets a clear capital schedule; a silent hold avoids early external scrutiny.
 * **Cons:** A pre-proof raise invites weak terms, and silence forfeits organic inbound conversations during `M0`–`M3`.
 * **Trade-Off Decision:** Use milestone-gated proof reports to earn inbound angel interest without a fixed raise deadline.
 
@@ -193,7 +201,7 @@ Only doc-level and CI-gate changes belong in this plan. Commercial runtime seams
 
 #### Phase C — `M1`–`M4` Proof Drops (Owned by Linked Docs)
 
-5. **[crates/srx-xtask/src/sn.rs](../crates/srx-xtask/src/sn.rs)** (Implemented): Tri-state reporting (`Measured | Blocked_MissingPrereq | Failed`), `--require-hardware`, and `--require-models` are wired with quarterly/manual workflow [m4-track-b.yml](../.github/workflows/m4-track-b.yml).
+5. **[crates/srx-xtask/src/sn.rs](../crates/srx-xtask/src/sn.rs)** (CLI Wired; Local Model Runner Pending): Tri-state reporting (`Measured | Blocked_MissingPrereq | Failed`), `--require-hardware`, and `--require-models` are wired with quarterly/manual workflow [m4-track-b.yml](../.github/workflows/m4-track-b.yml). The automated local 7B/14B model inference loop remains pending (`sn.rs:198-206`).
 6. **[crates/srx-site/src/routes.rs](../crates/srx-site/src/routes.rs) and [design/portal.md](./portal.md)** (Implemented): Non-arcade `/benchmarks/` and `/labs/` routes, `bench hooks --out --bin-dir`, `release assemble --bench-receipt`, and `release.yml`/`website.yml` signed receipt verification are wired. Plain-text `pilots@sharbh.dev` stays wrapped in `<!--email_off-->`.
 
 ### Verification Plan

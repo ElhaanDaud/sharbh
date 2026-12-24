@@ -39,6 +39,9 @@ rustc-ice-*.txt
 # srx-pitch local font staging, Kokoro-82M weights, and narration audio cache
 .srx/pitch-cache/
 
+# Local off-Git investor diligence and counsel materials (never commit)
+.srx/data-room/
+
 # Generated static portal and packaging outputs
 /dist/
 
