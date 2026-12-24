@@ -18,7 +18,7 @@ The **Sharbh Trinity** groups three open-source projects: **Sharbh** (local-firs
 
 This document defines a staged 5-horizon enterprise architecture (`H1` to `H5`) from `$0` to `$200M` annual recurring revenue (`ARR`) across two operating regimes:
 
-* **Regime 1 (Bootstrapped, `H1–H2`, `$0` to `$20M` ARR):** Revenue and founder funds cover operating cost (`1–25` staff, expanding beyond the `1–18` baseline in [business.md](./business.md)). Self-hosted customer deployment only.
+* **Regime 1 (Bootstrapped, `H1–H2`, `$0` to `$20M` ARR):** Revenue and founder funds cover operating cost (`1–20` staff, matching [business.md](./business.md)). Self-hosted customer deployment only.
 * **Regime 2 (Optional Scale-Up, `H3–H5`, `$20M` to `$200M` ARR):** Starts only after an explicit capital review at `>$15M` ARR, `>120%` net revenue retention (`NRR`), and `<12` month payback.
 
 All three open-source cores stay `Apache-2.0` (`sn-base` adds `WITH LLVM-exception`) with zero entitlement code ([ADR-0019](../adr/0019-licensing.md), [ADR-0020](../adr/0020-commercial.md)). External material states the boundary clearly: **"Apache-2.0 Developer Runtime + Commercial Enterprise Control Plane and Curated Security Feeds."** Paid software lives in the planned private repository `SharbhDev/sharbh-enterprise` (created only after Pilot `#1` signs a Letter of Intent (`LOI`)), under a commercial Enterprise EULA.
@@ -206,10 +206,11 @@ flowchart LR
 | Component | Horizon | Reuse Base | Key Contract |
 | :--- | :---: | :--- | :--- |
 | `srx-control` (CI mode) | `H1` | `srx-verify::cedar_smt` | Stateless `cvc5` checks (timeout/RAM capped) in customer CI; offline org key signs `OrgMdm`. |
-| `srx-mirror` | `H1–H2` | `SharbhDev/hub`, `srx-policy::hub`, `hub_download` | Notarized `.tar.zst`, `srx-advisory.db` (weekly `H1`, daily `H2+`), `srx-pricing.yaml`, `OCI` 1.1 mirrors. |
+| `srx-mirror` | `H1–H2` | `SharbhDev/hub`, `srx-policy::hub`, `hub_download` | Notarized `.tar.zst`, `srx-advisory.db` (weekly `H1` + Top-`15–25` `MCP` `Cedar`/digest packs; daily `H2+`), `srx-pricing.yaml`, `OCI` 1.1 mirrors. |
+| `ADD-CATALOG` & `SRX-TEAM` edge | `H2–H3` | Pure-Rust build CI + external MoR | `H2`: `<= 15` permissive pure-Rust/`WASI` weekly rebuilds (`>= 2` FTEs, no 3P IP indemnity) + disjoint-domain MoR pull tokens. `H3`: `50–100+` daily `WASI 0.3` factory (`6–10` FTEs). |
 | `srx-control serve` (HA) | `H2` | Pure Rust (`hyper 1.x`, `rustls`, `ring`) + Postgres HA | `OIDC`/`SCIM` to `Cedar`, push fan-out with backoff, mTLS PKI rotation, soft-cap seat true-up. |
 | Transport sidecar | `H2` | Evaluate `srx-relay bridge` before new `srx-fleet-agent` | Root/`SYSTEM` mode (user mode = `BestEffort`); `srxd` verifies multi-sig frames directly. |
-| FinOps & Metering | `H2` | `srx-llm` `spend_reservations` + `SharbhDev/gateway` | Per-agent spend leases, customer rate-card overrides, `X-Srx-Route-Attestation` in `ext_jcs`. |
+| FinOps & Metering | `H2` | `srx-llm` `spend_reservations` + `SharbhDev/gateway` | Per-agent spend leases, `srx audit roi` 3-bucket receipt, wired/VPC `srx-mesh` admission, `X-Srx-Route-Attestation` in `ext_jcs`. |
 | `srx-oracle-pool` | `H3` | `srx-oracle`, [ADR-0008](../adr/0008-microvm.md), `srx-cluster` | Linux `/dev/kvm` Firecracker 2-stage (`macOS`/`Windows` = `BestEffort`); retry caps & holdout rotation. |
 | Auditor Portal | `H3` | `DuckDB` (`Interop`) | Stateless queries over write-time WORM manifest shards (`S3`/`GCS`/Azure/MinIO); GDPR pseudonym map. |
 | Switchboard IaC | `H4` | Isolated tenant VPC templates | Disjoint registrable domain, PrivateLink, `CMK`/`EKM` (`<= 60s` TTL) + decoupled TLS freeze relay. |
@@ -232,23 +233,24 @@ The public workspace keeps `44` crates plus `12` excluded standalone crates (inc
 | `DEP-AIRGAP` | None (physical `.srx-depot/` media) | Offline HSM + `TUF`/`DSSE` epochs | Customer `SCIF` delta review; annual PO seat attestation | `H1` |
 | `DEP-CLOUD` (Opt-in) | Metadata only (sanitized allowlist; zero code/keys/prompts) | Single-tenant VPC, PrivateLink, `CMK`/`EKM` (`<= 60s` TTL) + decoupled TLS freeze relay | `>= 15–20` cells or shared SRE pool; `DPA`/`BAA` | `H4` |
 
-`DEP-CLOUD` hosts use a **disjoint registrable domain outside `sharbh.dev`** (name TBD at `H4`), `__Host-` cookies, and per-tenant WebAuthn `rpId` pinning — eliminating RFC 6265 same-site overlap with the six origins in [platforms.md](./platforms.md) §2.
+`DEP-CLOUD` hosts and the `H2` `SRX-TEAM` MoR checkout / CI pull-token mirror use a **disjoint registrable commercial domain outside `sharbh.dev`** (name TBD at `H2`/`H4`), `__Host-` cookies, and per-tenant WebAuthn `rpId` pinning — eliminating RFC 6265 same-site overlap with the six origins in [platforms.md](./platforms.md) §2. Sharbh builds zero custom `OCI` registry software.
 
 ### 5. Orthogonal 3-Axis SKU Taxonomy and 2-Meter Order Form
 
 Limit every enterprise order form to **two primary meters**:
 
 1. **Governed Active Developers:** Unique human principals in `OIDC`/`SCIM` or `90`-day `DSSE` receipts (shared CI runners and local subagents consume zero seats; `DEP-AIRGAP` uses annual PO reconciliation). Soft-cap true-up runs inside `srx-control` only.
-2. **Isolated Security Enclaves:** Logical regulated trust boundaries mapped to dedicated `OrgMdm` roots and idempotent audit sinks (no ambiguous repo count).
+2. **Isolated Security Enclaves (`H1–H2`) -> Verified Autonomous Capacity (`H3+`):** Logical regulated trust boundaries mapped to dedicated `OrgMdm` roots and idempotent audit sinks (`H1–H2`), expanding in `H3` to include optional `ADD-ORACLE` Firecracker lanes and `srx-control`-orchestrated fleet slots. DIY `Apache-2.0` local and CI agents remain `$0`.
 
 | Axis | Code | Scope |
 | :--- | :--- | :--- |
 | **Axis A — Edition** | `SRX-OSS` | Free `Apache-2.0` (`sn-base`: `WITH LLVM-exception`) forever. |
 | **Axis A — Edition** | `SRX-PILOT` | `90`-day fixed pilot (`$15k–$50k`, `100%` Yr-1 credit, Yr-1 conversion price locked). |
-| **Axis A — Edition** | `SRX-ENT` | Enterprise Suite (`H2`: `$75k–$180k` ACV; `H4–H5`: `$250k–$350k` ACV at `60%` seats / `40%` enclaves & modules). |
+| **Axis A — Edition** | `SRX-TEAM` | `H2`-gated self-serve (`$499/mo` or `$399/mo` annual, `<= 20` `90`-day committers, `1` enclave, async only; disjoint MoR origin). |
+| **Axis A — Edition** | `SRX-ENT` | Enterprise Suite (`H2`: `$75k–$180k` ACV; `H4–H5`: `$250k–$350k` ACV at `60%` seats / `40%` autonomous capacity & modules). |
 | **Axis A — Edition** | `SRX-SOV` | Sovereign Air-Gap (`$100k+` base, offline media; `H1` air-gap uses `SRX-PILOT` until `H3`). |
 | **Axis B — Topology** | `DEP-VPC` \| `DEP-AIRGAP` \| `DEP-CLOUD` | Customer-VPC default \| Offline media \| `H4` metadata-only cloud (`$250k+` floor). |
-| **Axis C — Track A Modules** | `ADD-SEC` \| `ADD-VAULT` \| `ADD-ORACLE` \| `ADD-FIPS` \| `ADD-OPS` | Daily intel \| Crosswalks + Auditor Portal \| Blind-holdout runner lanes \| CMVP FIPS (`OQ-B2`) \| `+20%` `24x7` P1 (`>= $30M` ARR or `>= $2M` uplift) & TAM (`1/$3–5M` ARR). |
+| **Axis C — Track A Modules** | `ADD-SEC` \| `ADD-CATALOG` \| `ADD-VAULT` \| `ADD-ORACLE` \| `ADD-FIPS` \| `ADD-OPS` | Daily intel \| Hardened `MCP`/`WASI` rebuilds (`H2` `<= 15` permissive weekly -> `H3` `50–100+` daily `WASI 0.3`, `+$15k–$50k/yr`) \| Crosswalks + Auditor Portal \| Blind-holdout runner lanes \| CMVP FIPS (`OQ-B2`) \| `+20%` `24x7` P1 (`>= $30M` ARR or `>= $2M` uplift) & TAM (`1/$3–5M` ARR). |
 | **Axis C — Act-2 Modules** | `SN-LTS` \| `SN-QUAL` \| `PN-SBC` \| `PN-HMI` | `Shulni` LTS (`M4`) \| Safety tier (`G2`+`G5`+`G8`) \| `Prangri` SBC LTS (`G14`) \| Regulated HMI (`G14`+`M4`). Zero royalties. |
 
 ### 6. Staged 5-Horizon (`H1–H5`) Gating Table
@@ -257,10 +259,10 @@ Track A (`Sharbh`) and Act-2 (`Shulni`/`Prangri`) gates sit in separate columns 
 
 | Horizon | ARR & Staff | Track A Enterprise Gate | Act-2 Labs Gate (`<= 8%` ARR) | Unlocked Capabilities | Deferred / Blocked |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **H1: Zero-Infra Wedge** *(Regime 1)* | `$0 -> $1M` (`1–3` eng; post-pilot subs reach `$1M`) | `M0–M1`, `Checkpoint 0C`, `OQ-S3` closed, COI/escrow, `SEAM-01` | None (`M4` running in parallel; `0` paid SKUs) | CI `srx-control`, `srx-mirror` (weekly `srx-advisory.db`), notarized `.tar.zst`, `SOC 2` CLI, `1` `6m` `LTS`, PO `#1–#25`, `DEP-AIRGAP` (`SRX-PILOT`) | `srx-control serve`, FinOps, `ADD-ORACLE`, `ADD-FIPS`, `24x7` P1, `DEP-CLOUD` |
-| **H2: Fleet Control** *(Regime 1)* | `$1M -> $20M` (`6–25` staff; `$75k–$180k` ACV) | `M2` (`v0.1.0`), `M3`, `v0.2.0`, `SOC 2 Type II`, AWS -> Azure POs, `SEAM-03`/`04` `specs/` | None (`0` paid SKUs until `M4` `Measured`) | HA `srx-control serve` (`DEP-VPC`), `OIDC`/`SCIM`, `<5s` freeze, spend leases, `OTLP`/`FOCUS` export, daily `ADD-SEC`, soft-cap `#26+`, `1` `6m` `LTS` pre-`v1.0.0` | `DEP-CLOUD`, `24x7` P1, `ADD-ORACLE`, `ADD-FIPS`, `SRX-SOV`, Act-2 |
-| **H3: Autonomous Scale** *(Regime 2)* | `$20M -> $100M` (`30–180` staff; `$200k–$350k` ACV) | Capital review (`>$15M`, `>120%` NRR), `v0.4.0` (`srx-telemetry`) + `v1.0.0`, `ISO 27001`, GCP PO, Certified SIs | `M4` (`G0`/`G2`/`G14`) `Measured`; `G14-HW-PI-ZERO` | `srx-oracle-pool`, Auditor Portal, `ADD-FIPS` (`OQ-B2`), `SRX-SOV`, `2` `12–18m` `LTS`, `24x7` P1 (`>= $30M` or `>= $2M` pool), TAMs; non-certified `SN-LTS` / `PN-SBC` / `PN-HMI` (`3–5+` yr `LTS`) | `DEP-CLOUD`, vendor oracle compute, TÜV cert, `Prangri` `A/B` OTA |
-| **H4: Dedicated Plane** *(Regime 2)* | `$100M -> $150M` (`180–350` staff) | `>= 15–20` `DEP-CLOUD` cells (`$250k+`) or shared SRE pool; `EKM` + exit drills | `Shulni v1.0`; `Prangri` `A/B` ABI/health-ACK harness | `DEP-CLOUD` (disjoint domain, `CMK`/`EKM`, decoupled freeze relay), multi-enclave forensics, `Prangri` Layer-1 `A/B` UI OTA (`RAUC`/`Mender`), `99.95%` SLA | Vendor code/sandbox compute, royalties, `BYOK` markups |
+| **H1: Zero-Infra Wedge** *(Regime 1)* | `$0 -> $1M` (`1–3` eng; post-pilot subs reach `$1M`) | `M0–M1`, `Checkpoint 0C`, `OQ-S3` closed, COI/escrow, `SEAM-01` | None (`M4` running in parallel; `0` paid SKUs) | CI `srx-control`, `srx-mirror` (weekly `srx-advisory.db` + Top-`15–25` `MCP` `Cedar`/digest packs), open `V-INV-21` PR receipt (`srx verify pr-receipt`), notarized `.tar.zst`, `SOC 2` CLI, `1` `6m` `LTS`, PO `#1–#25`, `DEP-AIRGAP` (`SRX-PILOT`) | `SRX-TEAM`, `ADD-CATALOG` rebuilds, `srx-control serve`, FinOps claims, `ADD-ORACLE`, `ADD-FIPS`, `24x7` P1, `DEP-CLOUD`, MSSP/insurance |
+| **H2: Fleet Control** *(Regime 1)* | `$1M -> $20M` (`6–20` staff; `$75k–$180k` ACV) | `M2` (`v0.1.0`), `M3`, `v0.2.0`, `SOC 2 Type II`, AWS -> Azure POs, `SEAM-03`/`04` `specs/`, `ADEMark` cost-delta receipt | None (`0` paid SKUs until `M4` `Measured`) | HA `srx-control serve` (`DEP-VPC`), `OIDC`/`SCIM`, `<5s` freeze, `SRX-TEAM` (`>= 3` conversions, `>= 3–6` staff), `ADD-CATALOG v1` (`>= $2M`, `>= 2` FTEs, `<= 15` permissive), spend leases + `srx audit roi` + wired/VPC `srx-mesh`, Vanta/Drata CI uploads, daily `ADD-SEC`, soft-cap `#26+`, `1` `6m` `LTS` pre-`v1.0.0` | `DEP-CLOUD`, `24x7` P1, `ADD-ORACLE`, `ADD-CATALOG v2`, `ADD-FIPS`, `SRX-SOV`, MSSP, cyber-insurance, Act-2 |
+| **H3: Autonomous Scale** *(Regime 2)* | `$20M -> $100M` (`30–180` staff; `$200k–$350k` ACV) | Capital review (`>$15M`, `>120%` NRR), `v0.4.0` (`srx-telemetry`) + `v1.0.0`, `ISO 27001`, GCP PO, Certified SIs/MSSPs (`>= $3M–$5M` ARR, `20%–30%` margin) | `M4` (`G0`/`G2`/`G14`) `Measured`; `G14-HW-PI-ZERO` | `srx-oracle-pool` + Verified Autonomous Capacity, `ADD-CATALOG v2` (`6–10` FTEs, `50–100+` daily `WASI 0.3`), OpenSSF/CNCF `V-INV-21` submission, Auditor Portal, `ADD-FIPS` (`OQ-B2`), `SRX-SOV`, `2` `12–18m` `LTS`, `24x7` P1 (`>= $30M` or `>= $2M` pool), TAMs; non-certified `SN-LTS` / `PN-SBC` / `PN-HMI` (`3–5+` yr `LTS`) | `DEP-CLOUD`, vendor oracle compute, TÜV cert, `Prangri` `A/B` OTA, cyber-insurance underwriting |
+| **H4: Dedicated Plane** *(Regime 2)* | `$100M -> $150M` (`180–350` staff) | `>= 15–20` `DEP-CLOUD` cells (`$250k+`) or shared SRE pool; `EKM` + exit drills | `Shulni v1.0`; `Prangri` `A/B` ABI/health-ACK harness | `DEP-CLOUD` (disjoint domain, `CMK`/`EKM`, decoupled freeze relay), multi-enclave forensics, `Prangri` Layer-1 `A/B` UI OTA (`RAUC`/`Mender`), `99.95%` SLA; cyber-insurance underwriting exploration (`>= 500–1,000` governed orgs) | Vendor code/sandbox compute, royalties, `BYOK` markups |
 | **H5: Critical Trinity** *(Regime 2)* | `$150M -> $200M+` (`350–500` staff; `$400k–$500k`/FTE) | Optional `FedRAMP` Mod/High (if ROI proven); regional sovereign partners | `G5`/`G8` + `$1M+` target co-funded assessor (`OQ-E2`); attested `100k+` `Prangri` devices | Accredited `SN-QUAL` kit (target `10k+` RTM tests, `5`-yr errata + escrow option); unified Trinity `DSSE` provenance; Sovereign `DEP-CLOUD` | Permanent ban: `BYOK` markups, device royalties, OSS entitlement code, `DO-178C` |
 
 **Quantitative Stop-Loss Triggers (Retained from [business.md](./business.md) §5 and [venture.md](./venture.md)):**
@@ -335,9 +337,9 @@ Target Model figures compare against publicly disclosed tiers; unverified rival 
 | **Spoofing** | Rogue fork or fake control plane impersonates Sharbh. | [TRADEMARKS.md](../TRADEMARKS.md), `sharbh-enterprise-*` labels, pinned `TUF`/`DSSE` roots. |
 | **Tampering** | Poisoned `srx-advisory.db` or forged `2-of-3` update. | Atomic CAS import (`SEAM-01`), independent hardware quorum keys, [ADR-0010](../adr/0010-pqc.md) FIPS digests. |
 | **Repudiation** | Disputed policy change or oracle pass. | Hardware `2-of-3` signatures, immutable `7`-table `srx-audit.db`, customer Object-Lock. |
-| **Information Disclosure** | `DEP-CLOUD`, `CMD_DIAG_BUNDLE`, or `Principal` PII leaks data. | Metadata-only `DEP-CLOUD`, disjoint domain, allowlist `0x0077`, RBAC + pseudonymized IDs. |
+| **Information Disclosure** | `DEP-CLOUD`, `CMD_DIAG_BUNDLE`, `V-INV-21` PR receipts, or `Principal` PII leaks data. | Metadata-only `DEP-CLOUD`, disjoint domain, allowlist `0x0077` & `V-INV-21` PR receipts, RBAC + pseudonymized IDs. |
 | **Denial of Service** | Compromised `1-of-3` key or `EKM` outage freezes fleet. | `1-of-3` selector cap, `2-of-3` global kill/thaw, decoupled TLS freeze relay, `cvc5` timeout caps. |
-| **Elevation of Privilege** | Expired PO or user-space sidecar kill disables controls. | Zero entitlement code in `srxd`; root/`SYSTEM` transport (`BestEffort` otherwise); `srxd` verifies signatures. |
+| **Elevation of Privilege** | Expired `SRX-TEAM` token/PO or user-space sidecar kill disables controls. | Zero entitlement code in `srxd`; revoked MoR tokens stop only future mirror pulls; root/`SYSTEM` transport (`BestEffort` otherwise). |
 
 ### Failure-Mode and Effects Analysis (FMEA)
 
@@ -349,6 +351,8 @@ Target Model figures compare against publicly disclosed tiers; unverified rival 
 | Reboot resets offline lease clock | High | Medium | Dual-anchor soak test (`SEAM-03`) | `not_after_ns` + `policy_epoch` + `max_wall_ns`; segmented defaults. |
 | `SEAM-04` `ext_jcs` exceeds `64 KiB` | Medium | Low | `ext_jcs` bound test | Enforce `v1` FinOps JSON cap; reject overflow cleanly. |
 | `Shulni` fails `G2` at `M4` | High | Medium | `M4` runner (`sn.rs:198-206`) | Archive `Shulni` publicly (`OQ-E1` governs `Prangri`). |
+| `ADD-CATALOG` license / CVE churn | High | High | SPDX allowlist + `>= 2` FTEs (`H2`) | Data-only packs in `H1`; `<= 15` permissive weekly in `H2`; no 3P IP indemnity. |
+| `SRX-TEAM` margin / cannibalization | High | Medium | `>0.5 hrs/mo/org` or `>5%/mo` churn | Gate to `H2`; `$499/mo` (`$399/mo` annual) floor + `20`-principal CI soft-warn. |
 
 ### Scalability Limits
 
@@ -523,4 +527,4 @@ List planned modules (one-way import from public `Apache-2.0` crates only):
 | [`2603.02277v3`](https://arxiv.org/abs/2603.02277v3) | `threat` | [security](../research/security.md) | Container sandbox escape risks motivate Linux `/dev/kvm` Firecracker isolation in `srx-oracle-pool`. |
 | [`2612.24445v2`](https://arxiv.org/abs/2612.24445v2) | `threat` | [security](../research/security.md) | Worm propagation without an off switch motivates `<5s` `1-of-3` `EmergencyFreeze` delivery. |
 
-<!-- Provenance: Remediated after 5-stage EGM review (Stages 5-9) with all 6 author escalations resolved (2026-12-24) -->
+<!-- Provenance: Remediated after 5-stage EGM review (Stages 5-9) with all 6 author escalations resolved plus 3-way adversarial commercial upgrade audit (2026-12-24) -->
