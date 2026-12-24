@@ -1124,6 +1124,7 @@ fn print_usage() {
     println!(
         "  verify [--out <dir>] [--strict-all] [--require-attest] [--signers <path> --principal <id>]"
     );
+    println!("  verify-repro --left <path> --right <path> [--json]");
     println!("  smoke --archive <path> [--desktop]");
     println!("  publish [--out <dir>] [--draft] [--dry-run]");
     println!("  readiness [--version <semver>] [--skip-tests]");
@@ -1149,6 +1150,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "assemble" => cmd_assemble(repo_root, rest),
         "attest" => crate::attest::run_attest(repo_root, rest),
         "verify" => cmd_verify(repo_root, rest),
+        "verify-repro" => crate::repro::run_verify_repro(rest),
         "smoke" => cmd_smoke(repo_root, rest),
         "publish" => cmd_publish(repo_root, rest),
         "readiness" => cmd_readiness(repo_root, rest),

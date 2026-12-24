@@ -32,7 +32,7 @@ fn print_usage() {
         "  version <show|check|sync> Show, verify, or sync VERSION across manifests, lockfiles, and docs"
     );
     println!(
-        "  release <cmd> [args..] Run release commands (status, doctor, readiness, prepare, dist, assemble, verify, publish, notes)"
+        "  release <cmd> [args..] Run release commands (status, doctor, readiness, prepare, dist, assemble, verify, verify-repro, publish, notes)"
     );
     println!("  package [flags...]     Package targets in pure Rust");
     println!(
