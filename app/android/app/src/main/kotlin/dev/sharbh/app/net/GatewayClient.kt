@@ -827,6 +827,69 @@ class GatewayClient(
         )
     }
 
+    fun listPlugins(): PluginListResponse =
+        PluginListResponse.fromJson(JSONObject(getRaw("/api/v1/plugins")))
+
+    fun explainPlugin(id: String): PluginExplainResponse =
+        PluginExplainResponse.fromJson(JSONObject(getRaw("/api/v1/plugins/explain", query = mapOf("id" to id))))
+
+    fun listPluginSlots(): PluginUiSlotListResponse =
+        PluginUiSlotListResponse.fromJson(JSONObject(getRaw("/api/v1/plugins/slots")))
+
+    fun enablePlugin(id: String): PluginActionResponse =
+        PluginActionResponse.fromJson(JSONObject(postRaw("/api/v1/plugins/enable", JSONObject().put("plugin_id", id))))
+
+    fun disablePlugin(id: String): PluginActionResponse =
+        PluginActionResponse.fromJson(JSONObject(postRaw("/api/v1/plugins/disable", JSONObject().put("plugin_id", id))))
+
+    fun removePlugin(id: String): PluginActionResponse =
+        PluginActionResponse.fromJson(JSONObject(postRaw("/api/v1/plugins/remove", JSONObject().put("plugin_id", id))))
+
+    fun revokePlugin(
+        id: String,
+        reason: String,
+        epoch: Long = 1L,
+        tapId: String = "local",
+    ): PluginActionResponse =
+        PluginActionResponse.fromJson(
+            JSONObject(
+                postRaw(
+                    "/api/v1/plugins/revoke",
+                    JSONObject()
+                        .put("target_kind", "PluginId")
+                        .put("target_value", id)
+                        .put("epoch", epoch)
+                        .put("reason", reason)
+                        .put("tap_id", tapId),
+                ),
+            ),
+        )
+
+    fun approvePlugin(
+        repoRootHashHex: String,
+        pluginId: String,
+        bundleCasDigest: String,
+        capabilitySetSha256: String,
+        signerKeyPin: String? = null,
+        approvalSurface: String = "Mobile",
+        approvedBy: String,
+    ): PluginActionResponse {
+        ensureWritable()
+        check(approvalSurface != "TvKiosk") { "TV kiosk mode is read-only" }
+        val payload = JSONObject()
+            .put("repo_root_hash_hex", repoRootHashHex)
+            .put("plugin_id", pluginId)
+            .put("bundle_cas_digest", bundleCasDigest)
+            .put("capability_set_sha256", capabilitySetSha256)
+            .put("approval_surface", approvalSurface)
+            .put("approved_by", approvedBy)
+            .put("principal_kind", "User")
+        if (signerKeyPin != null) {
+            payload.put("signer_key_pin", signerKeyPin)
+        }
+        return PluginActionResponse.fromJson(JSONObject(postRaw("/api/v1/plugins/approve", payload)))
+    }
+
     companion object {
         fun parseSseSnapshotBlock(block: String): GatewaySnapshot? {
             var eventName: String? = null

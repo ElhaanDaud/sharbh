@@ -1410,3 +1410,94 @@ public let antigravityMobileWorkflows: [String] = [
     "/plan", "/fast", "/btw", "/goal", "/compact", "/schedule",
     "/browser", "/grill-me", "/teamwork", "/learn", "/boost", "/ask",
 ]
+
+/// Summary record for one installed plugin (`GET /api/v1/plugins`).
+public struct PluginSummary: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { pluginId }
+    public let pluginId: String
+    public let bundleCasDigest: String
+    public let scope: String
+    public let state: String
+    public let trustRank: String
+    public let licenseSpdx: String
+    public let sourceUri: String
+    public let tapId: String?
+    public let crlState: String
+
+    enum CodingKeys: String, CodingKey {
+        case pluginId = "plugin_id"
+        case bundleCasDigest = "bundle_cas_digest"
+        case scope, state
+        case trustRank = "trust_rank"
+        case licenseSpdx = "license_spdx"
+        case sourceUri = "source_uri"
+        case tapId = "tap_id"
+        case crlState = "crl_state"
+    }
+}
+
+/// Response returned by `GET /api/v1/plugins`.
+public struct PluginListResponse: Codable, Equatable, Sendable {
+    public let safeMode: Bool
+    public let plugins: [PluginSummary]
+
+    enum CodingKeys: String, CodingKey {
+        case safeMode = "safe_mode"
+        case plugins
+    }
+}
+
+/// Response returned by mutating `/api/v1/plugins/*` routes.
+public struct PluginActionResponse: Codable, Equatable, Sendable {
+    public let pluginId: String
+    public let state: String
+    public let revokedCount: UInt64
+
+    enum CodingKeys: String, CodingKey {
+        case pluginId = "plugin_id"
+        case state
+        case revokedCount = "revoked_count"
+    }
+}
+
+/// Response returned by `GET /api/v1/plugins/explain`.
+public struct PluginExplainResponse: Codable, Equatable, Sendable {
+    public let plugin: PluginSummary
+    public let cedarDecision: String
+    public let policyIds: [String]
+    public let quarantinedReason: String?
+
+    enum CodingKeys: String, CodingKey {
+        case plugin
+        case cedarDecision = "cedar_decision"
+        case policyIds = "policy_ids"
+        case quarantinedReason = "quarantined_reason"
+    }
+}
+
+/// Summary projection for one active plugin `UiSlotTree` (`GET /api/v1/plugins/slots`).
+public struct PluginUiSlotSummary: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { "\(pluginId):\(slotId)" }
+    public let schemaVersion: UInt16
+    public let pluginId: String
+    public let slotId: String
+    public let title: String
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case pluginId = "plugin_id"
+        case slotId = "slot_id"
+        case title
+    }
+}
+
+/// Response returned by `GET /api/v1/plugins/slots`.
+public struct PluginUiSlotListResponse: Codable, Equatable, Sendable {
+    public let safeMode: Bool
+    public let slots: [PluginUiSlotSummary]
+
+    enum CodingKeys: String, CodingKey {
+        case safeMode = "safe_mode"
+        case slots
+    }
+}

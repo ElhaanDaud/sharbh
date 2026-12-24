@@ -106,6 +106,21 @@ fn native_gateway_routes_match_srx_relay_verbatim() {
             "expected >= 20 gateway routes in {label}, found {}",
             routes.len()
         );
+        for required_plugin_route in [
+            "/api/v1/plugins",
+            "/api/v1/plugins/explain",
+            "/api/v1/plugins/slots",
+            "/api/v1/plugins/enable",
+            "/api/v1/plugins/disable",
+            "/api/v1/plugins/remove",
+            "/api/v1/plugins/revoke",
+            "/api/v1/plugins/approve",
+        ] {
+            assert!(
+                routes.contains(required_plugin_route),
+                "plugin route {required_plugin_route} missing from {label}"
+            );
+        }
         for route in routes {
             assert!(
                 relay.contains(&format!("\"{route}\"")),

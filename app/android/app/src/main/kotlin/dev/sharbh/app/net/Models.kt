@@ -1207,3 +1207,111 @@ data class HostProfile(
     val baseUrl: String,
     val deviceId: String? = null,
 )
+
+data class PluginSummary(
+    val pluginId: String,
+    val bundleCasDigest: String,
+    val scope: String,
+    val state: String,
+    val trustRank: String,
+    val licenseSpdx: String,
+    val sourceUri: String,
+    val tapId: String?,
+    val crlState: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject) = PluginSummary(
+            pluginId = json.optString("plugin_id"),
+            bundleCasDigest = json.optString("bundle_cas_digest"),
+            scope = json.optString("scope"),
+            state = json.optString("state"),
+            trustRank = json.optString("trust_rank"),
+            licenseSpdx = json.optString("license_spdx"),
+            sourceUri = json.optString("source_uri"),
+            tapId = json.optString("tap_id").ifEmpty { null },
+            crlState = json.optString("crl_state"),
+        )
+    }
+}
+
+data class PluginListResponse(
+    val safeMode: Boolean,
+    val plugins: List<PluginSummary>,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PluginListResponse {
+            val arr = json.optJSONArray("plugins") ?: org.json.JSONArray()
+            val items = (0 until arr.length()).map { PluginSummary.fromJson(arr.getJSONObject(it)) }
+            return PluginListResponse(
+                safeMode = json.optBoolean("safe_mode", false),
+                plugins = items,
+            )
+        }
+    }
+}
+
+data class PluginActionResponse(
+    val pluginId: String,
+    val state: String,
+    val revokedCount: Long,
+) {
+    companion object {
+        fun fromJson(json: JSONObject) = PluginActionResponse(
+            pluginId = json.optString("plugin_id"),
+            state = json.optString("state"),
+            revokedCount = json.optLong("revoked_count", 0L),
+        )
+    }
+}
+
+data class PluginExplainResponse(
+    val plugin: PluginSummary,
+    val cedarDecision: String,
+    val policyIds: List<String>,
+    val quarantinedReason: String?,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PluginExplainResponse {
+            val ids = json.optJSONArray("policy_ids") ?: org.json.JSONArray()
+            val policyIds = (0 until ids.length()).map { ids.optString(it) }
+            return PluginExplainResponse(
+                plugin = PluginSummary.fromJson(json.getJSONObject("plugin")),
+                cedarDecision = json.optString("cedar_decision"),
+                policyIds = policyIds,
+                quarantinedReason = json.optString("quarantined_reason").ifEmpty { null },
+            )
+        }
+    }
+}
+
+data class PluginUiSlotSummary(
+    val schemaVersion: Int,
+    val pluginId: String,
+    val slotId: String,
+    val title: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject) = PluginUiSlotSummary(
+            schemaVersion = json.optInt("schema_version", 1),
+            pluginId = json.optString("plugin_id"),
+            slotId = json.optString("slot_id"),
+            title = json.optString("title"),
+        )
+    }
+}
+
+data class PluginUiSlotListResponse(
+    val safeMode: Boolean,
+    val slots: List<PluginUiSlotSummary>,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PluginUiSlotListResponse {
+            val arr = json.optJSONArray("slots") ?: org.json.JSONArray()
+            val items = (0 until arr.length()).map { PluginUiSlotSummary.fromJson(arr.getJSONObject(it)) }
+            return PluginUiSlotListResponse(
+                safeMode = json.optBoolean("safe_mode", false),
+                slots = items,
+            )
+        }
+    }
+}

@@ -1037,4 +1037,77 @@ public final class GatewayClient: @unchecked Sendable {
         ])
         return try decoder.decode(BrowserSnapshot.self, from: data)
     }
+
+    public func listPlugins() async throws -> PluginListResponse {
+        try decoder.decode(PluginListResponse.self, from: await getData("/api/v1/plugins"))
+    }
+
+    public func explainPlugin(id: String) async throws -> PluginExplainResponse {
+        let data = try await getData("/api/v1/plugins/explain", query: ["id": id])
+        return try decoder.decode(PluginExplainResponse.self, from: data)
+    }
+
+    public func listPluginSlots() async throws -> PluginUiSlotListResponse {
+        try decoder.decode(PluginUiSlotListResponse.self, from: await getData("/api/v1/plugins/slots"))
+    }
+
+    public func enablePlugin(id: String) async throws -> PluginActionResponse {
+        let data = try await postData("/api/v1/plugins/enable", body: ["plugin_id": id])
+        return try decoder.decode(PluginActionResponse.self, from: data)
+    }
+
+    public func disablePlugin(id: String) async throws -> PluginActionResponse {
+        let data = try await postData("/api/v1/plugins/disable", body: ["plugin_id": id])
+        return try decoder.decode(PluginActionResponse.self, from: data)
+    }
+
+    public func removePlugin(id: String) async throws -> PluginActionResponse {
+        let data = try await postData("/api/v1/plugins/remove", body: ["plugin_id": id])
+        return try decoder.decode(PluginActionResponse.self, from: data)
+    }
+
+    public func revokePlugin(
+        id: String,
+        reason: String,
+        epoch: UInt64 = 1,
+        tapId: String = "local"
+    ) async throws -> PluginActionResponse {
+        let data = try await postData("/api/v1/plugins/revoke", body: [
+            "target_kind": "PluginId",
+            "target_value": id,
+            "epoch": epoch,
+            "reason": reason,
+            "tap_id": tapId,
+        ])
+        return try decoder.decode(PluginActionResponse.self, from: data)
+    }
+
+    public func approvePlugin(
+        repoRootHashHex: String,
+        pluginId: String,
+        bundleCasDigest: String,
+        capabilitySetSha256: String,
+        signerKeyPin: String? = nil,
+        approvalSurface: String = "Mobile",
+        approvedBy: String
+    ) async throws -> PluginActionResponse {
+        try ensureWritable()
+        if approvalSurface == "TvKiosk" {
+            throw GatewayError.readOnlyTvKiosk
+        }
+        var body: [String: Any] = [
+            "repo_root_hash_hex": repoRootHashHex,
+            "plugin_id": pluginId,
+            "bundle_cas_digest": bundleCasDigest,
+            "capability_set_sha256": capabilitySetSha256,
+            "approval_surface": approvalSurface,
+            "approved_by": approvedBy,
+            "principal_kind": "User",
+        ]
+        if let signerKeyPin {
+            body["signer_key_pin"] = signerKeyPin
+        }
+        let data = try await postData("/api/v1/plugins/approve", body: body)
+        return try decoder.decode(PluginActionResponse.self, from: data)
+    }
 }
