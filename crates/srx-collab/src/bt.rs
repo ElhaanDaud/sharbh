@@ -89,6 +89,20 @@ pub const BT_EXT_BIT_V2: u8 = 0x10;
 
 /// Maximum permitted peer-wire frame payload length (`2 MiB`).
 pub const MAX_BT_MESSAGE_BYTES: usize = 2 * 1024 * 1024;
+const BT_READ_CHUNK_BYTES: usize = 64 * 1024;
+const BT_STACK_CHUNK_BYTES: usize = 16 * 1024;
+
+fn is_unsafe_path_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{FEFF}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
 
 /// Maximum permitted `BEP 52` piece length (`64 MiB`).
 pub const MAX_BT_PIECE_BYTES: u32 = 64 * 1024 * 1024;
@@ -505,11 +519,21 @@ pub async fn read_bt_message<R: AsyncRead + Unpin>(
     if len == 0 {
         return Ok(BtMessage::KeepAlive);
     }
-    let mut payload = vec![0u8; len];
-    reader
-        .read_exact(&mut payload)
-        .await
-        .map_err(|e| CollabError::Io(format!("read bt msg body: {e}")))?;
+    let mut payload = Vec::with_capacity(len.min(BT_READ_CHUNK_BYTES));
+    let mut chunk = [0u8; BT_STACK_CHUNK_BYTES];
+    while payload.len() < len {
+        let want = (len - payload.len()).min(chunk.len());
+        let n = reader
+            .read(&mut chunk[..want])
+            .await
+            .map_err(|e| CollabError::Io(format!("read bt msg body: {e}")))?;
+        if n == 0 {
+            return Err(CollabError::Io(
+                "unexpected EOF reading bt msg body".to_owned(),
+            ));
+        }
+        payload.extend_from_slice(&chunk[..n]);
+    }
     BtMessage::decode_payload(&payload)
 }
 
@@ -904,9 +928,23 @@ pub async fn announce_http_tracker_checked(
         let req_bytes = format!(
             "GET {request_target} HTTP/1.1\r\nHost: {host_header}\r\nUser-Agent: Sharbh-srx-blob/0.0.1\r\nConnection: close\r\n\r\n"
         );
-        if stream.write_all(req_bytes.as_bytes()).await.is_err() || stream.flush().await.is_err() {
-            last_err = Some(CollabError::Io("write tracker HTTP request".to_owned()));
-            continue;
+        let write_res = tokio::time::timeout(config.io_timeout, async {
+            stream.write_all(req_bytes.as_bytes()).await?;
+            stream.flush().await
+        })
+        .await;
+        match write_res {
+            Ok(Ok(())) => {}
+            Ok(Err(_)) => {
+                last_err = Some(CollabError::Io("write tracker HTTP request".to_owned()));
+                continue;
+            }
+            Err(_) => {
+                last_err = Some(CollabError::Transport(
+                    "tracker HTTP request write timed out".to_owned(),
+                ));
+                continue;
+            }
         }
         let mut buf = Vec::new();
         let read_res = tokio::time::timeout(
@@ -989,14 +1027,29 @@ pub async fn announce_http_tracker_checked(
                 "tracker response exceeded header line limit".to_owned(),
             ));
         }
+        if line.contains(['\r', '\n']) {
+            return Err(CollabError::Transport(
+                "bare CR or LF inside tracker HTTP header".to_owned(),
+            ));
+        }
         let Some((k, v)) = line.split_once(':') else {
             return Err(CollabError::Transport(
                 "malformed tracker HTTP header line".to_owned(),
             ));
         };
-        let key = k.trim();
+        if k.is_empty() || k.bytes().any(|b| b <= 0x20 || b == 0x7F) {
+            return Err(CollabError::Transport(
+                "invalid tracker HTTP header name".to_owned(),
+            ));
+        }
+        let key = k;
         let val = v.trim();
         if key.eq_ignore_ascii_case("transfer-encoding") {
+            if is_chunked {
+                return Err(CollabError::Transport(
+                    "duplicate tracker transfer-encoding header".to_owned(),
+                ));
+            }
             let val_lower = val.to_ascii_lowercase();
             if val_lower != "chunked" {
                 return Err(CollabError::Transport(
@@ -1188,16 +1241,58 @@ impl BtLeechClient {
             ));
         }
 
-        if let Some(parent) = staging_slot.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| CollabError::Io(format!("create staging parent: {e}")))?;
-        }
-        if let Ok(meta) = fs::symlink_metadata(staging_slot)
-            && meta.file_type().is_symlink()
+        if staging_slot.as_os_str().is_empty()
+            || staging_slot
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+            || staging_slot
+                .to_string_lossy()
+                .chars()
+                .any(is_unsafe_path_char)
         {
             return Err(CollabError::Io(
-                "staging slot must not be a symlink".to_owned(),
+                "staging slot path is empty, traverses parent, or contains unsafe chars".to_owned(),
             ));
+        }
+        if let Some(parent) = staging_slot.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            match fs::symlink_metadata(parent) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                        return Err(CollabError::Io(
+                            "staging parent must be a real non-symlink directory".to_owned(),
+                        ));
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    fs::create_dir_all(parent)
+                        .map_err(|err| CollabError::Io(format!("create staging parent: {err}")))?;
+                    let meta = fs::symlink_metadata(parent)
+                        .map_err(|err| CollabError::Io(format!("stat staging parent: {err}")))?;
+                    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                        return Err(CollabError::Io(
+                            "staging parent must be a real non-symlink directory".to_owned(),
+                        ));
+                    }
+                }
+                Err(e) => {
+                    return Err(CollabError::Io(format!("stat staging parent: {e}")));
+                }
+            }
+        }
+        match fs::symlink_metadata(staging_slot) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    return Err(CollabError::Io(
+                        "staging slot must be a regular non-symlink file".to_owned(),
+                    ));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(CollabError::Io(format!("stat staging slot: {e}")));
+            }
         }
 
         let mut opts = OpenOptions::new();
@@ -1221,8 +1316,14 @@ impl BtLeechClient {
         }
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            if slot_meta.nlink() != 1 {
+                return Err(CollabError::Io(
+                    "staging slot must not be a hardlink".to_owned(),
+                ));
+            }
+            file.set_permissions(fs::Permissions::from_mode(0o600))
+                .map_err(|e| CollabError::Io(format!("chmod staging slot: {e}")))?;
         }
         file.set_len(total_bytes)
             .map_err(|e| CollabError::Io(format!("preallocate staging slot: {e}")))?;
@@ -1262,7 +1363,10 @@ impl BtLeechClient {
             };
 
             let hs = BtHandshake::new_v2(btmh_sha256, peer_id);
-            if stream.write_all(&hs.encode()).await.is_err() {
+            if !matches!(
+                tokio::time::timeout(config.io_timeout, stream.write_all(&hs.encode())).await,
+                Ok(Ok(()))
+            ) {
                 continue;
             }
             let mut remote_hs_buf = [0u8; BT_HANDSHAKE_LEN];
@@ -1278,10 +1382,14 @@ impl BtLeechClient {
             if !remote_hs.supports_v2() || remote_hs.info_hash_v2_trunc != hs.info_hash_v2_trunc {
                 continue;
             }
-            if write_bt_message(&mut stream, &BtMessage::Interested)
-                .await
-                .is_err()
-            {
+            if !matches!(
+                tokio::time::timeout(
+                    config.io_timeout,
+                    write_bt_message(&mut stream, &BtMessage::Interested),
+                )
+                .await,
+                Ok(Ok(()))
+            ) {
                 continue;
             }
 
@@ -1318,17 +1426,21 @@ impl BtLeechClient {
                 for block_idx in 0..num_blocks {
                     let begin = block_idx * BEP52_BLOCK_BYTES;
                     let len = (this_piece_len - begin).min(BEP52_BLOCK_BYTES);
-                    if write_bt_message(
-                        &mut stream,
-                        &BtMessage::Request {
-                            index: piece_idx,
-                            begin: begin as u32,
-                            length: len as u32,
-                        },
-                    )
-                    .await
-                    .is_err()
-                    {
+                    if !matches!(
+                        tokio::time::timeout(
+                            config.io_timeout,
+                            write_bt_message(
+                                &mut stream,
+                                &BtMessage::Request {
+                                    index: piece_idx,
+                                    begin: begin as u32,
+                                    length: len as u32,
+                                },
+                            ),
+                        )
+                        .await,
+                        Ok(Ok(()))
+                    ) {
                         req_failed = true;
                         break;
                     }
@@ -1384,6 +1496,7 @@ impl BtLeechClient {
                                 &completed,
                                 piece_length,
                                 total_bytes,
+                                config.io_timeout,
                                 &mut upload_budget,
                                 &mut upload_cap_chokes,
                                 index,
@@ -1420,11 +1533,14 @@ impl BtLeechClient {
                 remaining.remove(&piece_idx);
                 completed.insert(piece_idx);
                 have_indices_broadcast.push(piece_idx);
-                let _ = write_bt_message(
-                    &mut stream,
-                    &BtMessage::Have {
-                        piece_index: piece_idx,
-                    },
+                let _ = tokio::time::timeout(
+                    config.io_timeout,
+                    write_bt_message(
+                        &mut stream,
+                        &BtMessage::Have {
+                            piece_index: piece_idx,
+                        },
+                    ),
                 )
                 .await;
             }
@@ -1465,6 +1581,7 @@ async fn handle_peer_upload_request(
     completed: &BTreeSet<u32>,
     piece_length: u32,
     total_bytes: u64,
+    io_timeout: Duration,
     upload_budget: &mut UploadBudgetTracker,
     upload_cap_chokes: &mut u64,
     index: u32,
@@ -1477,12 +1594,12 @@ async fn handle_peer_upload_request(
         || u64::from(begin).saturating_add(u64::from(length)) > u64::from(piece_length)
     {
         *upload_cap_chokes = upload_cap_chokes.saturating_add(1);
-        let _ = write_bt_message(stream, &BtMessage::Choke).await;
+        let _ = tokio::time::timeout(io_timeout, write_bt_message(stream, &BtMessage::Choke)).await;
         return Ok(());
     }
     if !upload_budget.can_upload(length) {
         *upload_cap_chokes = upload_cap_chokes.saturating_add(1);
-        let _ = write_bt_message(stream, &BtMessage::Choke).await;
+        let _ = tokio::time::timeout(io_timeout, write_bt_message(stream, &BtMessage::Choke)).await;
         return Ok(());
     }
     let abs_off = u64::from(index)
@@ -1490,7 +1607,7 @@ async fn handle_peer_upload_request(
         .saturating_add(u64::from(begin));
     if abs_off.saturating_add(u64::from(length)) > total_bytes {
         *upload_cap_chokes = upload_cap_chokes.saturating_add(1);
-        let _ = write_bt_message(stream, &BtMessage::Choke).await;
+        let _ = tokio::time::timeout(io_timeout, write_bt_message(stream, &BtMessage::Choke)).await;
         return Ok(());
     }
     let mut block = vec![0u8; length as usize];
@@ -1498,18 +1615,164 @@ async fn handle_peer_upload_request(
         .map_err(|e| CollabError::Io(format!("seek upload block: {e}")))?;
     file.read_exact(&mut block)
         .map_err(|e| CollabError::Io(format!("read upload block: {e}")))?;
-    if write_bt_message(
-        stream,
-        &BtMessage::Piece {
-            index,
-            begin,
-            block,
-        },
-    )
-    .await
-    .is_ok()
-    {
+    if matches!(
+        tokio::time::timeout(
+            io_timeout,
+            write_bt_message(
+                stream,
+                &BtMessage::Piece {
+                    index,
+                    begin,
+                    block,
+                },
+            ),
+        )
+        .await,
+        Ok(Ok(()))
+    ) {
         upload_budget.record_uploaded(u64::from(length));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn test_temp_dir(tag: &str) -> std::path::PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("srx-bt-unit-{tag}-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {}: {e}", dir.display()));
+        dir
+    }
+
+    #[tokio::test]
+    async fn read_bt_message_reads_incrementally_and_rejects_truncated_large_frame() {
+        // Advertise 2 MiB frame with only 8 bytes present -> must error without hanging or OOM.
+        let mut truncated = Vec::new();
+        truncated.extend_from_slice(&(MAX_BT_MESSAGE_BYTES as u32).to_be_bytes());
+        truncated.extend_from_slice(&[7, 0, 0, 0, 0, 0, 0, 0]);
+        let mut cursor = Cursor::new(truncated);
+        assert!(read_bt_message(&mut cursor).await.is_err());
+
+        // Valid multi-chunk (> 64 KiB) Piece message round-trips intact.
+        let block = vec![0x5Au8; BT_READ_CHUNK_BYTES + 1234];
+        let msg = BtMessage::Piece {
+            index: 2,
+            begin: 0,
+            block: block.clone(),
+        };
+        let mut wire = Vec::new();
+        write_bt_message(&mut wire, &msg)
+            .await
+            .unwrap_or_else(|e| panic!("write_bt_message: {e}"));
+        let mut reader = Cursor::new(wire);
+        let decoded = read_bt_message(&mut reader)
+            .await
+            .unwrap_or_else(|e| panic!("read_bt_message: {e}"));
+        assert_eq!(decoded, msg);
+    }
+
+    #[tokio::test]
+    async fn fetch_file_to_staging_slot_rejects_traversal_unsafe_chars_symlinks_and_hardlinks() {
+        let dir = test_temp_dir("slot");
+        let cfg = BtSessionConfig {
+            allow_loopback_for_tests: true,
+            ..BtSessionConfig::default()
+        };
+        let root = [0u8; 32];
+
+        // Traversal and unsafe chars rejected.
+        assert!(
+            BtLeechClient::fetch_file_to_staging_slot(
+                root,
+                &[],
+                0,
+                BEP52_BLOCK_BYTES as u32,
+                &[],
+                &dir.join("../escape.bin"),
+                &cfg,
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            BtLeechClient::fetch_file_to_staging_slot(
+                root,
+                &[],
+                0,
+                BEP52_BLOCK_BYTES as u32,
+                &[],
+                &dir.join("bad\u{202E}slot.bin"),
+                &cfg,
+            )
+            .await
+            .is_err()
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let real_dir = dir.join("real");
+            fs::create_dir_all(&real_dir).unwrap_or_else(|e| panic!("mkdir real: {e}"));
+            let real_file = real_dir.join("target.bin");
+            fs::write(&real_file, b"").unwrap_or_else(|e| panic!("write target: {e}"));
+
+            let link_file = dir.join("link.bin");
+            symlink(&real_file, &link_file).unwrap_or_else(|e| panic!("symlink file: {e}"));
+            assert!(
+                BtLeechClient::fetch_file_to_staging_slot(
+                    root,
+                    &[],
+                    0,
+                    BEP52_BLOCK_BYTES as u32,
+                    &[],
+                    &link_file,
+                    &cfg,
+                )
+                .await
+                .is_err()
+            );
+
+            let link_dir = dir.join("linkdir");
+            symlink(&real_dir, &link_dir).unwrap_or_else(|e| panic!("symlink dir: {e}"));
+            assert!(
+                BtLeechClient::fetch_file_to_staging_slot(
+                    root,
+                    &[],
+                    0,
+                    BEP52_BLOCK_BYTES as u32,
+                    &[],
+                    &link_dir.join("out.bin"),
+                    &cfg,
+                )
+                .await
+                .is_err()
+            );
+
+            let hard = dir.join("hard.bin");
+            fs::hard_link(&real_file, &hard).unwrap_or_else(|e| panic!("hard_link: {e}"));
+            assert!(
+                BtLeechClient::fetch_file_to_staging_slot(
+                    root,
+                    &[],
+                    0,
+                    BEP52_BLOCK_BYTES as u32,
+                    &[],
+                    &hard,
+                    &cfg,
+                )
+                .await
+                .is_err()
+            );
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
