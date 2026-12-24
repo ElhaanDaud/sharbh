@@ -8,17 +8,24 @@ repository.workspace = true
 authors.workspace = true
 description = "Origin-isolated pure-Rust web workspace shell and loopback HTTP server (app.sharbh.dev / srx web serve)."
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
 [lints]
 workspace = true
 
 [dependencies]
-srx-proto.workspace = true
-srx-kit.workspace = true
+srx-proto = { workspace = true, default-features = false }
+srx-kit = { workspace = true, default-features = false }
+srx-editor = { workspace = true, default-features = false }
 srx-icons = { workspace = true, default-features = false }
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+srx-proto = { workspace = true, features = ["std"] }
 srx-policy.workspace = true
 ed25519-dalek.workspace = true
 sha2 = { workspace = true, features = ["std"] }
 zeroize.workspace = true
-serde = { workspace = true, features = ["std"] }
-serde_json.workspace = true
-thiserror.workspace = true

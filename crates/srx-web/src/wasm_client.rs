@@ -4,12 +4,20 @@
 //! Contains zero `std::time::{Instant, SystemTime}`, zero `wgpu`/`naga`/`vello`/`tree-sitter`,
 //! zero `ServiceWorker`, and zero persistent browser storage tokens.
 
+pub use crate::csp::{FORBIDDEN_WASM_RUNTIME_TOKENS, validate_bundle_hygiene, validate_relay_url};
 use crate::error::WebError;
-use crate::security::validate_relay_url;
+use srx_editor::{
+    ByteOffset, CompoundGotoQuery, CursorSelection, EditorSession, FindError,
+    MAX_MULTI_CURSOR_LIMIT, MAX_REPLACE_EXPANDED_COMPACT_BYTES, MAX_UNDO_BYTES, MultiCursorState,
+    RopeBuffer, TextBuffer, TextEdit, build_regex_replace_edits, find_regex_in_buffer,
+};
 use srx_kit::{
     BreakpointClass, DpadDir, SurfaceError, TvFocusProfile, WebGpuFailoverState, WebRenderBackend,
 };
-use srx_proto::EgressTier;
+use srx_proto::{CharOffset, EgressTier};
+
+/// Maximum editable buffer size inside the `wasm32` web editor island (`4 MiB`).
+pub const WEB_MAX_EDITABLE_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Maximum TLS certificate validity for `WebTransport` server certificates (`14 d`).
 pub const MAX_WEBTRANSPORT_CERT_DAYS: u16 = 14;
@@ -28,30 +36,6 @@ pub const GLYPH_INSTANCE_STRIDE_BYTES: usize = 24;
 pub const GLYPH_FLAG_BOLD: u32 = 1 << 0;
 pub const GLYPH_FLAG_ITALIC: u32 = 1 << 1;
 pub const GLYPH_FLAG_UNDERLINE: u32 = 1 << 2;
-
-/// Forbidden runtime, bundler, and persistent storage tokens inside `srx-web` (`INV-SURF-06`).
-pub const FORBIDDEN_WASM_RUNTIME_TOKENS: &[&str] = &[
-    "wgpu",
-    "naga",
-    "vello",
-    "tree_sitter_",
-    "serviceworker",
-    "localstorage",
-    "sessionstorage",
-    "indexeddb",
-];
-
-/// Checks for the forbidden `document` + `.` + `cookie` browser storage API without embedding
-/// the literal token in `crates/srx-web/src` (`INV-SURF-06`).
-fn contains_document_cookie(lower: &str) -> bool {
-    const PREFIX: &str = "document";
-    const SUFFIX: &str = "cookie";
-    let mut needle = String::with_capacity(PREFIX.len() + 1 + SUFFIX.len());
-    needle.push_str(PREFIX);
-    needle.push('.');
-    needle.push_str(SUFFIX);
-    lower.contains(&needle)
-}
 
 /// Transport kind accepted by [`validate_web_endpoint`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -441,22 +425,169 @@ pub fn validate_web_endpoint(
     Ok(())
 }
 
-/// Verifies rendered client bundle text contains zero banned runtime or storage tokens.
-pub fn validate_bundle_hygiene(bundle_text: &str) -> Result<(), WebError> {
-    let lower = bundle_text.to_ascii_lowercase();
-    for &token in FORBIDDEN_WASM_RUNTIME_TOKENS {
-        if lower.contains(token) {
-            return Err(WebError::Forbidden(format!(
-                "Forbidden web runtime token detected: {token}"
-            )));
+/// Headless `wasm32`-clean editor island mounted on `/editor` with zero browser storage (`FF-185`).
+#[derive(Debug, Clone)]
+pub struct WebEditorIsland {
+    pub rel_path: String,
+    pub session: EditorSession,
+    pub dirty: bool,
+    pub distraction_free: bool,
+    edit_ts_seq: u64,
+}
+
+impl WebEditorIsland {
+    /// Opens UTF-8 `text` inside the ephemeral in-memory web editor island.
+    pub fn open_text(rel_path: impl Into<String>, text: &str) -> Self {
+        let buffer = RopeBuffer::from_str(text);
+        let session = EditorSession::new(
+            buffer,
+            WEB_MAX_EDITABLE_BYTES,
+            MAX_UNDO_BYTES,
+            MAX_MULTI_CURSOR_LIMIT,
+            18,
+        );
+        Self {
+            rel_path: rel_path.into(),
+            session,
+            dirty: false,
+            distraction_free: false,
+            edit_ts_seq: 1,
         }
     }
-    if contains_document_cookie(&lower) {
-        return Err(WebError::Forbidden(
-            "Forbidden web storage API detected in bundle.".to_owned(),
-        ));
+
+    /// Returns the active buffer UTF-8 content.
+    pub fn text(&self) -> String {
+        self.session
+            .buffer
+            .slice_utf8(ByteOffset(0)..self.session.buffer.len_bytes())
+            .unwrap_or_default()
     }
-    Ok(())
+
+    /// Returns `true` when the active buffer exceeds editable/full-analysis thresholds.
+    pub fn is_large_file_mode(&self) -> bool {
+        self.session.is_large_file_fallback()
+    }
+
+    /// Inserts `text` at the primary caret through `EditorSession`.
+    pub fn insert_text(&mut self, text: &str) -> Result<(), WebError> {
+        let head = self
+            .session
+            .cursors
+            .selections
+            .first()
+            .map(|s| s.head)
+            .unwrap_or(CharOffset(0));
+        let pos = self
+            .session
+            .buffer
+            .char_to_byte(head)
+            .unwrap_or_else(|_| self.session.buffer.len_bytes());
+        let next_char = CharOffset(head.0.saturating_add(text.chars().count() as u64));
+        let ts = self.edit_ts_seq;
+        self.edit_ts_seq = self.edit_ts_seq.saturating_add(1);
+        self.session
+            .apply_edits(
+                "insert",
+                vec![TextEdit {
+                    range: pos..pos,
+                    replacement: text.to_owned(),
+                }],
+                MultiCursorState::new(CursorSelection::caret(next_char)),
+                ts,
+                true,
+            )
+            .map_err(|e| WebError::BadRequest(e.to_string()))?;
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// Undoes the active transaction.
+    pub fn undo(&mut self) -> Result<bool, WebError> {
+        let changed = self
+            .session
+            .undo()
+            .map_err(|e| WebError::BadRequest(e.to_string()))?;
+        if changed {
+            self.dirty = !self.session.undo.is_at_saved_checkpoint();
+        }
+        Ok(changed)
+    }
+
+    /// Redoes the active transaction.
+    pub fn redo(&mut self) -> Result<bool, WebError> {
+        let changed = self
+            .session
+            .redo()
+            .map_err(|e| WebError::BadRequest(e.to_string()))?;
+        if changed {
+            self.dirty = !self.session.undo.is_at_saved_checkpoint();
+        }
+        Ok(changed)
+    }
+
+    /// Steps back one cursor selection snapshot without changing text.
+    pub fn soft_undo(&mut self) -> bool {
+        self.session.soft_undo()
+    }
+
+    /// Steps forward one cursor selection snapshot without changing text.
+    pub fn soft_redo(&mut self) -> bool {
+        self.session.soft_redo()
+    }
+
+    /// Toggles a bookmark on `line` and returns `true` when inserted.
+    pub fn toggle_bookmark(&mut self, line: u32) -> bool {
+        let byte = self
+            .session
+            .buffer
+            .line_byte_range(line as u64)
+            .map(|r| r.start)
+            .unwrap_or(ByteOffset(0));
+        self.session.bookmarks.toggle(byte)
+    }
+
+    /// Runs linear-time regex find across the in-memory buffer.
+    pub fn find_regex(&self, pattern: &str, case_sensitive: bool) -> Result<usize, FindError> {
+        let matches = find_regex_in_buffer(&self.session.buffer, pattern, case_sensitive, 512)?;
+        Ok(matches.len())
+    }
+
+    /// Runs linear-time regex replace-all capped to `MAX_REPLACE_EXPANDED_COMPACT_BYTES` (`4 MiB`).
+    pub fn replace_regex_all(
+        &mut self,
+        pattern: &str,
+        replacement: &str,
+        case_sensitive: bool,
+    ) -> Result<usize, FindError> {
+        let edits = build_regex_replace_edits(
+            &self.session.buffer,
+            pattern,
+            replacement,
+            case_sensitive,
+            MAX_REPLACE_EXPANDED_COMPACT_BYTES,
+        )?;
+        let count = edits.len();
+        if count > 0 {
+            let ts = self.edit_ts_seq;
+            self.edit_ts_seq = self.edit_ts_seq.saturating_add(1);
+            let after = self.session.cursors.clone();
+            let _ = self
+                .session
+                .apply_edits("regex-replace-all", edits, after, ts, false)
+                .map_err(|e| FindError::InvalidRegex(e.to_string()))?;
+            self.dirty = true;
+        }
+        Ok(count)
+    }
+
+    /// Parses a compound Goto Anything query with caller-injected `path_exists`.
+    pub fn parse_goto_anything(
+        &self,
+        query: &str,
+        path_exists: impl Fn(&str) -> bool,
+    ) -> CompoundGotoQuery {
+        CompoundGotoQuery::parse(query, path_exists)
+    }
 }
 
 /// Headless `wasm32`-clean runtime coordinating responsive layout, `GlyphGrid`, WebGPU failover,
@@ -527,5 +658,38 @@ impl WebClientRuntime {
         } else {
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod editor_island_tests {
+    use super::*;
+
+    #[test]
+    fn web_editor_island_edits_undo_regex_bookmarks_and_index_hygiene() {
+        let mut island = WebEditorIsland::open_text("src/app.rs", "let x = 1;\nlet y = 2;\n");
+        assert!(!island.is_large_file_mode());
+        assert!(island.insert_text("// head\n").is_ok());
+        assert!(island.dirty);
+        assert!(island.text().starts_with("// head\n"));
+        assert!(island.soft_undo());
+        assert!(island.soft_redo());
+        assert!(island.undo().unwrap_or(false));
+        assert!(island.redo().unwrap_or(false));
+
+        let found = island.find_regex(r"[0-9]+", false).unwrap_or(0);
+        assert_eq!(found, 2);
+        let replaced = match island.replace_regex_all(r"([0-9]+)", "#$1", false) {
+            Ok(n) => n,
+            Err(err) => panic!("regex replace failed: {err}"),
+        };
+        assert_eq!(replaced, 2);
+        assert!(island.text().contains("#1"));
+        assert!(island.toggle_bookmark(0));
+
+        let index_html = include_str!("../index.html");
+        assert!(validate_bundle_hygiene(index_html).is_ok());
+        assert!(index_html.contains("href=\"/editor\""));
+        assert!(!index_html.contains("unsafe-inline"));
     }
 }

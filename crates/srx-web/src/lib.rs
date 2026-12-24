@@ -3,16 +3,28 @@
 
 //! Origin-isolated pure-Rust web workspace shell and loopback HTTP server (`app.sharbh.dev`).
 
+pub mod csp;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod daemon;
 pub mod error;
 pub mod highlight;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod market;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod security;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod server;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod ui;
 pub mod wasm_client;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod workspace;
 
+pub use csp::{
+    DOCUMENT_CSP, FORBIDDEN_WASM_RUNTIME_TOKENS, MAX_RELAY_URL_BYTES, build_worker_csp,
+    validate_bundle_hygiene, validate_relay_url,
+};
+#[cfg(not(target_arch = "wasm32"))]
 pub use daemon::{
     DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, apply_daemon_learn, browser_daemon_act,
     browser_daemon_add_to_chat, browser_daemon_logs, browser_daemon_navigate, browser_daemon_open,
@@ -34,6 +46,7 @@ pub use daemon::{
 
 pub use error::WebError;
 pub use highlight::highlight_line;
+#[cfg(not(target_arch = "wasm32"))]
 pub use market::{
     DEFAULT_MARKET_LIMIT, HUB_CACHE_SUBDIR, HUB_SHARDS_SUBDIR, MAX_MARKET_LIMIT,
     MAX_MARKET_QUERY_BYTES, MAX_MARKET_ROOT_BYTES, MAX_MARKET_SHARD_JSON_BYTES, MarketCatalogPage,
@@ -42,27 +55,30 @@ pub use market::{
     load_verified_hub_snapshot_from_state_dir, sanitize_catalog_text, search_verified_snapshot,
     validate_market_query, validate_shard_id,
 };
+#[cfg(not(target_arch = "wasm32"))]
 pub use security::{
-    DOCUMENT_CSP, MAX_AUDIT_EVENTS, MAX_PAIRING_PER_IP, MAX_PAIRING_TTL_NS, MAX_SLUG_ENTRIES,
-    WebAuditEvent, WebAuthState, WebSecurityConfig, WebSession, WebSessionKey, WebSessionSummary,
+    MAX_AUDIT_EVENTS, MAX_PAIRING_PER_IP, MAX_PAIRING_TTL_NS, MAX_SLUG_ENTRIES, WebAuditEvent,
+    WebAuthState, WebSecurityConfig, WebSession, WebSessionKey, WebSessionSummary,
     compute_sas_code, document_headers, is_loopback_bind, mint_signed_ticket,
-    pairing_ticket_signing_bytes, system_now_ns, validate_config, validate_relay_url,
-    worker_headers,
+    pairing_ticket_signing_bytes, system_now_ns, validate_config, worker_headers,
 };
+#[cfg(not(target_arch = "wasm32"))]
 pub use server::WebServer;
+#[cfg(not(target_arch = "wasm32"))]
 pub use ui::{
     PolicyProbeInput, TRINITY_FAMILIES, TvWallboardView, WorkspaceView, build_app_css,
-    build_icons_sprite_svg, render_file_icon_use, render_icon_use, render_marketplace_page,
-    render_plugin_catalog_html, render_posture_badges_html, render_sandboxed_plugin_iframe_html,
-    render_tv_plugin_approval_chip_html, render_tv_wallboard,
+    build_icons_sprite_svg, render_editor_island_page, render_file_icon_use, render_icon_use,
+    render_marketplace_page, render_plugin_catalog_html, render_posture_badges_html,
+    render_sandboxed_plugin_iframe_html, render_tv_plugin_approval_chip_html, render_tv_wallboard,
 };
 pub use wasm_client::{
-    Canvas2dDrawOp, FORBIDDEN_WASM_RUNTIME_TOKENS, GLYPH_FLAG_BOLD, GLYPH_FLAG_ITALIC,
-    GLYPH_FLAG_UNDERLINE, GLYPH_INSTANCE_STRIDE_BYTES, GlyphCell, GlyphGrid, MAX_GLYPH_GRID_COLS,
-    MAX_GLYPH_GRID_ROWS, MAX_WEB_BUNDLE_GZIP_BYTES, MAX_WEBTRANSPORT_CERT_DAYS,
-    TARGET_WEB_BUNDLE_GZIP_BYTES, WebClientRuntime, WebEndpointTarget, WebTransportKind,
-    validate_bundle_hygiene, validate_web_endpoint,
+    Canvas2dDrawOp, GLYPH_FLAG_BOLD, GLYPH_FLAG_ITALIC, GLYPH_FLAG_UNDERLINE,
+    GLYPH_INSTANCE_STRIDE_BYTES, GlyphCell, GlyphGrid, MAX_GLYPH_GRID_COLS, MAX_GLYPH_GRID_ROWS,
+    MAX_WEB_BUNDLE_GZIP_BYTES, MAX_WEBTRANSPORT_CERT_DAYS, TARGET_WEB_BUNDLE_GZIP_BYTES,
+    WEB_MAX_EDITABLE_BYTES, WebClientRuntime, WebEditorIsland, WebEndpointTarget, WebTransportKind,
+    validate_web_endpoint,
 };
+#[cfg(not(target_arch = "wasm32"))]
 pub use workspace::{
     DiffLineKind, MAX_DIFF_LINES, MAX_DIR_ENTRIES, MAX_PLAN_ITEMS, MAX_PREVIEW_BYTES,
     MAX_SEARCH_FILES, MAX_SEARCH_MATCHES, MAX_SEARCH_QUERY_LEN, PlanItemSummary, WorkspaceDiffLine,

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; object-src 'none'" />
   <title>Sharbh Web Workspace</title>
 </head>
 <body>
@@ -12,6 +12,7 @@
     <p>Strict CSP active. Zero browser persistent storage (INV-SURF-06).</p>
     <nav aria-label="Workspace navigation">
       <a href="/sessions">Chat &amp; Sessions</a>
+      <a href="/editor">Editor</a>
       <a href="/diff">Diff Review</a>
       <a href="/plan">Plan &amp; DAG</a>
       <a href="/pair">Device Pairing</a>

@@ -34,10 +34,7 @@ pub const MAX_ACTIVE_SESSIONS: usize = 256;
 pub const MAX_IP_RATE_BUCKETS: usize = 4096;
 /// Maximum in-memory audit events retained by `WebAuthState`.
 pub const MAX_AUDIT_EVENTS: usize = 64;
-/// Maximum accepted Worker relay URL length in bytes.
-pub const MAX_RELAY_URL_BYTES: usize = 512;
-/// Normative Document CSP (`connect-src 'self'`; zero remote hosts).
-pub const DOCUMENT_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+pub use crate::csp::{DOCUMENT_CSP, MAX_RELAY_URL_BYTES, validate_relay_url};
 
 static ENTROPY_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -79,115 +76,6 @@ pub fn is_loopback_bind(bind: &str) -> bool {
         return bare.eq_ignore_ascii_case("localhost") || bare == "127.0.0.1" || bare == "::1";
     }
     false
-}
-
-/// Validates a single Worker relay URL against `AirgapLocal` closure and CSP injection rules.
-pub fn validate_relay_url(raw: &str, egress: EgressTier) -> Result<String, WebError> {
-    if egress == EgressTier::AirgapLocal {
-        return Err(WebError::RelayConnectBlocked(
-            "AirgapLocal egress forbids all external relay URLs.".to_owned(),
-        ));
-    }
-    let url = raw.trim();
-    if url.is_empty() || url.len() > MAX_RELAY_URL_BYTES {
-        return Err(WebError::RelayConnectBlocked(
-            "Relay URL must be non-empty and at most 512 bytes.".to_owned(),
-        ));
-    }
-    if !url.is_ascii()
-        || url.bytes().any(|b| {
-            b <= 0x20
-                || b == 0x7F
-                || matches!(b, b'*' | b';' | b'\'' | b'"' | b',' | b'\\' | b'<' | b'>')
-        })
-    {
-        return Err(WebError::RelayConnectBlocked(format!(
-            "Relay URL '{url}' contains forbidden wildcard, whitespace, or delimiter."
-        )));
-    }
-    let is_secure = url.starts_with("https://") || url.starts_with("wss://");
-    if !is_secure {
-        return Err(WebError::RelayConnectBlocked(format!(
-            "Relay URL '{url}' must use https:// or wss:// scheme."
-        )));
-    }
-    let rest = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("wss://"))
-        .unwrap_or("");
-    let host_part = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if host_part.is_empty() || host_part.contains('@') {
-        return Err(WebError::RelayConnectBlocked(format!(
-            "Relay URL '{url}' has an invalid authority."
-        )));
-    }
-    if host_part.starts_with('[') {
-        let Some(after_open) = host_part.strip_prefix('[') else {
-            return Err(WebError::RelayConnectBlocked(format!(
-                "Relay URL '{url}' has an invalid IPv6 authority."
-            )));
-        };
-        let Some((inner, trailing)) = after_open.split_once(']') else {
-            return Err(WebError::RelayConnectBlocked(format!(
-                "Relay URL '{url}' has an unterminated IPv6 literal."
-            )));
-        };
-        if inner.len() < 2
-            || !inner
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.')
-            || inner.parse::<std::net::Ipv6Addr>().is_err()
-        {
-            return Err(WebError::RelayConnectBlocked(format!(
-                "Relay URL '{url}' has an invalid IPv6 literal."
-            )));
-        }
-        if !trailing.is_empty() {
-            let Some(port_str) = trailing.strip_prefix(':') else {
-                return Err(WebError::RelayConnectBlocked(format!(
-                    "Relay URL '{url}' has invalid trailing authority characters."
-                )));
-            };
-            if !(1..=5).contains(&port_str.len())
-                || !port_str.bytes().all(|b| b.is_ascii_digit())
-                || !port_str.parse::<u16>().is_ok_and(|p| p >= 1)
-            {
-                return Err(WebError::RelayConnectBlocked(format!(
-                    "Relay URL '{url}' has an invalid port."
-                )));
-            }
-        }
-    } else {
-        let host = match host_part.rsplit_once(':') {
-            Some((h, port_str)) => {
-                if h.is_empty()
-                    || !(1..=5).contains(&port_str.len())
-                    || !port_str.bytes().all(|b| b.is_ascii_digit())
-                    || !port_str.parse::<u16>().is_ok_and(|p| p >= 1)
-                {
-                    return Err(WebError::RelayConnectBlocked(format!(
-                        "Relay URL '{url}' has an invalid port."
-                    )));
-                }
-                h
-            }
-            None => host_part,
-        };
-        if host.is_empty()
-            || host.contains(':')
-            || host.starts_with('.')
-            || host.ends_with('.')
-            || host.contains("..")
-            || !host
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
-        {
-            return Err(WebError::RelayConnectBlocked(format!(
-                "Relay URL '{url}' has an invalid hostname."
-            )));
-        }
-    }
-    Ok(url.to_owned())
 }
 
 /// Validates the complete server configuration fail-closed before binding sockets.
@@ -236,14 +124,7 @@ pub fn document_headers() -> Vec<(&'static str, String)> {
 ///
 /// Only the Worker response header extends `connect-src` with operator-pinned relay URLs.
 pub fn worker_headers(cfg: &WebSecurityConfig) -> Result<Vec<(&'static str, String)>, WebError> {
-    let mut connect = String::from("'self'");
-    for raw in &cfg.relay_urls {
-        let safe = validate_relay_url(raw, cfg.egress)?;
-        connect.push(' ');
-        connect.push_str(&safe);
-    }
-    let csp =
-        format!("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src {connect}");
+    let csp = crate::csp::build_worker_csp(&cfg.relay_urls, cfg.egress)?;
     Ok(vec![
         ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
         ("X-Content-Type-Options", "nosniff".to_owned()),

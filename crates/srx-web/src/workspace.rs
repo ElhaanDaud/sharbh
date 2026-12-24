@@ -142,6 +142,9 @@ pub struct WorkspaceFileView {
 
 /// Returns `true` for protected secrets, credentials, or VCS metadata paths.
 pub fn is_sensitive_path(rel: &str) -> bool {
+    if srx_policy::is_sensitive_search_path(rel) {
+        return true;
+    }
     let norm = rel.trim().trim_start_matches("./").replace('\\', "/");
     for seg in norm.split('/') {
         let lower = seg.to_ascii_lowercase();

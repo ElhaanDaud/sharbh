@@ -1228,6 +1228,16 @@ fn dispatch(
                 render_pairing_page(cfg.egress, loopback, &node_hex, None, cfg.relay_urls.len()),
             )
         }
+        ("GET", "/editor") => {
+            let rel_path = req.query.get("path").map(String::as_str);
+            HttpResponse {
+                status: 200,
+                reason: "OK",
+                content_type: "text/html; charset=utf-8",
+                headers: document_headers(),
+                body: crate::ui::render_editor_island_page(cfg.egress, rel_path).into_bytes(),
+            }
+        }
         ("GET", "/tv") => {
             if !loopback || !peer_loopback {
                 let authed = bearer_token(&req.headers)
@@ -11559,5 +11569,98 @@ mod batch_ae_tests {
 
         let _ = fs::remove_dir_all(&base);
         Ok(())
+    }
+}
+
+impl WebServer {
+    /// Persists a dirty web editor buffer through `srx_kit::hotexit` (`4 MiB` compact cap).
+    ///
+    /// Returns `Ok(false)` when a secret is detected so secret buffers never persist.
+    pub fn save_editor_hot_exit(
+        hot_exit_dir: &Path,
+        profile_path: &str,
+        doc_id: &str,
+        path: Option<&str>,
+        base_blake3_hex: &str,
+        delta_bytes: Vec<u8>,
+        now_unix_ms: u64,
+    ) -> Result<bool, WebError> {
+        let matcher = LinearSecretMatcher::default();
+        if let srx_policy::ScrubStatus::SecretFound { .. } = matcher.scan(&delta_bytes) {
+            return Ok(false);
+        }
+        let manifest = srx_kit::HotExitManifest {
+            schema_version: srx_kit::HOT_EXIT_SCHEMA_VERSION,
+            profile_hash: srx_kit::profile_hash_8hex(profile_path),
+            entries: vec![srx_kit::HotExitDeltaEntry {
+                doc_id: doc_id.to_owned(),
+                path: path.map(str::to_owned),
+                base_blake3_hex: base_blake3_hex.to_owned(),
+                delta_bytes,
+                updated_unix_ms: now_unix_ms,
+            }],
+        };
+        srx_kit::write_manifest_atomic(
+            hot_exit_dir,
+            &manifest,
+            srx_kit::HOT_EXIT_MAX_BUFFER_COMPACT_BYTES,
+        )
+        .map_err(|e| WebError::BadRequest(format!("hot-exit write failed: {e}")))?;
+        Ok(true)
+    }
+
+    /// Restores a web editor hot-exit manifest, quarantining corrupt entries cleanly.
+    pub fn restore_editor_hot_exit(
+        hot_exit_dir: &Path,
+        now_unix_secs: u64,
+    ) -> Result<Option<srx_kit::HotExitManifest>, WebError> {
+        srx_kit::read_manifest_or_quarantine(hot_exit_dir, now_unix_secs)
+            .map_err(|e| WebError::BadRequest(format!("hot-exit read failed: {e}")))
+    }
+}
+
+#[cfg(test)]
+mod editor_web_tests {
+    use super::*;
+
+    #[test]
+    fn editor_island_route_and_hot_exit_omit_secrets() {
+        let html =
+            crate::ui::render_editor_island_page(EgressTier::AirgapLocal, Some("src/lib.rs"));
+        assert!(html.contains("data-island=\"srx-editor-wasm\""));
+        assert!(html.contains("AIRGAP:LOCAL"));
+        assert!(!html.to_ascii_lowercase().contains("<script"));
+        assert!(!html.contains("style=\""));
+
+        let dir = std::env::temp_dir().join(format!("srx-web-hotexit-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let ok = WebServer::save_editor_hot_exit(
+            &dir,
+            "/profile/web",
+            "doc-1",
+            Some("src/lib.rs"),
+            &"0".repeat(64),
+            b"pub fn hi() {}\n".to_vec(),
+            1_700_000_000_000,
+        );
+        assert!(ok.unwrap_or(false));
+        let restored = match WebServer::restore_editor_hot_exit(&dir, 1_700_000_000) {
+            Ok(Some(m)) => m,
+            Ok(None) => panic!("expected manifest"),
+            Err(err) => panic!("restore failed: {err}"),
+        };
+        assert_eq!(restored.entries.len(), 1);
+
+        let blocked = WebServer::save_editor_hot_exit(
+            &dir,
+            "/profile/web",
+            "doc-2",
+            Some("sec.txt"),
+            &"0".repeat(64),
+            b"ghp_1234567890abcdefghijklmnop".to_vec(),
+            1_700_000_000_001,
+        );
+        assert!(!blocked.unwrap_or(true));
+        let _ = fs::remove_dir_all(&dir);
     }
 }
