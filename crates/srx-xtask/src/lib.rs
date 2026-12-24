@@ -5,6 +5,7 @@ pub mod bench;
 pub mod dispatch;
 pub mod gui;
 pub mod hook;
+pub mod morph;
 pub mod package;
 pub mod pqc;
 pub mod release;

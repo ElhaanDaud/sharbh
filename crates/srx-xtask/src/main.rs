@@ -1,4 +1,6 @@
-use srx_xtask::{arcade, backlog, bench, dispatch, gui, hook, package, pqc, release, sn, validate};
+use srx_xtask::{
+    arcade, backlog, bench, dispatch, gui, hook, morph, package, pqc, release, sn, validate,
+};
 use std::env;
 use std::process::ExitCode;
 
@@ -35,6 +37,9 @@ fn print_usage() {
     println!("  package [flags...]     Package targets in pure Rust");
     println!(
         "  gui <wall|check|swatches|workloads|all>  Run K-INV-15 wall, checks, swatches, and W1-W4"
+    );
+    println!(
+        "  morph <check|probe>    Run VER-SURF-72..=VER-SURF-77 adaptive fidelity gates and host probe"
     );
     println!(
         "  pqc <check|test|deny|verify-archive>  Run Track A srx-pqc-sys archive checks (ADR-0010)"
@@ -101,6 +106,7 @@ fn run() -> Result<(), String> {
         "release" => release::run(&repo_root, rest),
         "package" => package::run(&repo_root, rest),
         "gui" => gui::run(&repo_root, rest),
+        "morph" => morph::run(&repo_root, rest),
         "pqc" => pqc::run(&repo_root, rest),
         "sn" => sn::run(&repo_root, rest),
         "mesh" => run_mesh(&repo_root, rest),
