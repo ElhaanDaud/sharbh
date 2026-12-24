@@ -6,7 +6,7 @@ use iroh::endpoint::{Connection, RecvStream, SendStream};
 use iroh::protocol::{AcceptError, ProtocolHandler};
 use serde::{Deserialize, Serialize};
 use srx_proto::{
-    CapacityProbeReq, CapacityProbeResp, DEFAULT_RELAY_DAILY_CAP_MIB,
+    ActivationQuantHeader, CapacityProbeReq, CapacityProbeResp, DEFAULT_RELAY_DAILY_CAP_MIB,
     DEFAULT_RELAY_TRANSFER_CAP_MIB, DonorProfile, HoldReason, MAX_MESH_CONTROL_FRAME_BYTES,
     MAX_SPEC_DRAFT_FRAME_BYTES, MESH_FRAME_MAGIC, MESH_FRAME_VERSION, MeshFrameKind,
     PipelineStagePlan, PressureLevel, SpecDraftBatchReq, SpecVerifyBatchResp, TryReserveReq,
@@ -1189,6 +1189,107 @@ impl TensorFrameHandler for DefaultTensorFrameHandler {
                     payload: len_be.to_vec(),
                 }
             }
+            TensorFrameKind::FinalLogits | TensorFrameKind::Abort => TensorFrame {
+                kind: TensorFrameKind::Abort,
+                flags: 1,
+                payload: br#"{"hold":"PolicyDenied"}"#.to_vec(),
+            },
+        }
+    }
+}
+
+/// `16`-byte little-endian header length for quantized activation payloads on `sharbh/tensor/1`.
+pub const TENSOR_ACTIVATION_HEADER_LEN: usize = 16;
+
+/// Validates a `sharbh/tensor/1` `ActivationChunk` binary payload header and finite positive scales.
+pub fn validate_tensor_activation_payload(payload: &[u8]) -> Result<ActivationQuantHeader, CollabError> {
+    if payload.len() < TENSOR_ACTIVATION_HEADER_LEN {
+        return Err(CollabError::Transport(
+            "truncated tensor activation header".to_owned(),
+        ));
+    }
+    if payload.len() > MAX_TENSOR_FRAME_BYTES {
+        return Err(CollabError::Transport(format!(
+            "tensor activation payload {} exceeds cap {MAX_TENSOR_FRAME_BYTES}",
+            payload.len()
+        )));
+    }
+    let seq_len = u32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]);
+    let hidden_dim = u32::from_le_bytes([payload[4], payload[5], payload[6], payload[7]]);
+    let group_size = u16::from_le_bytes([payload[8], payload[9]]);
+    let stage_index = u16::from_le_bytes([payload[10], payload[11]]);
+    let scales_count = u32::from_le_bytes([payload[12], payload[13], payload[14], payload[15]]);
+
+    let gs = usize::from(group_size);
+    if gs == 0 {
+        return Err(CollabError::Transport(
+            "tensor activation group_size must be > 0".to_owned(),
+        ));
+    }
+    let expected_elems = usize::try_from(seq_len)
+        .ok()
+        .and_then(|s| usize::try_from(hidden_dim).ok().and_then(|h| s.checked_mul(h)))
+        .ok_or_else(|| CollabError::Transport("tensor activation shape overflow".to_owned()))?;
+    let expected_groups = expected_elems.div_ceil(gs);
+    if usize::try_from(scales_count).ok() != Some(expected_groups) {
+        return Err(CollabError::Transport(
+            "tensor activation scales_count mismatch".to_owned(),
+        ));
+    }
+    let scale_bytes = expected_groups
+        .checked_mul(4)
+        .ok_or_else(|| CollabError::Transport("tensor activation scales overflow".to_owned()))?;
+    let expected_len = TENSOR_ACTIVATION_HEADER_LEN
+        .checked_add(scale_bytes)
+        .and_then(|v| v.checked_add(expected_elems))
+        .ok_or_else(|| CollabError::Transport("tensor activation length overflow".to_owned()))?;
+    if payload.len() != expected_len {
+        return Err(CollabError::Transport(format!(
+            "tensor activation length mismatch: expected {expected_len}, got {}",
+            payload.len()
+        )));
+    }
+    let scales_end = TENSOR_ACTIVATION_HEADER_LEN + scale_bytes;
+    for &chunk in payload[TENSOR_ACTIVATION_HEADER_LEN..scales_end]
+        .as_chunks::<4>()
+        .0
+    {
+        let scale = f32::from_le_bytes(chunk);
+        if !scale.is_finite() || scale <= 0.0 {
+            return Err(CollabError::Transport(
+                "tensor activation scale must be finite and > 0".to_owned(),
+            ));
+        }
+    }
+    Ok(ActivationQuantHeader {
+        seq_len,
+        hidden_dim,
+        group_size,
+        stage_index,
+        scales_count,
+    })
+}
+
+/// Fail-closed `sharbh/tensor/1` handler validating `StageInit` and `ActivationChunk` headers.
+#[derive(Debug, Default)]
+pub struct PipelineTensorFrameHandler;
+
+impl TensorFrameHandler for PipelineTensorFrameHandler {
+    fn handle_frame(&self, peer_id: [u8; 32], frame: TensorFrame) -> TensorFrame {
+        match frame.kind {
+            TensorFrameKind::StageInit => DefaultTensorFrameHandler.handle_frame(peer_id, frame),
+            TensorFrameKind::ActivationChunk => match validate_tensor_activation_payload(&frame.payload) {
+                Ok(hdr) => TensorFrame {
+                    kind: TensorFrameKind::ActivationChunk,
+                    flags: 1,
+                    payload: hdr.stage_index.to_be_bytes().to_vec(),
+                },
+                Err(_) => TensorFrame {
+                    kind: TensorFrameKind::Abort,
+                    flags: 1,
+                    payload: br#"{"hold":"PolicyDenied"}"#.to_vec(),
+                },
+            },
             TensorFrameKind::FinalLogits | TensorFrameKind::Abort => TensorFrame {
                 kind: TensorFrameKind::Abort,
                 flags: 1,

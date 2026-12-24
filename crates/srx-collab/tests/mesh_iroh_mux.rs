@@ -895,4 +895,73 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }
+
+    #[test]
+    fn pipeline_tensor_handler_validates_activation_header_and_rejects_nan_or_truncated()
+    -> Result<(), String> {
+        use srx_collab::compute::{
+            PipelineTensorFrameHandler, TensorFrame, TensorFrameHandler, TensorFrameKind,
+            validate_tensor_activation_payload,
+        };
+
+        let mut payload = Vec::with_capacity(96);
+        payload.extend_from_slice(&2u32.to_le_bytes()); // seq_len = 2
+        payload.extend_from_slice(&32u32.to_le_bytes()); // hidden_dim = 32
+        payload.extend_from_slice(&16u16.to_le_bytes()); // group_size = 16
+        payload.extend_from_slice(&1u16.to_le_bytes()); // stage_index = 1
+        payload.extend_from_slice(&4u32.to_le_bytes()); // scales_count = 4
+        for _ in 0..4 {
+            payload.extend_from_slice(&0.25f32.to_le_bytes());
+        }
+        payload.resize(96, 7u8);
+
+        let hdr = validate_tensor_activation_payload(&payload).map_err(|e| e.to_string())?;
+        assert_eq!(hdr.seq_len, 2);
+        assert_eq!(hdr.hidden_dim, 32);
+        assert_eq!(hdr.group_size, 16);
+        assert_eq!(hdr.stage_index, 1);
+        assert_eq!(hdr.scales_count, 4);
+
+        let handler = PipelineTensorFrameHandler;
+        let ok = handler.handle_frame(
+            [0u8; 32],
+            TensorFrame {
+                kind: TensorFrameKind::ActivationChunk,
+                flags: 0,
+                payload: payload.clone(),
+            },
+        );
+        assert_eq!(ok.kind, TensorFrameKind::ActivationChunk);
+        assert_eq!(ok.flags, 1);
+        assert_eq!(ok.payload, 1u16.to_be_bytes());
+
+        // Truncated header, length mismatch, zero scale, and NaN scale all fail closed with Abort.
+        for bad in [
+            payload[..10].to_vec(),
+            payload[..95].to_vec(),
+            {
+                let mut z = payload.clone();
+                z[16..20].copy_from_slice(&0.0f32.to_le_bytes());
+                z
+            },
+            {
+                let mut n = payload.clone();
+                n[16..20].copy_from_slice(&f32::NAN.to_le_bytes());
+                n
+            },
+        ] {
+            assert!(validate_tensor_activation_payload(&bad).is_err());
+            let resp = handler.handle_frame(
+                [0u8; 32],
+                TensorFrame {
+                    kind: TensorFrameKind::ActivationChunk,
+                    flags: 0,
+                    payload: bad,
+                },
+            );
+            assert_eq!(resp.kind, TensorFrameKind::Abort);
+            assert!(String::from_utf8_lossy(&resp.payload).contains("PolicyDenied"));
+        }
+        Ok(())
+    }
 }
