@@ -20,6 +20,69 @@ pub struct ArcadeIntegrity {
     pub wasm_sri: String,
 }
 
+#[derive(Debug, Clone)]
+pub struct IslandAssets {
+    pub wasm_rel: String,
+    pub boot_rel: String,
+    pub wasm_sri: String,
+    pub boot_sri: String,
+    pub wasm_gzip_bytes: usize,
+    pub boot_js_gzip_bytes: usize,
+}
+
+pub fn sha256_hex12(bytes: &[u8]) -> String {
+    let digest = sha256_bytes(bytes);
+    let mut out = String::with_capacity(12);
+    for b in &digest[..6] {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+pub fn stage_island_assets(island_dir: &Path, out_dir: &Path) -> Result<IslandAssets, SiteError> {
+    let wasm_src = island_dir.join("srx_island.wasm");
+    let boot_src = island_dir.join("boot.js");
+    if !wasm_src.is_file() || !boot_src.is_file() {
+        return Err(SiteError::InvalidManifest(format!(
+            "Island dir '{}' must contain srx_island.wasm and boot.js.",
+            island_dir.display()
+        )));
+    }
+    let wasm_bytes = read_regular_bytes_capped(&wasm_src, MAX_SITE_BINARY_FILE_BYTES)?;
+    let boot_bytes = read_regular_bytes_capped(&boot_src, MAX_SITE_BINARY_FILE_BYTES)?;
+    let wasm_gz = crate::verify::deterministic_gzip_len(&wasm_bytes)?;
+    if wasm_gz > crate::verify::ISLAND_WASM_GZIP_HARD_CAP {
+        return Err(SiteError::BudgetExceeded(format!(
+            "srx_island.wasm gzip size {wasm_gz} B exceeds {} B cap.",
+            crate::verify::ISLAND_WASM_GZIP_HARD_CAP
+        )));
+    }
+    let boot_gz = crate::verify::deterministic_gzip_len(&boot_bytes)?;
+    if boot_gz > crate::verify::ISLAND_BOOT_JS_GZIP_HARD_CAP {
+        return Err(SiteError::BudgetExceeded(format!(
+            "boot.js gzip size {boot_gz} B exceeds {} B cap.",
+            crate::verify::ISLAND_BOOT_JS_GZIP_HARD_CAP
+        )));
+    }
+    let wasm_h = sha256_hex12(&wasm_bytes);
+    let boot_h = sha256_hex12(&boot_bytes);
+    let wasm_name = format!("{wasm_h}-srx_island.wasm");
+    let boot_name = format!("{boot_h}-srx_island.js");
+    let dst_dir = out_dir.join("assets/islands");
+    fs::create_dir_all(&dst_dir)?;
+    fs::write(dst_dir.join(&wasm_name), &wasm_bytes)?;
+    fs::write(dst_dir.join(&boot_name), &boot_bytes)?;
+    Ok(IslandAssets {
+        wasm_rel: format!("islands/{wasm_name}"),
+        boot_rel: format!("islands/{boot_name}"),
+        wasm_sri: sha256_sri(&wasm_bytes),
+        boot_sri: sha256_sri(&boot_bytes),
+        wasm_gzip_bytes: wasm_gz,
+        boot_js_gzip_bytes: boot_gz,
+    })
+}
+
 pub fn sha256_sri(bytes: &[u8]) -> String {
     let digest = sha256_bytes(bytes);
     format!("sha256-{}", base64_encode(&digest))

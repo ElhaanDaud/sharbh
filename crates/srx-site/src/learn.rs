@@ -594,7 +594,21 @@ pub fn render_play_hub(
         href("/"),
         href("/learn/")
     );
-    render_games_arcade(scenarios, href, games_base, &prefix)
+    let studio_callout = format!(
+        "<section class=\"card\" aria-label=\"Live Policy Studio\">\n\
+<div class=\"eyebrow\">{} AIRLOCKED RUST-WASM STUDIO &middot; 0 HZ IDLE</div>\n\
+<h2>Cedar Policy &amp; Containment Studio</h2>\n\
+<p class=\"muted\">Test baseline invariants against principal, action, autonomy, sandbox tier, egress posture, and taint flags inside one SHA-256 SRI-pinned WASM island.</p>\n\
+<p class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Launch Live Policy Studio {}</a></p>\n\
+</section>\n",
+        icon("shield"),
+        href("/learn/studio/"),
+        icon("arrow-right"),
+    );
+    format!(
+        "{}{studio_callout}",
+        render_games_arcade(scenarios, href, games_base, &prefix)
+    )
 }
 
 fn render_console_stage(game: &str) -> String {

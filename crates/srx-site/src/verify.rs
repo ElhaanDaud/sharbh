@@ -14,6 +14,8 @@ pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
 pub const ARCADE_WASM_GZIP_HARD_CAP: usize = 512_000;
 pub const ARCADE_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
+pub const ISLAND_WASM_GZIP_HARD_CAP: usize = 122_880;
+pub const ISLAND_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
 pub const REPLAY_JS_GZIP_HARD_CAP: usize = 8_192;
 pub const GH_PAGES_MAX_BYTES: u64 = 25 * 1024 * 1024;
 pub const GH_PAGES_FULL_MAX_BYTES: u64 = 48 * 1024 * 1024;
@@ -51,13 +53,14 @@ pub fn verify_site(
     base_path: &str,
     arcade_enabled: bool,
 ) -> Result<VerifyStats, SiteError> {
-    verify_site_with_replay(
+    verify_site_full(
         repo_root,
         out_dir,
         target,
         mode,
         base_path,
         arcade_enabled,
+        false,
         false,
     )
 }
@@ -70,6 +73,29 @@ pub fn verify_site_with_replay(
     base_path: &str,
     arcade_enabled: bool,
     replay_enabled: bool,
+) -> Result<VerifyStats, SiteError> {
+    verify_site_full(
+        repo_root,
+        out_dir,
+        target,
+        mode,
+        base_path,
+        arcade_enabled,
+        replay_enabled,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn verify_site_full(
+    repo_root: &Path,
+    out_dir: &Path,
+    target: SiteTarget,
+    mode: BuildMode,
+    base_path: &str,
+    arcade_enabled: bool,
+    replay_enabled: bool,
+    island_enabled: bool,
 ) -> Result<VerifyStats, SiteError> {
     let repo_js = count_repo_js_files(repo_root)?;
     if repo_js > 0 {
@@ -86,6 +112,8 @@ pub fn verify_site_with_replay(
         arcade_js,
         arcade_wasm,
         replay_js,
+        island_js_rels,
+        island_wasm_rels,
         total_bytes,
         html_files,
     } = acc;
@@ -110,6 +138,64 @@ pub fn verify_site_with_replay(
             "Target '{}' must not contain replay JS assets (found {replay_js}).",
             target.as_str()
         )));
+    }
+
+    let allow_island = target == SiteTarget::Website && island_enabled;
+    if !allow_island && (!island_js_rels.is_empty() || !island_wasm_rels.is_empty()) {
+        return Err(SiteError::SecurityViolation(format!(
+            "Target '{}' must not contain island studio assets (found {} .js, {} .wasm).",
+            target.as_str(),
+            island_js_rels.len(),
+            island_wasm_rels.len()
+        )));
+    }
+
+    let mut expected_island_boot_rel: Option<String> = None;
+    let mut expected_island_boot_sri: Option<String> = None;
+    let mut expected_island_wasm_rel: Option<String> = None;
+    let mut expected_island_wasm_sri: Option<String> = None;
+    if allow_island {
+        if island_js_rels.len() != 1 || island_wasm_rels.len() != 1 {
+            return Err(SiteError::SecurityViolation(format!(
+                "Island studio requires exactly 1 .js and 1 .wasm under assets/islands/, found {} and {}.",
+                island_js_rels.len(),
+                island_wasm_rels.len()
+            )));
+        }
+        let boot_rel = &island_js_rels[0];
+        let wasm_rel = &island_wasm_rels[0];
+        let boot_bytes = fs::read(out_dir.join(boot_rel))?;
+        let wasm_bytes = fs::read(out_dir.join(wasm_rel))?;
+        let boot_name = boot_rel.strip_prefix("assets/islands/").unwrap_or("");
+        let wasm_name = wasm_rel.strip_prefix("assets/islands/").unwrap_or("");
+        let boot_h = crate::theme::sha256_hex12(&boot_bytes);
+        let wasm_h = crate::theme::sha256_hex12(&wasm_bytes);
+        if boot_name != format!("{boot_h}-srx_island.js") {
+            return Err(SiteError::SecurityViolation(format!(
+                "Island boot script '{boot_rel}' hash prefix does not match SHA-256 '{boot_h}'."
+            )));
+        }
+        if wasm_name != format!("{wasm_h}-srx_island.wasm") {
+            return Err(SiteError::SecurityViolation(format!(
+                "Island WASM '{wasm_rel}' hash prefix does not match SHA-256 '{wasm_h}'."
+            )));
+        }
+        let boot_gz = deterministic_gzip_len(&boot_bytes)?;
+        if boot_gz > ISLAND_BOOT_JS_GZIP_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "{boot_rel} gzip size {boot_gz} B exceeds {ISLAND_BOOT_JS_GZIP_HARD_CAP} B cap."
+            )));
+        }
+        let wasm_gz = deterministic_gzip_len(&wasm_bytes)?;
+        if wasm_gz > ISLAND_WASM_GZIP_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "{wasm_rel} gzip size {wasm_gz} B exceeds {ISLAND_WASM_GZIP_HARD_CAP} B cap."
+            )));
+        }
+        expected_island_boot_rel = Some(boot_rel.clone());
+        expected_island_boot_sri = Some(sha256_sri(&boot_bytes));
+        expected_island_wasm_rel = Some(wasm_rel.clone());
+        expected_island_wasm_sri = Some(sha256_sri(&wasm_bytes));
     }
 
     let mut expected_replay_sri: Option<String> = None;
@@ -184,7 +270,7 @@ pub fn verify_site_with_replay(
                 ));
             }
             let headers = fs::read_to_string(&headers_path)?;
-            verify_website_headers(&headers, allow_arcade, allow_replay)?;
+            verify_website_headers(&headers, allow_arcade, allow_replay, allow_island)?;
         }
     }
 
@@ -260,6 +346,20 @@ pub fn verify_site_with_replay(
             )?;
         } else if allow_replay && rel_out == "contain/replay/index.html" {
             verify_replay_script_tag(&rel_out, &html, expected_replay_sri.as_deref())?;
+        } else if allow_island && rel_out == "learn/studio/index.html" {
+            if lower.contains("<noscript") {
+                return Err(SiteError::SecurityViolation(format!(
+                    "{rel_out}: forbidden <noscript> tag detected."
+                )));
+            }
+            verify_island_script_tag(
+                &rel_out,
+                &html,
+                expected_island_boot_rel.as_deref(),
+                expected_island_boot_sri.as_deref(),
+                expected_island_wasm_rel.as_deref(),
+                expected_island_wasm_sri.as_deref(),
+            )?;
         } else if lower.contains("<script") {
             return Err(SiteError::SecurityViolation(format!(
                 "{}: forbidden token '<script' detected.",
@@ -405,8 +505,8 @@ pub fn verify_site_with_replay(
     };
 
     Ok(VerifyStats {
-        js_file_count: repo_js + non_arcade_js + arcade_js + replay_js,
-        wasm_file_count: non_arcade_wasm + arcade_wasm,
+        js_file_count: repo_js + non_arcade_js + arcade_js + replay_js + island_js_rels.len(),
+        wasm_file_count: non_arcade_wasm + arcade_wasm + island_wasm_rels.len(),
         non_arcade_js_file_count: repo_js + non_arcade_js,
         non_arcade_wasm_file_count: non_arcade_wasm,
         arcade_js_file_count: arcade_js,
@@ -435,6 +535,7 @@ fn verify_website_headers(
     headers: &str,
     allow_arcade: bool,
     allow_replay: bool,
+    allow_island: bool,
 ) -> Result<(), SiteError> {
     let mut sections: HashMap<String, String> = HashMap::new();
     let mut current_key = String::new();
@@ -570,6 +671,130 @@ fn verify_website_headers(
                     "_headers '/contain/replay/*' must not contain '{forbidden}'."
                 )));
             }
+        }
+    }
+    if allow_island {
+        let isl = sections.get("/learn/studio/*").ok_or_else(|| {
+            SiteError::SecurityViolation("_headers missing '/learn/studio/*' section.".to_owned())
+        })?;
+        for req in [
+            "! Content-Security-Policy",
+            "default-src 'none'",
+            "script-src 'self' 'wasm-unsafe-eval'",
+            "style-src 'self'",
+            "img-src 'self'",
+            "connect-src 'self'",
+            "worker-src 'none'",
+            "frame-ancestors 'none'",
+            "form-action 'none'",
+            "base-uri 'none'",
+            "object-src 'none'",
+        ] {
+            if !isl.contains(req) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "_headers '/learn/studio/*' missing '{req}'."
+                )));
+            }
+        }
+        for forbidden in [
+            "blob:",
+            "data:",
+            "X-Frame-Options:",
+            "X-Content-Type-Options:",
+            "Referrer-Policy:",
+        ] {
+            if isl.contains(forbidden) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "_headers '/learn/studio/*' must not contain '{forbidden}'."
+                )));
+            }
+        }
+    } else if sections.contains_key("/learn/studio/*") {
+        return Err(SiteError::SecurityViolation(
+            "_headers must not expose '/learn/studio/*' when island studio is disabled.".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn verify_island_script_tag(
+    rel_out: &str,
+    html: &str,
+    boot_rel: Option<&str>,
+    boot_sri: Option<&str>,
+    wasm_rel: Option<&str>,
+    wasm_sri: Option<&str>,
+) -> Result<(), SiteError> {
+    let lower = html.to_ascii_lowercase();
+    let count = lower.matches("<script").count();
+    if count != 1 {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: expected exactly 1 <script> tag, found {count}."
+        )));
+    }
+    let Some(start) = lower.find("<script") else {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: missing <script> tag."
+        )));
+    };
+    let Some(open_end_rel) = html[start..].find('>') else {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: unclosed <script> tag."
+        )));
+    };
+    let tag = &html[start..start + open_end_rel + 1];
+    let after = &html[start + open_end_rel + 1..];
+    let Some(close_rel) = after.to_ascii_lowercase().find("</script>") else {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: missing </script> tag."
+        )));
+    };
+    if !after[..close_rel].trim().is_empty() {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: inline script body is forbidden."
+        )));
+    }
+    for req in [
+        "type=\"module\"",
+        "crossorigin=\"anonymous\"",
+        "data-island=\"studio\"",
+    ] {
+        if !tag.contains(req) {
+            return Err(SiteError::SecurityViolation(format!(
+                "{rel_out}: island script tag missing '{req}'."
+            )));
+        }
+    }
+    if let Some(expected) = boot_rel {
+        let needle = format!("/{expected}");
+        if !tag.contains(&needle) {
+            return Err(SiteError::SecurityViolation(format!(
+                "{rel_out}: island script src does not reference '{needle}'."
+            )));
+        }
+    }
+    if let Some(expected) = boot_sri {
+        let needle = format!("integrity=\"{expected}\"");
+        if !tag.contains(&needle) {
+            return Err(SiteError::SecurityViolation(format!(
+                "{rel_out}: island boot SRI mismatch or missing."
+            )));
+        }
+    }
+    if let Some(expected) = wasm_rel {
+        let needle = format!("/{expected}");
+        if !tag.contains(&needle) {
+            return Err(SiteError::SecurityViolation(format!(
+                "{rel_out}: island data-wasm-url does not reference '{needle}'."
+            )));
+        }
+    }
+    if let Some(expected) = wasm_sri {
+        let needle = format!("data-wasm-integrity=\"{expected}\"");
+        if !tag.contains(&needle) {
+            return Err(SiteError::SecurityViolation(format!(
+                "{rel_out}: island WASM SRI mismatch or missing."
+            )));
         }
     }
     Ok(())
@@ -717,6 +942,8 @@ struct WalkAcc {
     arcade_js: usize,
     arcade_wasm: usize,
     replay_js: usize,
+    island_js_rels: Vec<String>,
+    island_wasm_rels: Vec<String>,
     total_bytes: u64,
     html_files: Vec<std::path::PathBuf>,
 }
@@ -744,11 +971,14 @@ fn walk_out(root: &Path, dir: &Path, acc: &mut WalkAcc) -> Result<(), SiteError>
                 .to_string_lossy()
                 .replace('\\', "/");
             let in_arcade = rel.starts_with("assets/arcade/");
+            let in_islands = rel.starts_with("assets/islands/");
             let is_replay_js = rel == crate::replay::REPLAY_JS_REL;
             match path.extension().and_then(|e| e.to_str()) {
                 Some("js") | Some("mjs") => {
                     if in_arcade {
                         acc.arcade_js += 1;
+                    } else if in_islands && rel.ends_with("-srx_island.js") {
+                        acc.island_js_rels.push(rel);
                     } else if is_replay_js {
                         acc.replay_js += 1;
                     } else {
@@ -758,6 +988,8 @@ fn walk_out(root: &Path, dir: &Path, acc: &mut WalkAcc) -> Result<(), SiteError>
                 Some("wasm") => {
                     if in_arcade {
                         acc.arcade_wasm += 1;
+                    } else if in_islands && rel.ends_with("-srx_island.wasm") {
+                        acc.island_wasm_rels.push(rel);
                     } else {
                         acc.non_arcade_wasm += 1;
                     }
@@ -1223,19 +1455,26 @@ mod tests {
     #[test]
     fn website_headers_require_investors_csp_and_immutable_pitch_media() {
         let missing = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n";
-        assert!(verify_website_headers(missing, false, false).is_err());
+        assert!(verify_website_headers(missing, false, false, false).is_err());
 
         let missing_islands = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'none'; media-src 'self'\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n";
-        assert!(verify_website_headers(missing_islands, false, false).is_err());
+        assert!(verify_website_headers(missing_islands, false, false, false).is_err());
 
         let valid = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'none'; media-src 'self'\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n\n/assets/islands/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n";
-        assert!(verify_website_headers(valid, false, false).is_ok());
-        assert!(verify_website_headers(valid, false, true).is_err());
+        assert!(verify_website_headers(valid, false, false, false).is_ok());
+        assert!(verify_website_headers(valid, false, true, false).is_err());
+        assert!(verify_website_headers(valid, false, false, true).is_err());
 
         let valid_replay = format!(
             "{valid}\n/contain/replay/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n"
         );
-        assert!(verify_website_headers(&valid_replay, false, true).is_ok());
+        assert!(verify_website_headers(&valid_replay, false, true, false).is_ok());
+
+        let valid_island = format!(
+            "{valid}\n/learn/studio/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n"
+        );
+        assert!(verify_website_headers(&valid_island, false, false, true).is_ok());
+        assert!(verify_website_headers(&valid_island, false, false, false).is_err());
     }
 
     #[test]

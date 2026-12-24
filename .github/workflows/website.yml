@@ -23,6 +23,8 @@ on:
       - "crates/srx-site/**"
       - "crates/srx-arcade/**"
       - "crates/srx-arcade-sys/**"
+      - "crates/srx-island/**"
+      - "crates/srx-island-sys/**"
       - "crates/srx-xtask/**"
       - ".github/workflows/website.yml"
   release:
@@ -195,6 +197,14 @@ jobs:
           SRX_NO_PREBUILT=1 cargo xtask arcade build --out-dir target/arcade
           SRX_NO_PREBUILT=1 cargo xtask arcade check --out-dir target/arcade
 
+      - name: Build srx-island WASM studio assets
+        shell: bash
+        run: |
+          mkdir -p target/island
+          cargo build --manifest-path crates/srx-island-sys/Cargo.toml --target wasm32-unknown-unknown --release
+          cp crates/srx-island-sys/target/wasm32-unknown-unknown/release/srx_island_sys.wasm target/island/srx_island.wasm
+          cargo run --manifest-path crates/srx-island/Cargo.toml --bin srx-island-boot -- --out target/island/boot.js
+
       - name: Build dedicated website (sharbh.dev)
         env:
           SRX_GIT_SHA: ${{ github.sha }}
@@ -225,6 +235,7 @@ jobs:
             --origin https://sharbh.dev \
             --base-path / \
             --arcade-dir target/arcade \
+            --island-dir target/island \
             --enable-replay \
             "${EXTRA[@]}"
 
@@ -239,6 +250,9 @@ jobs:
           test -f dist/website/assets/arcade/srx_arcade.wasm
           test -f dist/website/assets/arcade/boot.js
           test -f dist/website/assets/arcade.css
+          test -f dist/website/learn/studio/index.html
+          ls dist/website/assets/islands/*-srx_island.wasm
+          ls dist/website/assets/islands/*-srx_island.js
 
       - name: Upload built website artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

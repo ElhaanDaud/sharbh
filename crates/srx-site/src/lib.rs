@@ -252,6 +252,9 @@ pub fn build_site_with_replay(
     if let Some(ref p) = opts.arcade_dir {
         crate::cli::validate_cli_path("--arcade-dir", p)?;
     }
+    if let Some(ref p) = opts.island_dir {
+        crate::cli::validate_cli_path("--island-dir", p)?;
+    }
     if let Some(ref p) = opts.pitch_media_dir {
         crate::cli::validate_cli_path("--pitch-media-dir", p)?;
     }
@@ -285,11 +288,19 @@ pub fn build_site_with_replay(
     } else {
         None
     };
+    let island_assets = if opts.target == crate::cli::SiteTarget::Website
+        && let Some(island_dir) = opts.island_dir.as_deref()
+    {
+        Some(crate::theme::stage_island_assets(island_dir, &opts.out)?)
+    } else {
+        None
+    };
     let asset_versions = compute_asset_versions(&opts.out.join("assets"))?;
     let resolver = UrlResolver::new(&opts.origin, &opts.base_path)
         .with_asset_versions(asset_versions)
         .with_arcade_integrity(arcade_integrity.clone())
-        .with_replay_sri(replay_sri.clone());
+        .with_replay_sri(replay_sri.clone())
+        .with_island_assets(island_assets.clone());
     let git_sha = resolve_git_sha(&opts.repo);
     let route_count = emit_site(
         &data,
@@ -300,7 +311,7 @@ pub fn build_site_with_replay(
         &opts.out,
     )?;
     prune_unreferenced_brand_assets(&opts.out)?;
-    let stats = crate::verify::verify_site_with_replay(
+    let stats = crate::verify::verify_site_full(
         &opts.repo,
         &opts.out,
         opts.target,
@@ -308,6 +319,7 @@ pub fn build_site_with_replay(
         &resolver.base_path,
         arcade_integrity.is_some(),
         replay_sri.is_some(),
+        island_assets.is_some(),
     )?;
 
     let scenario_round_count: usize = data.scenarios.iter().map(|s| s.rounds.len()).sum();
@@ -428,6 +440,7 @@ pub fn check_site_with_replay(
             bench_receipt: opts.bench_receipt.clone(),
             attack_proof: opts.attack_proof.clone(),
             arcade_dir: opts.arcade_dir.clone(),
+            island_dir: opts.island_dir.clone(),
             pitch_media_dir: opts.pitch_media_dir.clone(),
         };
         let manifest = build_site_with_replay(&build_opts, enable_replay)?;

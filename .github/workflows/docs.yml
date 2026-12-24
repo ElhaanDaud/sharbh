@@ -195,6 +195,22 @@ jobs:
           command-arguments: ""
           manifest-path: crates/srx-arcade-sys/Cargo.toml
 
+      - name: Check srx-island against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config deny.toml
+          command-arguments: ""
+          manifest-path: crates/srx-island/Cargo.toml
+
+      - name: Check srx-island-sys against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config deny.toml
+          command-arguments: ""
+          manifest-path: crates/srx-island-sys/Cargo.toml
+
   site-check:
     runs-on: ubuntu-latest
     permissions:
@@ -227,6 +243,16 @@ jobs:
           cargo test --manifest-path crates/srx-arcade/Cargo.toml
           cargo test --manifest-path crates/srx-arcade-sys/Cargo.toml
 
+      - name: Check srx-island and srx-island-sys formatting, clippy, and tests
+        run: |
+          cargo fmt --manifest-path crates/srx-island/Cargo.toml --check
+          cargo fmt --manifest-path crates/srx-island-sys/Cargo.toml --check
+          cargo clippy --manifest-path crates/srx-island/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/srx-island-sys/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/srx-island-sys/Cargo.toml --target wasm32-unknown-unknown --lib -- -D warnings
+          cargo test --manifest-path crates/srx-island/Cargo.toml
+          cargo test --manifest-path crates/srx-island-sys/Cargo.toml
+
       - name: Build and budget-check srx-arcade
         run: |
           SRX_NO_PREBUILT=1 cargo xtask arcade build --out-dir target/arcade
@@ -238,9 +264,16 @@ jobs:
           cargo clippy --manifest-path crates/srx-site/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/srx-site/Cargo.toml
 
+      - name: Build srx-island WASM studio assets
+        run: |
+          mkdir -p target/island
+          cargo build --manifest-path crates/srx-island-sys/Cargo.toml --target wasm32-unknown-unknown --release
+          cp crates/srx-island-sys/target/wasm32-unknown-unknown/release/srx_island_sys.wasm target/island/srx_island.wasm
+          cargo run --manifest-path crates/srx-island/Cargo.toml --bin srx-island-boot -- --out target/island/boot.js
+
       - name: Verify dual-target static builds (gh-pages and website)
         run: |
           SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode slim
           SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode full
-          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode slim --arcade-dir target/arcade
-          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode full --arcade-dir target/arcade
+          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode slim --arcade-dir target/arcade --island-dir target/island
+          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode full --arcade-dir target/arcade --island-dir target/island

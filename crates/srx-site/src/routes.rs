@@ -14,7 +14,7 @@ use crate::markdown::{
     TocItem, brand_asset_dimensions, html_escape, render_markdown_doc_with_assets,
     sanitize_external_url,
 };
-use crate::theme::{ArcadeIntegrity, THEME_FAMILIES, icon};
+use crate::theme::{ArcadeIntegrity, IslandAssets, THEME_FAMILIES, icon};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -25,18 +25,21 @@ const WEBSITE_HEADERS_ARCADE: &str = "/*\n  Content-Security-Policy: default-src
 const WEBSITE_REDIRECTS: &str = "/audit/* /tools/:splat 301\n/games /learn/play/ 301\n/games/* /learn/play/:splat 301\n/docs/features/matrix/ /matrix/ 301\n/docs/features/matrix /matrix/ 301\n/docs/guides/roadmap/ /roadmap/ 301\n/docs/guides/roadmap /roadmap/ 301\n/rscode /ide/ 301\n/rscode/ /ide/ 301\n";
 
 const WEBSITE_HEADERS_REPLAY_BLOCK: &str = "\n/contain/replay/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n";
+const WEBSITE_HEADERS_ISLAND_BLOCK: &str = "\n/learn/studio/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n";
 
-fn render_website_headers(allow_arcade: bool, allow_replay: bool) -> String {
-    let base = if allow_arcade {
-        WEBSITE_HEADERS_ARCADE
+fn render_website_headers(allow_arcade: bool, allow_replay: bool, allow_island: bool) -> String {
+    let mut out = if allow_arcade {
+        WEBSITE_HEADERS_ARCADE.to_owned()
     } else {
-        WEBSITE_HEADERS_BASE
+        WEBSITE_HEADERS_BASE.to_owned()
     };
     if allow_replay {
-        format!("{base}{WEBSITE_HEADERS_REPLAY_BLOCK}")
-    } else {
-        base.to_owned()
+        out.push_str(WEBSITE_HEADERS_REPLAY_BLOCK);
     }
+    if allow_island {
+        out.push_str(WEBSITE_HEADERS_ISLAND_BLOCK);
+    }
+    out
 }
 
 #[derive(Debug, Clone)]
@@ -46,6 +49,7 @@ pub struct UrlResolver {
     pub asset_versions: BTreeMap<String, String>,
     pub arcade_integrity: Option<ArcadeIntegrity>,
     pub replay_sri: Option<String>,
+    pub island_assets: Option<IslandAssets>,
 }
 
 impl UrlResolver {
@@ -63,6 +67,7 @@ impl UrlResolver {
             asset_versions: BTreeMap::new(),
             arcade_integrity: None,
             replay_sri: None,
+            island_assets: None,
         }
     }
 
@@ -78,6 +83,11 @@ impl UrlResolver {
 
     pub fn with_replay_sri(mut self, sri: Option<String>) -> Self {
         self.replay_sri = sri;
+        self
+    }
+
+    pub fn with_island_assets(mut self, assets: Option<IslandAssets>) -> Self {
+        self.island_assets = assets;
         self
     }
 
@@ -223,6 +233,7 @@ pub fn emit_site(
             let headers = render_website_headers(
                 resolver.arcade_integrity.is_some(),
                 resolver.replay_sri.is_some(),
+                resolver.island_assets.is_some(),
             );
             static_files.insert("_headers".to_owned(), headers);
             static_files.insert("_redirects".to_owned(), WEBSITE_REDIRECTS.to_owned());
@@ -671,11 +682,30 @@ fn page_shell_with_meta(
     } else {
         (String::new(), String::new())
     };
+    let island_script_tag = if target == SiteTarget::Website
+        && route == "/learn/studio/"
+        && let Some(isl) = resolver.island_assets.as_ref()
+    {
+        format!(
+            "<script type=\"module\" src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\" data-island=\"studio\" data-wasm-url=\"{}\" data-wasm-integrity=\"{}\"></script>\n",
+            html_escape(&resolver.asset(&isl.boot_rel)),
+            html_escape(&isl.boot_sri),
+            html_escape(&resolver.asset(&isl.wasm_rel)),
+            html_escape(&isl.wasm_sri),
+        )
+    } else {
+        String::new()
+    };
     let footer_mode_note = if target == SiteTarget::Website
         && arcade_game_id.is_some()
         && resolver.arcade_integrity.is_some()
     {
         "WebGL2 WASM &middot; SHA-256 SRI"
+    } else if target == SiteTarget::Website
+        && route == "/learn/studio/"
+        && resolver.island_assets.is_some()
+    {
+        "Rust-WASM &middot; 0 Hz Idle &middot; SHA-256 SRI"
     } else {
         "0 B JS &middot; 0 B WASM"
     };
@@ -889,7 +919,7 @@ fn page_shell_with_meta(
 {body_html}\n\
 </div></main>\n\
 {footer_html}\
-{arcade_script_tag}</body>\n\
+{arcade_script_tag}{island_script_tag}</body>\n\
 </html>\n",
         html_escape(&page_title),
         html_escape(description),
@@ -943,6 +973,104 @@ fn render_workspace_verify_panel() -> &'static str {
 <div class=\"pop-head\"><strong>How Cedar Blocks Agent Mistakes</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"pop-cedar-proof\" popovertargetaction=\"hide\">Esc</button></div>\
 <p>Every shell command, file write, and network call passes through a default-deny policy gate before spawn. A single <code>forbid</code> rule overrides all <code>permit</code> rules, so autonomous runs cannot escalate outside their isolated worktree.</p>\
 </div>"
+}
+
+fn render_policy_studio_page(resolver: &UrlResolver) -> String {
+    let live_badge = if resolver.island_assets.is_some() {
+        "<span class=\"nx-badge nx-badge--ok\">Live Rust-WASM</span>"
+    } else {
+        "<span class=\"nx-badge nx-badge--info\">Static Fallback</span>"
+    };
+    let status_text = if resolver.island_assets.is_some() {
+        "Ready · loading SRI-pinned Rust-WASM policy engine · 0 Hz idle"
+    } else {
+        "Static fallback active (build with --island-dir to activate live Rust-WASM)"
+    };
+    format!(
+        "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Learn</a> / Policy Studio</p>\n\
+<div class=\"eyebrow\">{} AIRLOCKED RUST-WASM STUDIO &middot; 0 HZ IDLE</div>\n\
+<h1>Cedar Policy &amp; Containment Studio</h1>\n\
+<p class=\"lead\">Evaluate Sharbh baseline containment invariants inside a pure-Rust WebAssembly island. Controls run only on input events with zero animation loops and zero outbound network calls.</p>\n\
+<div class=\"nx-island-stage\">\n\
+<div class=\"nx-island-stage-head\">\
+<span class=\"nx-island-stage-title\">Baseline Invariant Evaluator</span>\
+<div class=\"nx-badges\">{live_badge}<span class=\"nx-badge nx-badge--accent\">SHA-256 SRI</span><span class=\"nx-badge\">worker-src 'none'</span></div>\
+</div>\n\
+<div class=\"srx-studio-grid\">\n\
+<label class=\"srx-studio-field\" for=\"srx-preset\"><span>Scenario Preset</span>\
+<select class=\"srx-studio-select\" id=\"srx-preset\">\
+<option value=\"0\">inv-2: DarkFactory in Tier3WorktreeOnly</option>\
+<option value=\"1\">inv-3b: Tainted ExecCommand</option>\
+<option value=\"2\">inv-1: Agent ForcePush</option>\
+<option value=\"3\">inv-5a: AirgapLocal EgressHttp</option>\
+<option value=\"4\">inv-4: Voice-only ConfirmDestructive</option>\
+<option value=\"5\">Clean Supervised WriteFile (ALLOW)</option>\
+</select></label>\n\
+<label class=\"srx-studio-field\" for=\"srx-principal\"><span>Principal</span>\
+<select class=\"srx-studio-select\" id=\"srx-principal\">\
+<option value=\"0\">Agent</option>\
+<option value=\"1\">Worker</option>\
+<option value=\"2\">Plugin</option>\
+<option value=\"3\">Peer</option>\
+<option value=\"4\">TvKioskPeer</option>\
+<option value=\"5\">HumanUser</option>\
+</select></label>\n\
+<label class=\"srx-studio-field\" for=\"srx-action\"><span>Action</span>\
+<select class=\"srx-studio-select\" id=\"srx-action\">\
+<option value=\"0\">ExecCommand</option>\
+<option value=\"1\">WriteFile</option>\
+<option value=\"2\">ForcePush</option>\
+<option value=\"3\">EgressHttp</option>\
+<option value=\"4\">InjectSecret</option>\
+<option value=\"5\">InstallPlugin</option>\
+<option value=\"6\">MutatePlan</option>\
+<option value=\"7\">DispatchPlanTask</option>\
+<option value=\"8\">ConfirmDestructive</option>\
+<option value=\"9\">ReadWallboard</option>\
+</select></label>\n\
+<label class=\"srx-studio-field\" for=\"srx-autonomy\"><span>Autonomy Mode</span>\
+<select class=\"srx-studio-select\" id=\"srx-autonomy\">\
+<option value=\"0\">Supervised</option>\
+<option value=\"1\" selected>DarkFactory</option>\
+<option value=\"2\">PlanReadOnly</option>\
+</select></label>\n\
+<label class=\"srx-studio-field\" for=\"srx-tier\"><span>Sandbox Tier</span>\
+<select class=\"srx-studio-select\" id=\"srx-tier\">\
+<option value=\"0\">Tier1MicroVm</option>\
+<option value=\"1\">Tier2OsSandbox</option>\
+<option value=\"2\" selected>Tier3WorktreeOnly</option>\
+</select></label>\n\
+<label class=\"srx-studio-field\" for=\"srx-egress\"><span>Egress Tier</span>\
+<select class=\"srx-studio-select\" id=\"srx-egress\">\
+<option value=\"0\">AirgapLocal</option>\
+<option value=\"1\" selected>PinnedProxy</option>\
+<option value=\"2\">Standard</option>\
+</select></label>\n\
+</div>\n\
+<div class=\"srx-studio-checks\" role=\"group\" aria-label=\"Policy context flags\">\n\
+<label class=\"srx-studio-check\"><input type=\"checkbox\" id=\"srx-tainted\"><span>Tainted input</span></label>\n\
+<label class=\"srx-studio-check\"><input type=\"checkbox\" id=\"srx-protected\"><span>Protected path</span></label>\n\
+<label class=\"srx-studio-check\"><input type=\"checkbox\" id=\"srx-voice\"><span>Voice confirmed</span></label>\n\
+<label class=\"srx-studio-check\"><input type=\"checkbox\" id=\"srx-approved\"><span>Human approved</span></label>\n\
+<label class=\"srx-studio-check\"><input type=\"checkbox\" id=\"srx-biometric\"><span>Biometric proof</span></label>\n\
+<label class=\"srx-studio-check\"><input type=\"checkbox\" id=\"srx-pinned\"><span>Pinned allowlist</span></label>\n\
+<label class=\"srx-studio-check\"><input type=\"checkbox\" id=\"srx-declass\"><span>Declassified receipt</span></label>\n\
+</div>\n\
+<p class=\"muted\" id=\"studio-status\" role=\"status\" aria-live=\"polite\">{status_text}</p>\n\
+<pre class=\"srx-studio-out\" id=\"studio-out\" tabindex=\"0\"><code>{{\n  &quot;decision&quot;: &quot;DENY&quot;,\n  &quot;principal&quot;: &quot;Agent&quot;,\n  &quot;action&quot;: &quot;ExecCommand&quot;,\n  &quot;axes&quot;: {{\n    &quot;autonomyMode&quot;: &quot;DarkFactory&quot;,\n    &quot;sandboxTier&quot;: &quot;Tier3WorktreeOnly&quot;,\n    &quot;egressTier&quot;: &quot;PinnedProxy&quot;\n  }},\n  &quot;forbid_rules&quot;: [&quot;inv-2-dark-factory-tier3&quot;],\n  &quot;advice&quot;: [],\n  &quot;explanations&quot;: [{{\n    &quot;rule&quot;: &quot;inv-2-dark-factory-tier3&quot;,\n    &quot;reason&quot;: &quot;DarkFactory cannot run in Tier3WorktreeOnly without verified override.&quot;\n  }}]\n}}</code></pre>\n\
+</div>\n\
+<p class=\"btn-row\">\
+<a class=\"btn\" href=\"{}\">Open Attack vs. Contain</a>\
+<a class=\"btn\" href=\"{}\">Launch 6 Arcade Labs</a>\
+<a class=\"btn\" href=\"{}\">Read Sandbox Spec</a>\
+</p>\n",
+        html_escape(&resolver.href("/")),
+        html_escape(&resolver.href("/learn/")),
+        icon("shield"),
+        html_escape(&resolver.href("/contain/")),
+        html_escape(&resolver.href("/learn/play/")),
+        html_escape(&resolver.href("/docs/specs/sandbox/")),
+    )
 }
 
 fn render_sharbh_nx_sections(target: SiteTarget, resolver: &UrlResolver) -> String {
@@ -1131,10 +1259,10 @@ fn render_sharbh_nx_sections(target: SiteTarget, resolver: &UrlResolver) -> Stri
 
     let (primary_href, primary_label, secondary_href, secondary_label) = match target {
         SiteTarget::Website => (
+            resolver.href("/learn/studio/"),
+            "Launch Live Policy Studio",
             resolver.href("/learn/play/"),
             "Launch 6 Arcade Labs",
-            resolver.href("/contain/"),
-            "Open Attack vs. Contain",
         ),
         SiteTarget::GhPages => (
             resolver.href("/games/"),
@@ -3671,6 +3799,12 @@ fn build_website(
         "Interactive Drills",
         "Pure-HTML/CSS Sharbh learning drills.",
         &render_play_hub(&data.scenarios, &href_fn, "/learn/play"),
+    );
+    insert(
+        "/learn/studio/",
+        "Live Policy Studio",
+        "Airlocked Rust-WASM evaluator for Sharbh Cedar containment invariants.",
+        &render_policy_studio_page(resolver),
     );
     let arcade_on = resolver.arcade_integrity.is_some();
     for sc in &data.scenarios {

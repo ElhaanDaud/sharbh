@@ -82,6 +82,7 @@ fn build_site_refuses_root_repo_bidi_and_symlink_out_dir() {
             bench_receipt: None,
             attack_proof: None,
             arcade_dir: None,
+            island_dir: None,
             pitch_media_dir: None,
         };
         assert!(build_site(&opts).is_err());

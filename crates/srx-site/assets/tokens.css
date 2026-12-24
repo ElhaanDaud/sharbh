@@ -2227,7 +2227,28 @@ table code { overflow-wrap: normal; white-space: nowrap; }
 }
 
 @media (pointer: coarse) {
-  .ade-tab, .stack-pills label.status-pill, .topo-pill, .diff-fold-btn, .pg-tab {
+  .ade-tab, .stack-pills label.status-pill, .topo-pill, .diff-fold-btn, .pg-tab, .srx-studio-select, .srx-studio-check {
     min-height: 44px; padding-inline: 0.9rem; display: inline-flex; align-items: center; justify-content: center;
   }
+}
+
+/* --- Live Airlocked Policy Studio (/learn/studio/) --- */
+.srx-studio-grid { display: grid; gap: 0.75rem; grid-template-columns: 1fr; margin: 0.9rem 0; }
+@media (min-width: 680px) { .srx-studio-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.srx-studio-field { display: flex; flex-direction: column; gap: 0.3rem; font-family: var(--srx-font-mono); font-size: 0.74rem; color: var(--srx-muted); }
+.srx-studio-select {
+  width: 100%; padding: 0.48rem 0.65rem; border-radius: var(--srx-r-sm);
+  border: 1px solid var(--srx-border-strong); background: var(--srx-bg); color: var(--srx-ink);
+  font-family: var(--srx-font-mono); font-size: 0.8rem;
+}
+.srx-studio-checks { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; margin: 0.75rem 0; }
+.srx-studio-check {
+  display: inline-flex; align-items: center; gap: 0.42rem; padding: 0.34rem 0.62rem;
+  border-radius: var(--srx-r-pill); border: 1px solid var(--srx-border); background: var(--srx-elevated);
+  font-size: 0.78rem; color: var(--srx-prose); cursor: pointer;
+}
+.srx-studio-out {
+  margin: 0.75rem 0 0; padding: 0.95rem 1.05rem; border-radius: 12px;
+  border: 1px solid var(--srx-border); background: var(--srx-bg); color: var(--srx-ink);
+  font-family: var(--srx-font-mono); font-size: 0.8rem; line-height: 1.5; overflow-x: auto;
 }
