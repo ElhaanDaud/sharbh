@@ -3248,6 +3248,25 @@ fn raw_remote_state_str(state: srx_sys::RawRemoteState) -> &'static str {
     }
 }
 
+fn raw_power_state_str(state: srx_sys::RawPowerState) -> &'static str {
+    match state {
+        srx_sys::RawPowerState::Ac => "ac",
+        srx_sys::RawPowerState::Battery => "battery",
+        srx_sys::RawPowerState::LowPower => "low_power",
+        srx_sys::RawPowerState::Unknown => "unknown",
+    }
+}
+
+fn raw_thermal_state_str(state: srx_sys::RawThermalState) -> &'static str {
+    match state {
+        srx_sys::RawThermalState::Nominal => "nominal",
+        srx_sys::RawThermalState::Fair => "fair",
+        srx_sys::RawThermalState::Serious => "serious",
+        srx_sys::RawThermalState::Critical => "critical",
+        srx_sys::RawThermalState::Unknown => "unknown",
+    }
+}
+
 fn cmd_doctor(
     json: bool,
     sarif: bool,
@@ -3303,6 +3322,9 @@ fn cmd_doctor(
                     "backdrop_mode": backdrop_mode.as_str(),
                     "cpu_cores": hw_probes.cpu_cores,
                     "total_ram_bytes": hw_probes.total_ram_bytes,
+                    "available_ram_bytes": hw_probes.available_ram_bytes,
+                    "power_state": raw_power_state_str(hw_probes.power_state),
+                    "thermal_state": raw_thermal_state_str(hw_probes.thermal_state),
                     "term_dumb": hw_probes.term_dumb,
                     "no_color": hw_probes.no_color,
                     "has_display": hw_probes.has_display,

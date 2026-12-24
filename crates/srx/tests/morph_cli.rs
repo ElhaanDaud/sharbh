@@ -30,6 +30,8 @@ fn doctor_json_reports_adaptive_fidelity_flags_and_env_override() -> Result<(), 
     assert_eq!(af["requested_profile"], "flat");
     assert_eq!(af["backdrop_mode"], "opaque");
     assert!(af["cpu_cores"].as_u64().is_some_and(|c| c >= 1));
+    assert!(af["power_state"].is_string());
+    assert!(af["thermal_state"].is_string());
     assert!(af["probe_health"]["remote"].is_string());
 
     let env_out = Command::new(SRX_BIN)

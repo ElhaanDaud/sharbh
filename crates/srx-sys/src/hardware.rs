@@ -114,6 +114,79 @@ pub fn classify_remote_env(
     RawRemoteState::Local
 }
 
+/// Parses macOS `vm_stat` output into approximate available RAM bytes (`free + inactive + speculative + purgeable`).
+pub fn parse_macos_vm_stat_available_bytes(raw: &str) -> Option<u64> {
+    let page_size = raw.lines().find_map(|line| {
+        let marker = "page size of ";
+        let start = line.find(marker)? + marker.len();
+        let rest = &line[start..];
+        let end = rest.find(" bytes")?;
+        rest[..end].trim().parse::<u64>().ok().filter(|&n| n > 0)
+    })?;
+    let mut pages = 0u64;
+    let mut matched = false;
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        let is_reclaimable = trimmed.starts_with("Pages free:")
+            || trimmed.starts_with("Pages inactive:")
+            || trimmed.starts_with("Pages speculative:")
+            || trimmed.starts_with("Pages purgeable:");
+        if !is_reclaimable {
+            continue;
+        }
+        if let Some((_, val)) = trimmed.split_once(':')
+            && let Ok(n) = val.trim().trim_end_matches('.').parse::<u64>()
+        {
+            pages = pages.saturating_add(n);
+            matched = true;
+        }
+    }
+    matched.then(|| pages.saturating_mul(page_size))
+}
+
+/// Parses macOS `pmset -g batt` and optional `pmset -g` output into power delivery state.
+pub fn parse_macos_pmset_power(
+    batt_out: &str,
+    settings_out: Option<&str>,
+) -> (RawPowerState, RawProbeStatus) {
+    if let Some(settings) = settings_out
+        && settings.lines().any(|line| {
+            let lower = line.to_ascii_lowercase();
+            lower.contains("lowpowermode")
+                && lower
+                    .split_whitespace()
+                    .last()
+                    .is_some_and(|tok| tok == "1")
+        })
+    {
+        return (RawPowerState::LowPower, RawProbeStatus::Live);
+    }
+    if batt_out.contains("'AC Power'") {
+        (RawPowerState::Ac, RawProbeStatus::Live)
+    } else if batt_out.contains("'Battery Power'") {
+        (RawPowerState::Battery, RawProbeStatus::Live)
+    } else {
+        (RawPowerState::Unknown, RawProbeStatus::Unsupported)
+    }
+}
+
+/// Parses macOS `pmset -g therm` output into thermal throttle state.
+pub fn parse_macos_pmset_thermal(raw: &str) -> (RawThermalState, RawProbeStatus) {
+    let pct = raw.lines().find_map(|line| {
+        let idx = line.find("CPU_Speed_Limit")?;
+        let (_, rhs) = line[idx..].split_once('=')?;
+        let token = rhs.split_whitespace().next()?;
+        token.parse::<u32>().ok()
+    });
+    match pct {
+        Some(p) if p >= 100 => (RawThermalState::Nominal, RawProbeStatus::Live),
+        Some(p) if p >= 80 => (RawThermalState::Fair, RawProbeStatus::Live),
+        Some(p) if p >= 50 => (RawThermalState::Serious, RawProbeStatus::Live),
+        Some(_) => (RawThermalState::Critical, RawProbeStatus::Live),
+        None => (RawThermalState::Unknown, RawProbeStatus::Unsupported),
+    }
+}
+
 /// Samples available safe OS probes without `unsafe` or GPU crate dependencies.
 pub fn detect_host_probes() -> RawHostProbes {
     let cpu_cores = std::thread::available_parallelism()
@@ -196,20 +269,54 @@ pub fn detect_host_probes() -> RawHostProbes {
                     .parse::<u64>()
                     .ok()
             });
-        let mem_status = if total.is_some() {
-            RawProbeStatus::Degraded
-        } else {
-            RawProbeStatus::Unsupported
+        let avail = std::process::Command::new("/usr/bin/vm_stat")
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .and_then(|out| {
+                parse_macos_vm_stat_available_bytes(&String::from_utf8_lossy(&out.stdout))
+            })
+            .map(|a| match total {
+                Some(t) => a.min(t),
+                None => a,
+            });
+        let mem_status = match (total, avail) {
+            (Some(_), Some(_)) => RawProbeStatus::Live,
+            (Some(_), None) | (None, Some(_)) => RawProbeStatus::Degraded,
+            (None, None) => RawProbeStatus::Unsupported,
         };
+        let batt_out = std::process::Command::new("/usr/bin/pmset")
+            .args(["-g", "batt"])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default();
+        let settings_out = std::process::Command::new("/usr/bin/pmset")
+            .args(["-g"])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+        let (power_state, power_status) =
+            parse_macos_pmset_power(&batt_out, settings_out.as_deref());
+        let therm_out = std::process::Command::new("/usr/bin/pmset")
+            .args(["-g", "therm"])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default();
+        let (thermal_state, thermal_status) = parse_macos_pmset_thermal(&therm_out);
         (
             total,
-            None,
+            avail,
             0,
             mem_status,
-            RawPowerState::Unknown,
-            RawProbeStatus::Unsupported,
-            RawThermalState::Unknown,
-            RawProbeStatus::Unsupported,
+            power_state,
+            power_status,
+            thermal_state,
+            thermal_status,
             !matches!(remote_state, RawRemoteState::Ssh),
         )
     };
@@ -373,5 +480,73 @@ mod tests {
         let probes = detect_host_probes();
         assert!(probes.cpu_cores >= 1);
         assert_eq!(probes.remote_status, RawProbeStatus::Live);
+    }
+
+    #[test]
+    fn parse_macos_vm_stat_available_bytes_handles_apple_silicon_and_invalid_input() {
+        let sample = "\
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                     8908.
+Pages active:                                 464332.
+Pages inactive:                               460567.
+Pages speculative:                              1981.
+Pages purgeable:                                 240.
+";
+        let expected = (8908 + 460567 + 1981 + 240) * 16384;
+        assert_eq!(parse_macos_vm_stat_available_bytes(sample), Some(expected));
+        assert_eq!(parse_macos_vm_stat_available_bytes("no header here"), None);
+        assert_eq!(
+            parse_macos_vm_stat_available_bytes("(page size of 16384 bytes)\nPages wired: 10.\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn parse_macos_pmset_power_handles_ac_battery_low_power_and_unknown() {
+        assert_eq!(
+            parse_macos_pmset_power("Now drawing from 'AC Power'", None),
+            (RawPowerState::Ac, RawProbeStatus::Live)
+        );
+        assert_eq!(
+            parse_macos_pmset_power("Now drawing from 'Battery Power'", None),
+            (RawPowerState::Battery, RawProbeStatus::Live)
+        );
+        assert_eq!(
+            parse_macos_pmset_power(
+                "Now drawing from 'AC Power'",
+                Some(" lowpowermode         1\n")
+            ),
+            (RawPowerState::LowPower, RawProbeStatus::Live)
+        );
+        assert_eq!(
+            parse_macos_pmset_power("", Some(" lowpowermode         0\n")),
+            (RawPowerState::Unknown, RawProbeStatus::Unsupported)
+        );
+    }
+
+    #[test]
+    fn parse_macos_pmset_thermal_maps_limits_and_fails_closed() {
+        assert_eq!(
+            parse_macos_pmset_thermal("CPU_Speed_Limit = 100"),
+            (RawThermalState::Nominal, RawProbeStatus::Live)
+        );
+        assert_eq!(
+            parse_macos_pmset_thermal("CPU_Speed_Limit = 85"),
+            (RawThermalState::Fair, RawProbeStatus::Live)
+        );
+        assert_eq!(
+            parse_macos_pmset_thermal("CPU_Speed_Limit = 60"),
+            (RawThermalState::Serious, RawProbeStatus::Live)
+        );
+        assert_eq!(
+            parse_macos_pmset_thermal("CPU_Speed_Limit = 35"),
+            (RawThermalState::Critical, RawProbeStatus::Live)
+        );
+        assert_eq!(
+            parse_macos_pmset_thermal(
+                "Error:Failed to get thermal warning level with error code 0xe00002bc"
+            ),
+            (RawThermalState::Unknown, RawProbeStatus::Unsupported)
+        );
     }
 }
