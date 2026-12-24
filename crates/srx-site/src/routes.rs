@@ -1626,7 +1626,6 @@ pub(crate) fn guide_eyebrow(slug: &str) -> Option<&'static str> {
         "faq" => Some("Guide &middot; Enterprise FAQ"),
         "pilot" => Some("Guide &middot; Pilot Kit"),
         "mesh" => Some("Guide &middot; Compute Mesh"),
-        "identity" => Some("Guide &middot; Identity &amp; Sync"),
         "narrative" => Some("Guide &middot; Narrative Playbook"),
         "pitch" => Some("Guide &middot; Pitch Deck"),
         "sublime" => Some("Guide &middot; Sublime Parity"),
