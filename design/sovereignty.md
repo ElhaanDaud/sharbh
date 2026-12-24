@@ -1,25 +1,25 @@
 # Sharbh, Shulni, and Prangri Sovereignty: Hostile-Takeover and Copyright-Claim Defense
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-23
+* **Date:** 2026-12-24
 * **Version:** `0.0.1`
-* **Status:** Accepted (`ADR-0019`, `0.0.1` Minimal Viable Defense Set)
+* **Status:** Accepted (`ADR-0019`, `0.0.1` Minimal Viable Defense Set + Centralized CI Hub)
 * **Snapshot:** `origin/main` at `5c92a449`
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Icon System](./icons.md) | [Two-Track Architecture](./shulini.md) | [Core Principles](../principles/README.md) | [P-01 Clean-Room](../principles/cleanroom.md) | [P-05 Provenance](../principles/provenance.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
-> **Adoption Notice:** Sole `Apache-2.0` (`shulni/crates/sn-base` under `Apache-2.0 WITH LLVM-exception`) and DCO-only (`Signed-off-by:`) governance are accepted via [ADR-0019](../adr/0019-licensing.md). `deny.toml` enforces `all-features = true` across all five `SharbhDev` repositories.
+> **Adoption Notice:** Sole `Apache-2.0` (`shulni/crates/sn-base` under `Apache-2.0 WITH LLVM-exception`) and DCO-only (`Signed-off-by:`) governance are accepted via [ADR-0019](../adr/0019-licensing.md). All nine `SharbhDev` public repositories (`sharbh`, `shulni`, `prangri`, `gateway`, `hub`, `catalog`, `.github`, `homebrew-tap`, `scoop-bucket`) enforce sole `Apache-2.0` and run `SharbhDev/.github` `reusable-provenance.yml` plus daily `org-parity-audit.yml`. `deny.toml` enforces `all-features = true` across all five Rust repositories.
 
 ---
 
 ## Overview
 
-This document defines a phased defense against hostile takeovers, license disputes, and copyright or patent claims. It covers `SharbhDev/sharbh` (Track A Rust Agentic Development Environment, `ADE`), `SharbhDev/shulni` (`Shulni` `.sn` language), `SharbhDev/prangri` (`Prangri` low-memory GUI wing), and sibling repositories `SharbhDev/hub` and `SharbhDev/gateway` ([ADR-0014](../adr/0014-platforms.md)).
+This document defines a phased defense against hostile takeovers, license disputes, and copyright or patent claims. It covers `SharbhDev/sharbh` (Track A Rust Agentic Development Environment, `ADE`), `SharbhDev/shulni` (`Shulni` `.sn` language), `SharbhDev/prangri` (`Prangri` low-memory GUI wing), and sibling repositories `SharbhDev/hub`, `SharbhDev/gateway`, and `SharbhDev/catalog` ([ADR-0014](../adr/0014-platforms.md)).
 
 To match solo-founder execution at `0.0.1`, the architecture splits into two tiers:
 
-* **Minimal Viable Defense Set (`0.0.1`):** Evict `zed` (`GPL-3.0`) and permissive rival submodules (`opencode`, `orca`, `rscode`). Keep `{shulni, prangri, gateway, hub}` over HTTPS. Resolve the core license decision (`Apache-2.0` cutover vs. `MIT`). Fix live fail-open bugs in hooks, `Refinery` promotion, and CI workflows. Adopt one declarative `REUSE.toml` and standalone `cargo-deny --all-features`. Add `Apache-2.0` Section 4(b) modification notices on vendored and adapted files. Protect accounts with two FIDO2 hardware keys, DNSSEC, registrar lock, and offline `git bundle` backups.
-* **Deferred Controls (`v0.1.0+`):** `SharbhDev/.github` reusable CI hub, `crates.io` OIDC Trusted Publishing, short-lived GitHub App tap tokens, `cleanroom.rs` negative-hash scanning, multi-party custody, Steward-Owned Purpose Trust formation, and global trademark filings.
+* **Minimal Viable Defense Set (`0.0.1`):** Evict `zed` (`GPL-3.0`) and permissive rival submodules (`opencode`, `orca`, `rscode`). Keep `{shulni, prangri, gateway, hub, catalog}` over HTTPS. Standardize all nine public repositories on sole `Apache-2.0` (`sn-base` `LLVM-exception`) and `DCO` 1.1. Fix live fail-open bugs in hooks, `Refinery` promotion, and CI workflows. Adopt one declarative `REUSE.toml`, standalone `cargo-deny --all-features`, and the `SharbhDev/.github` reusable CI hub (`reusable-provenance.yml` and daily `org-parity-audit.yml`). Add `Apache-2.0` Section 4(b) modification notices on vendored and adapted files. Protect accounts with two FIDO2 hardware keys, DNSSEC, registrar lock, and offline `git bundle` backups.
+* **Deferred Controls (`v0.1.0+`):** `crates.io` OIDC Trusted Publishing, short-lived GitHub App tap tokens, `cleanroom.rs` negative-hash scanning, multi-party custody, Steward-Owned Purpose Trust formation, and global trademark filings.
 
 ### Document Scope Split
 
@@ -60,7 +60,7 @@ Audit snapshot of `origin/main` at `5c92a449` (plus earlier history audit at `c7
 
 ## Goals
 
-* **Clean submodule wall (`0.0.1`):** Evict `zed` (`GPL-3.0`) immediately and remove `opencode`, `orca`, and `rscode` for hygiene. Retain `{shulni, prangri, gateway, hub}` over HTTPS and enforce a four-repository allowlist.
+* **Clean submodule wall (`0.0.1`):** Evict `zed` (`GPL-3.0`) immediately and remove `opencode`, `orca`, and `rscode` for hygiene. Retain `{shulni, prangri, gateway, hub, catalog}` over HTTPS and enforce a five-repository allowlist.
 * **Accurate attribution and `vendor/` safety (`0.0.1`):** Add `Apache-2.0` Section 4(b) modification notices to patched `vendor/` and adapted `srx-editor` files. Set `publish = false` on both vendored manifests. Trim `NOTICE` to legal attributions only.
 * **Unified license cutover (`0.0.1`):** Reconcile all workspace docs, ADRs, and crates onto sole `Apache-2.0` (`sn-base` under `Apache-2.0 WITH LLVM-exception`) or record explicit `MIT` exceptions before any external contributor lands (`OQ-S6`).
 * **Two authoritative license gates (`0.0.1`):** Use one declarative root `REUSE.toml` (explicit globs, no `**` catch-all) with `reuse lint` for files and assets, plus `cargo-deny --all-features` (root and excluded crates) in a standalone blocking job. Keep `track-b-sn` non-blocking per [ADR-0009](../adr/0009-shulini.md).
@@ -87,12 +87,12 @@ Audit snapshot of `origin/main` at `5c92a449` (plus earlier history audit at `c7
 
 ## Open Questions
 
-* **`OQ-S1` (Closed — Sibling Repository History Audits):** Audited on `2026-12-23`; zero external third-party human contributors found across `gateway` (`c673bb25`), `hub` (`a0826663`), `shulni` (`fce11051`, 1 founding commit `8abe6a2` by `sarvex@ethara.ai`), and `prangri` (`7d145bcf`, 1 founding commit `6ccb536` by `sarvex@ethara.ai`). All four sibling repos cut over to sole `Apache-2.0` (`sn-base` `LLVM-exception`).
+* **`OQ-S1` (Closed — Sibling Repository History Audits):** Audited on `2026-12-23`; zero external third-party human contributors found across `gateway` (`c673bb25`), `hub` (`a0826663`), `shulni` (`fce11051`, 1 founding commit `8abe6a2` by `sarvex@ethara.ai`), and `prangri` (`7d145bcf`, 1 founding commit `6ccb536` by `sarvex@ethara.ai`). `SharbhDev/catalog` also carries zero external third-party human contributors and meets 10-file plus ruleset parity (`ad26778e`). All public repositories cut over to sole `Apache-2.0` (`sn-base` `LLVM-exception`).
 * **`OQ-S2` (Closed — Sequential ADR Numbering):** `adr/0015-plugin.md` and `adr/0016-blobs.md` occupy slots `0015`–`0018` on `origin/main`. Licensing ADR landed as [ADR-0019](../adr/0019-licensing.md), and the future commercial ADR shifts to `adr/0020-commercial.md`.
 * **`OQ-S3` (Open — Legal Counsel Track):** Obtain jurisdiction-specific counsel review for: (a) written employer IP carve-out or waiver for `25aefaa0`, `adb75978`, `8abe6a2`, and `6ccb536`, (b) `SRX` clearance against Juniper Networks plus India Trade Marks Act Section 9(2)(b) screening on `Sharbh`/`Shulni`/`Prangri`, and (c) `v0.1.0` Steward-Owned Purpose Trust or Golden-Share charter text.
 * **`OQ-S4` (Closed — `[patch.crates-io]` Binary-Only Isolation):** `srx-ui` (`StranglerSeam`, [ADR-0001](../adr/0001-ui.md), `P-12`) and `srx-drive` (dev/CI harness) set `publish = false` and stay excluded from `.github/workflows/release.yml`, keeping `vendor/gpui_platform_apple` and `vendor/zed-font-kit` off `crates.io`.
-* **`OQ-S5` (Closed — Sibling & `srx-font`/`srx-icons`/`srx-arcade` License Scope):** All `SharbhDev` public OSS repositories and crates (`sharbh`, `shulni` with `sn-base` `LLVM-exception`, `prangri`, `gateway`, `hub`, `srx-font`, `srx-icons`, `srx-arcade`, `srx-arcade-sys`) switched to sole `Apache-2.0`. [business.md](./business.md) Enterprise MSA value shifts to indemnity, warranty, SLA, and escrow.
-* **`OQ-S6` (Closed — Canonical Crate Count Reconciliation):** Reconciled in [ADR-0019](../adr/0019-licensing.md) (`38 + 3 + 0 + 3 = 44` workspace members plus `11` excluded first-party crates).
+* **`OQ-S5` (Closed — Sibling & `srx-font`/`srx-icons`/`srx-arcade` License Scope):** All nine `SharbhDev` public repositories and crates (`sharbh`, `shulni` with `sn-base` `LLVM-exception`, `prangri`, `gateway`, `hub`, `catalog`, `.github`, `homebrew-tap`, `scoop-bucket`, `srx-font`, `srx-icons`, `srx-arcade`, `srx-arcade-sys`) switched to sole `Apache-2.0`. [business.md](./business.md) Enterprise MSA value shifts to indemnity, warranty, SLA, and escrow.
+* **`OQ-S6` (Closed — Canonical Crate Count Reconciliation):** Reconciled in [ADR-0019](../adr/0019-licensing.md) (`38 + 3 + 0 + 3 = 44` workspace members plus `12` excluded first-party crates, including `srx-pitch`).
 * **`OQ-S7` (Closed — Merge History & `dependabot[bot]` Policy):** Flat linear history on `main` with local maintainer SSH-signed commits; maintainers rebase and sign occasional `dependabot[bot]` PRs locally without `web-flow`.
 
 ---
@@ -213,7 +213,7 @@ GitHub Organizations, DNS registrars, and `crates.io` lack native cryptographic 
 
 * **Urgent copyleft eviction:** Remove `zed` (`GPL-3.0`) immediately from `.gitmodules`, `.git/config`, `.git/modules/zed`, and the working directory.
 * **Permissive hygiene eviction:** Remove `rscode`, `opencode`, and `orca` from `.gitmodules`, `.git/config`, and `.git/modules/` so external trees stay outside `SharbhDev` workspaces.
-* **Four-repo allowlist:** Convert `shulni`, `prangri`, `gateway`, and `hub` in `.gitmodules` to public HTTPS URLs (`https://github.com/SharbhDev/{shulni,prangri,gateway,hub}.git`). Fail CI and `validate.rs` on any other submodule URL, path, or unlisted nested `.git` directory.
+* **Five-repo allowlist:** Convert `shulni`, `prangri`, `gateway`, `hub`, and `catalog` in `.gitmodules` to public HTTPS URLs (`https://github.com/SharbhDev/{shulni,prangri,gateway,hub,catalog}.git`). Fail CI and `validate.rs` on any other submodule URL, path, or unlisted nested `.git` directory.
 * **Founding identity remediation:** After confirming a clean working tree (`git status --short`), discard unpushed local `ff8a9fa7` via `git fetch origin && git reset --hard origin/main`. Keep pushed `25aefaa0` and `adb75978` intact to avoid evidence spoliation. Record one public provenance note referencing the offline `OQ-S3` waiver item. Keep personal development air-gapped from employer hardware, networks, and paid AI accounts.
 
 ### 4. Hooks, `Refinery` Isolation, and Workflow Hardening
@@ -360,7 +360,7 @@ Commercial `SWOT`, `Competitive Positioning and TCO`, `Jobs-to-be-Done`, and `GT
 
 ## Future Improvements
 
-* **`SharbhDev/.github` centralized CI hub:** Promote reusable `provenance.yml` and cross-repo parity checks once `shulni`, `prangri`, `gateway`, and `hub` histories pass `OQ-S1`.
+* **`SharbhDev/.github` centralized CI hub (Shipped):** `reusable-provenance.yml` (`60f94c3b`) runs across all nine public repositories. Daily `org-parity-audit.yml` verifies license, 10 required files, `REUSE.toml` globs, and 40-char SHA pins (`9/9 PASS`).
 * **CI-only keyed-HMAC negative-hash check:** Evaluate a blind CI service with minimum non-boilerplate span threshold `k`, `P-04` two-halves calibration, and opaque ticket responses (zero rival text in repos) plus `DSSE` context receipts.
 * **`v0.1.0` OIDC Trusted Publishing and tap automation:** Bootstrap initial `crates.io` crate records safely, then bind OIDC (`id-token: write`) and replace static `HOMEBREW_TAP_TOKEN`/`SCOOP_BUCKET_TOKEN` with short-lived GitHub App tokens.
 * **`v0.1.0` Steward-Owned Purpose Trust:** Form the anti-capture brand entity and transition to `>= 5` vetted Core Maintainers with employer-acquisition recusal, funding disclosures, and removal votes.
