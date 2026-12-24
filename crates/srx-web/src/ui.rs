@@ -15,7 +15,7 @@ use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
 use srx_icons::{FileTint, OpticalSize, resolve_file_icon};
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvFocusProfile, TvSanitizedView, canonical_wallboard_grid};
 use srx_kit::{
-    AirgapSurfaceView, DiffHunkRisk, ProximitySurfaceView, classify_hunk_risk,
+    AirgapSurfaceView, DiffHunkRisk, MeshBannerState, ProximitySurfaceView, classify_hunk_risk,
     format_ambient_usage_badge,
 };
 use srx_policy::PolicyDecision;
@@ -1005,6 +1005,65 @@ pub fn render_posture_badges_html(
         ));
     }
     out
+}
+
+/// Renders a read-only compute-mesh status badge, suppressed under `AirgapLocal`.
+pub fn render_mesh_status_badge_html(egress: EgressTier, banner: &MeshBannerState) -> String {
+    if egress == EgressTier::AirgapLocal {
+        return String::new();
+    }
+    let Some(label) = banner.badge_label() else {
+        return String::new();
+    };
+    let cls = if banner.is_alert() {
+        "badge-warn"
+    } else {
+        "badge-info"
+    };
+    format!(
+        "<span class=\"badge {cls}\">{}</span>",
+        html_escape(&label)
+    )
+}
+
+/// Renders a read-only compute-mesh disclosure card (zero `<form>`, zero `<script>`).
+pub fn render_mesh_status_card_html(egress: EgressTier, banner: &MeshBannerState) -> String {
+    if egress == EgressTier::AirgapLocal || (!banner.enabled && banner.hold_reason.is_none()) {
+        return String::new();
+    }
+    let badge = banner
+        .badge_label()
+        .unwrap_or_else(|| "MESH:ACTIVE".to_owned());
+    let peers_list = if banner.peers.is_empty() {
+        "none".to_owned()
+    } else {
+        banner
+            .peers
+            .iter()
+            .map(|p| html_escape(&p.peer_short_id))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let hold_text = match banner.hold_reason {
+        Some(reason) => format!("{reason:?}"),
+        None if banner.paused_until_ns.is_some() => "paused".to_owned(),
+        None => "nominal".to_owned(),
+    };
+    format!(
+        "<div class=\"card card-spacer\">\
+<h2>Compute &amp; Inference Mesh ({badge})</h2>\
+<dl class=\"kv\">\
+<dt>paired_peers</dt><dd>{peer_count}</dd>\
+<dt>peers</dt><dd>{peers_list}</dd>\
+<dt>state</dt><dd>{hold_text}</dd>\
+<dt>inspect</dt><dd><code>srx mesh status</code></dd>\
+</dl>\
+</div>\n",
+        badge = html_escape(&badge),
+        peer_count = banner.peers.len(),
+        peers_list = peers_list,
+        hold_text = html_escape(&hold_text),
+    )
 }
 
 /// Renders a read-only proximity disclosure card when proximity radio is active outside `AirgapLocal`.
@@ -4979,6 +5038,34 @@ diff --git a/policies/auth.cedar b/policies/auth.cedar
         assert!(active_card.contains("srx bundle export --change &lt;id&gt;"));
         assert!(!active_card.contains("<form"));
         assert!(!active_card.contains("<script"));
+    }
+
+    #[test]
+    fn mesh_status_badge_and_card_obey_airgap_override_and_escape_html() {
+        let banner = srx_kit::MeshBannerState {
+            enabled: true,
+            paused_until_ns: None,
+            hold_reason: None,
+            peers: vec![srx_kit::MeshPeerBadge {
+                peer_short_id: "<script>alert(1)</script>".to_owned(),
+                trust_tier: srx_proto::MeshTrustTier::PersonalFleet,
+                online: true,
+                active_device: Some("mesh".to_owned()),
+            }],
+        };
+
+        assert!(render_mesh_status_badge_html(EgressTier::AirgapLocal, &banner).is_empty());
+        assert!(render_mesh_status_card_html(EgressTier::AirgapLocal, &banner).is_empty());
+
+        let badge = render_mesh_status_badge_html(EgressTier::LanVpnMesh, &banner);
+        assert!(badge.contains("MESH:1P"));
+        assert!(badge.contains("badge-info"));
+
+        let card = render_mesh_status_card_html(EgressTier::LanVpnMesh, &banner);
+        assert!(card.contains("Compute &amp; Inference Mesh (MESH:1P)"));
+        assert!(card.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(!card.contains("<script"));
+        assert!(!card.contains("<form"));
     }
 
     #[test]

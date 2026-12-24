@@ -4,7 +4,9 @@
 
 use crate::error::WebError;
 use serde::Serialize;
-use srx_kit::{AirgapSurfaceView, ProximitySurfaceView};
+use srx_kit::{
+    AirgapSurfaceView, MeshBannerState, MeshPeerBadge, MeshUiIntent, ProximitySurfaceView,
+};
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
     AntigravitySettingsDto, AntigravitySettingsUpdateReq, ApprovalDecideReq, AuthAccountSummaryDto,
@@ -14,17 +16,18 @@ use srx_proto::{
     ChatInboxCancelReq, ChatPromptReq, ChatPromptResp, ChatRevertReq, ChatRevertResp,
     ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionExportResp, ChatSessionIdReq,
     ChatSessionMoveReq, ChatSessionRecord, CustomizationEntryDto, CustomizationListResp,
-    DiffCommentAddReq, DiffCommentListReq, DiffCommentRecord, GateRecord, GateResolveReq,
-    GateResolveResp, IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
-    LiveSessionInfo, LoopStartRequest, LoopStartResponse, MachineManageReq, MachineRecord,
-    McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp,
-    McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp, PairApproveReq,
-    PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PinSyncReq,
-    PinSyncResp, PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
-    RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq,
-    ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq, SessionForkResp,
-    SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentDto,
-    SubagentKillReq, SubagentKillResp, SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
+    DiffCommentAddReq, DiffCommentListReq, DiffCommentRecord, EgressTier, GateRecord,
+    GateResolveReq, GateResolveResp, HoldReason, IndexStatusResp, LearnApplyReq, LearnApplyResp,
+    LearnDraftReq, LearnDraftResp, LiveSessionInfo, LoopStartRequest, LoopStartResponse,
+    MachineManageReq, MachineRecord, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq,
+    McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp,
+    McpStatusResp, MeshTrustTier, PairApproveReq, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
+    PendingApprovalRecord, PinSyncReq, PinSyncResp, PlanGetResponse, PlanListResponse,
+    PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
+    RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
+    SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionSpawnReq, SessionWriteReq, SubagentDto, SubagentKillReq, SubagentKillResp,
+    SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
     SwarmEventSubscribeRequest, SwarmPushEvent, ThreadArchiveReq, ThreadCheckpointCreateReq,
     ThreadCheckpointListReq, ThreadCheckpointRecord, ThreadCheckpointRevertReq,
     ThreadCheckpointRevertResp, ThreadCreateReq, ThreadHandoffReq, ThreadHandoffResp,
@@ -367,6 +370,9 @@ fn validate_write_req(req: &SessionWriteReq) -> Result<(), WebError> {
     Ok(())
 }
 
+/// Maximum donor pause duration accepted by mesh intent RPCs (`24 h`).
+pub const MAX_MESH_PAUSE_SECS: u64 = 86_400;
+
 /// Live control-plane snapshot fetched from `srxd` over `client.sock`.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DaemonSnapshot {
@@ -410,6 +416,7 @@ pub struct DaemonSnapshot {
     pub auth_accounts: Vec<AuthAccountSummaryDto>,
     pub airgap_view: AirgapSurfaceView,
     pub proximity_view: ProximitySurfaceView,
+    pub mesh_banner: MeshBannerState,
 }
 
 fn is_forbidden_web_glob(glob: &str) -> bool {
@@ -1413,6 +1420,7 @@ mod unix {
             auth_accounts,
             airgap_view,
             proximity_view,
+            mesh_banner: super::MeshBannerState::disabled(),
         }
     }
 
@@ -1611,6 +1619,87 @@ mod unix {
         let body = serde_json::to_vec(req)
             .map_err(|e| WebError::BadRequest(format!("Invalid approval payload: {e}")))?;
         call_json(&mut client, CMD_APPROVAL_DECIDE, &body)
+    }
+
+    pub fn query_mesh_banner(state_dir: &Path) -> Result<super::MeshBannerState, WebError> {
+        let mut client = connect(state_dir)?;
+        let status: serde_json::Value = call_json(&mut client, rpc_kind::CMD_MESH_STATUS, &[])?;
+        let mut peers_client = connect(state_dir)?;
+        let peers_val: serde_json::Value =
+            call_json(&mut peers_client, rpc_kind::CMD_MESH_LIST_PEERS, &[])?;
+
+        let enabled = status
+            .get("enabled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let paused_until_ns = status
+            .get("paused_until_ns")
+            .and_then(serde_json::Value::as_i64);
+        let hold_reason = status
+            .get("hold_reason")
+            .and_then(|v| serde_json::from_value::<super::HoldReason>(v.clone()).ok());
+
+        let mut peers = Vec::new();
+        if let Some(arr) = peers_val
+            .get("peers")
+            .and_then(serde_json::Value::as_array)
+        {
+            for p in arr.iter().take(MAX_DAEMON_ITEMS) {
+                let raw_short = p
+                    .get("peer_short_id")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("unknown");
+                let tier = match p.get("trust_tier").and_then(serde_json::Value::as_u64) {
+                    Some(2) => super::MeshTrustTier::TeamPeer,
+                    _ => super::MeshTrustTier::PersonalFleet,
+                };
+                let online = p
+                    .get("online")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                let active_device = p
+                    .get("active_device")
+                    .and_then(serde_json::Value::as_str)
+                    .map(|d| sanitize_inline_label(d, 64));
+                peers.push(super::MeshPeerBadge {
+                    peer_short_id: sanitize_inline_label(raw_short, 64),
+                    trust_tier: tier,
+                    online,
+                    active_device,
+                });
+            }
+        }
+        Ok(super::MeshBannerState {
+            enabled,
+            paused_until_ns,
+            hold_reason,
+            peers,
+        })
+    }
+
+    pub fn dispatch_mesh_intent(
+        state_dir: &Path,
+        intent: &super::MeshUiIntent,
+    ) -> Result<serde_json::Value, WebError> {
+        let mut client = connect(state_dir)?;
+        match *intent {
+            super::MeshUiIntent::EnableMesh => {
+                call_json(&mut client, rpc_kind::CMD_MESH_ENABLE, &[])
+            }
+            super::MeshUiIntent::PauseDonor { duration_secs } => {
+                let body = serde_json::to_vec(&serde_json::json!({
+                    "duration_secs": duration_secs,
+                }))
+                .map_err(|e| WebError::BadRequest(format!("Invalid mesh pause payload: {e}")))?;
+                call_json(&mut client, rpc_kind::CMD_MESH_PAUSE, &body)
+            }
+            super::MeshUiIntent::CancelHold => {
+                call_json(&mut client, rpc_kind::CMD_MESH_EVICT, &[])
+            }
+            super::MeshUiIntent::RetryOnMesh | super::MeshUiIntent::RunLocalFallback => {
+                call_json(&mut client, rpc_kind::CMD_MESH_STATUS, &[])
+            }
+        }
     }
 
     pub fn update_run(state_dir: &Path, req: &RunUpdateReq) -> Result<RunRecord, WebError> {
@@ -2919,6 +3008,62 @@ pub fn query_daemon_snapshot(state_dir: Option<&Path>) -> DaemonSnapshot {
             status_message: "Local Unix IPC unavailable on this target.".to_owned(),
             ..DaemonSnapshot::default()
         }
+    }
+}
+
+/// Validates bounds on a [`MeshUiIntent`] before forwarding to `srxd`.
+pub fn validate_mesh_intent(intent: &MeshUiIntent) -> Result<(), WebError> {
+    if let MeshUiIntent::PauseDonor { duration_secs } = *intent
+        && (duration_secs == 0 || duration_secs > MAX_MESH_PAUSE_SECS)
+    {
+        return Err(WebError::BadRequest(format!(
+            "Pause duration must be 1..={MAX_MESH_PAUSE_SECS} seconds."
+        )));
+    }
+    Ok(())
+}
+
+/// Queries live compute-mesh status and peer badges from `srxd`, failing closed under `AirgapLocal`.
+pub fn query_daemon_mesh_banner(
+    state_dir: &Path,
+    egress: EgressTier,
+) -> Result<MeshBannerState, WebError> {
+    if egress == EgressTier::AirgapLocal {
+        return Ok(MeshBannerState::for_airgap_override());
+    }
+    #[cfg(unix)]
+    {
+        unix::query_mesh_banner(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Ok(MeshBannerState::disabled())
+    }
+}
+
+/// Dispatches an Operator [`MeshUiIntent`] to `srxd`, failing closed under `AirgapLocal`.
+pub fn dispatch_daemon_mesh_intent(
+    state_dir: &Path,
+    egress: EgressTier,
+    intent: &MeshUiIntent,
+) -> Result<serde_json::Value, WebError> {
+    if egress == EgressTier::AirgapLocal {
+        return Err(WebError::Forbidden(
+            "Compute mesh is blocked under AirgapLocal.".to_owned(),
+        ));
+    }
+    validate_mesh_intent(intent)?;
+    #[cfg(unix)]
+    {
+        unix::dispatch_mesh_intent(state_dir, intent)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, intent);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
     }
 }
 
