@@ -2,7 +2,9 @@
 
 use crate::fonts::default_sidecar_font_dirs;
 use crate::gpui::assets::icon;
-use crate::gpui::tokens::{allows_elevation_shadow, chrome_border, rgba8};
+use crate::gpui::tokens::{
+    allows_elevation_shadow_for_intent, chrome_border, rgba8, zone1_accent_border, zone1_overlay_bg,
+};
 use crate::gpui_app::{DesktopTab, SettingsSection, SharbhDesktopView};
 use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -18,9 +20,11 @@ pub fn render_palette(
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
     let theme_id = view.shell.theme_id();
-    let chrome = view.shell.active_theme().chrome();
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
     let border = chrome_border(theme_id, chrome);
-    let shadows_allowed = allows_elevation_shadow(theme_id);
+    let intent = view.shell.active_effect_intent();
+    let shadows_allowed = allows_elevation_shadow_for_intent(theme_id, intent);
     let hc = theme_id.is_high_contrast();
     let pal_display = view.ime_state.display_with_preedit(&view.palette_query);
     let entries = view.filtered_palette_entries();
@@ -101,7 +105,7 @@ pub fn render_palette(
                 .flex_col()
                 .w(px(560.0))
                 .rounded_lg()
-                .bg(rgba8(chrome.bg_overlay))
+                .bg(zone1_overlay_bg(theme_id, spec, intent))
                 .when(hc, |el| el.border_2())
                 .when(!hc, |el| el.border_1())
                 .border_color(rgba8(border))
@@ -153,9 +157,11 @@ pub fn render_settings(
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
     let theme_id = view.shell.theme_id();
-    let chrome = view.shell.active_theme().chrome();
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
     let border = chrome_border(theme_id, chrome);
-    let shadows_allowed = allows_elevation_shadow(theme_id);
+    let intent = view.shell.active_effect_intent();
+    let shadows_allowed = allows_elevation_shadow_for_intent(theme_id, intent);
     let hc = theme_id.is_high_contrast();
     let sections: [(SettingsSection, &str); 10] = [
         (SettingsSection::Appearance, "Appearance"),
@@ -1914,7 +1920,7 @@ pub fn render_settings(
                 .w(px(680.0))
                 .h(px(440.0))
                 .rounded_lg()
-                .bg(rgba8(chrome.bg_overlay))
+                .bg(zone1_overlay_bg(theme_id, spec, intent))
                 .when(hc, |el| el.border_2())
                 .when(!hc, |el| el.border_1())
                 .border_color(rgba8(border))
@@ -2005,9 +2011,12 @@ pub fn render_morph_popover(
     view: &SharbhDesktopView,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
-    let chrome = view.shell.active_theme().chrome();
+    let spec = view.shell.active_theme();
+    let chrome = spec.chrome();
     let theme_id = view.shell.theme_id();
-    let border = chrome_border(theme_id, chrome);
+    let intent = view.shell.active_effect_intent();
+    let shadows_allowed = allows_elevation_shadow_for_intent(theme_id, intent);
+    let border = zone1_accent_border(theme_id, chrome, intent);
     let levels: [(&str, &str, bool, u8, Option<FidelityProfile>); 6] = [
         ("morph-pop-auto", "Auto", true, 100, None),
         (
@@ -2132,9 +2141,10 @@ pub fn render_morph_popover(
         .gap_2()
         .p_3()
         .rounded_lg()
-        .bg(rgba8(chrome.bg_overlay))
+        .bg(zone1_overlay_bg(theme_id, spec, intent))
         .border_1()
         .border_color(rgba8(border))
+        .when(shadows_allowed, |el| el.shadow_lg())
         .child(
             div()
                 .flex()

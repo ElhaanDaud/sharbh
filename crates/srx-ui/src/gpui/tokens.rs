@@ -4,7 +4,7 @@ use crate::fonts::{DesktopFontProfile, ResolvedFontProfile};
 use gpui::{Hsla, Rgba, SharedString};
 use srx_icons::FileTint;
 use srx_icons::theme::{ChromeTokens, Rgba8, SafetyCapsuleStyle, SyntaxTokens, ThemeId, ThemeSpec};
-use srx_kit::WorkspaceMode;
+pub use srx_kit::DensityProfile;
 
 /// 4 px spacing grid constants (`brand/DESIGN.md`).
 pub const SP_1: f32 = 4.0;
@@ -96,6 +96,46 @@ pub const fn allows_elevation_shadow(theme_id: ThemeId) -> bool {
     !theme_id.true_black_canvas()
 }
 
+/// Returns `true` only when both theme and active [`srx_kit::EffectIntent`] permit shadows.
+#[must_use]
+pub const fn allows_elevation_shadow_for_intent(
+    theme_id: ThemeId,
+    intent: srx_kit::EffectIntent,
+) -> bool {
+    allows_elevation_shadow(theme_id) && intent.shadow_enabled
+}
+
+/// Computes Zone-1 overlay background fill with linear-light WCAG scrim clamping.
+///
+/// Stays strictly opaque outside verified `F4` blur or on high-contrast/OLED themes.
+pub fn zone1_overlay_bg(
+    theme_id: ThemeId,
+    spec: &ThemeSpec,
+    intent: srx_kit::EffectIntent,
+) -> Rgba {
+    let base = spec.chrome().bg_overlay;
+    if !intent.blur_enabled || theme_id.is_high_contrast() || theme_id.true_black_canvas() {
+        return rgba8(base);
+    }
+    let alpha_f = srx_icons::theme::zone1_scrim_alpha_min(spec, 4.5);
+    let alpha_u8 = (alpha_f * 255.0).ceil().clamp(0.0, 255.0) as u8;
+    with_alpha(base, alpha_u8)
+}
+
+/// Highlights active Zone-1 popover frames in `F4 Full` without weakening `hc-*` borders.
+#[must_use]
+pub const fn zone1_accent_border(
+    theme_id: ThemeId,
+    chrome: &ChromeTokens,
+    intent: srx_kit::EffectIntent,
+) -> Rgba8 {
+    if matches!(intent.profile, srx_proto::FidelityProfile::Full) && !theme_id.is_high_contrast() {
+        chrome.accent_primary
+    } else {
+        chrome_border(theme_id, chrome)
+    }
+}
+
 /// Maps a non-alarm [`FileTint`] role onto [`SyntaxTokens`] (`INV-SURF-13`, zero alarm colors).
 #[must_use]
 pub const fn file_tint_color(tint: FileTint, syn: &SyntaxTokens) -> Rgba8 {
@@ -113,41 +153,5 @@ pub const fn file_tint_color(tint: FileTint, syn: &SyntaxTokens) -> Rgba8 {
         FileTint::Attribute => syn.attribute,
         FileTint::MacroCall => syn.macro_call,
         FileTint::Tag => syn.tag,
-    }
-}
-
-/// Spacing profile switching calmly between `ThreadFirst` cards and compact `IdeFull` chrome.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DensityProfile {
-    Spacious,
-    Compact,
-}
-
-impl DensityProfile {
-    /// Maps a [`WorkspaceMode`] onto its canonical density profile.
-    #[must_use]
-    pub const fn for_mode(mode: WorkspaceMode) -> Self {
-        match mode {
-            WorkspaceMode::ThreadFirst => Self::Spacious,
-            WorkspaceMode::IdeFull => Self::Compact,
-        }
-    }
-
-    /// Card inner padding aligned to the 4 px grid.
-    #[must_use]
-    pub const fn card_pad_px(self) -> f32 {
-        match self {
-            Self::Spacious => SP_3,
-            Self::Compact => SP_2,
-        }
-    }
-
-    /// Vertical gap between sibling sections aligned to the 4 px grid.
-    #[must_use]
-    pub const fn section_gap_px(self) -> f32 {
-        match self {
-            Self::Spacious => SP_3,
-            Self::Compact => SP_2,
-        }
     }
 }

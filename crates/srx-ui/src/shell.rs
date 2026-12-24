@@ -94,6 +94,7 @@ pub struct DesktopShell {
     pub morph_slider: MorphSliderState,
     pub host_snapshot: HostCapabilitySnapshot,
     pub last_ui_pressure: Option<UiPressurePush>,
+    last_effect_intent: EffectIntent,
     backend: Box<dyn SurfaceBackend>,
     parts: PartViewHost,
     focus_ring: FocusRegionRing,
@@ -141,7 +142,7 @@ impl DesktopShell {
         } else {
             TierRange::new(FidelityProfile::Flat, FidelityProfile::Full)
         };
-        let morph_engine = MorphPolicyEngine::new(tier_range);
+        let mut morph_engine = MorphPolicyEngine::new(tier_range);
         let startup_profile = morph_engine.active_profile();
         let startup_hz = (host_snapshot.display_refresh_mhz / 1_000).max(1);
         telemetry.record_morph_startup(MorphTransitionRecord {
@@ -155,10 +156,12 @@ impl DesktopShell {
             frames_missed_deadline: 0,
             timestamp_ms: 0,
         });
-        let morph_slider = MorphSliderState {
+        let mut morph_slider = MorphSliderState {
             active_profile: startup_profile,
             ..MorphSliderState::default()
         };
+        let last_effect_intent = morph_engine.evaluate(&host_snapshot, &morph_slider, &[], 0);
+        morph_slider.active_profile = last_effect_intent.profile;
         let layout = LayoutTree::new(1440);
         let parts = PartViewHost::for_layout(&layout, kiosk_tv);
         let focus_ring = FocusRegionRing::from_host(&parts);
@@ -191,6 +194,7 @@ impl DesktopShell {
             morph_slider,
             host_snapshot,
             last_ui_pressure: None,
+            last_effect_intent,
             backend,
             parts,
             focus_ring,
@@ -367,6 +371,11 @@ impl DesktopShell {
         )
     }
 
+    /// Returns the most recently evaluated adaptive fidelity [`EffectIntent`].
+    pub const fn active_effect_intent(&self) -> EffectIntent {
+        self.last_effect_intent
+    }
+
     /// Evaluates adaptive fidelity policy and drains new transitions into `SrxCapRing`.
     pub fn evaluate_morph(&mut self, now_ms: u64) -> EffectIntent {
         let pressure_event = self
@@ -386,6 +395,7 @@ impl DesktopShell {
             now_ms,
         );
         self.morph_slider.active_profile = intent.profile;
+        self.last_effect_intent = intent;
         for rec in self.morph_engine.drain_transitions() {
             self.telemetry.record_morph_transition(rec);
         }

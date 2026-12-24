@@ -201,7 +201,8 @@ pub fn file_icon(
 mod tests {
     use super::*;
     use crate::gpui::tokens::{
-        allows_elevation_shadow, chrome_border, file_tint_color, pane_border,
+        allows_elevation_shadow, allows_elevation_shadow_for_intent, chrome_border,
+        file_tint_color, pane_border, zone1_accent_border, zone1_overlay_bg,
     };
     use srx_icons::FileTint;
     use srx_icons::theme::{ThemeId, spec_for};
@@ -303,6 +304,71 @@ mod tests {
         );
         assert!(!allows_elevation_shadow(ThemeId::ShunyaDark));
         assert!(allows_elevation_shadow(ThemeId::SharbhDark));
+    }
+
+    #[test]
+    fn morph_effect_intent_gates_shadows_and_zone1_linear_scrim() {
+        let flat = srx_kit::EffectIntent {
+            profile: srx_proto::FidelityProfile::Flat,
+            effect_mix_bps: 0,
+            blur_enabled: false,
+            shadow_enabled: false,
+            motion_horizon_ms: 0,
+            shader_pass: srx_kit::ShaderPassId::None,
+        };
+        let balanced = srx_kit::EffectIntent {
+            profile: srx_proto::FidelityProfile::Balanced,
+            effect_mix_bps: 5_000,
+            blur_enabled: false,
+            shadow_enabled: true,
+            motion_horizon_ms: 250,
+            shader_pass: srx_kit::ShaderPassId::None,
+        };
+        let full_blur = srx_kit::EffectIntent {
+            profile: srx_proto::FidelityProfile::Full,
+            effect_mix_bps: 10_000,
+            blur_enabled: true,
+            shadow_enabled: true,
+            motion_horizon_ms: 250,
+            shader_pass: srx_kit::ShaderPassId::None,
+        };
+
+        assert!(!allows_elevation_shadow_for_intent(
+            ThemeId::SharbhDark,
+            flat
+        ));
+        assert!(allows_elevation_shadow_for_intent(
+            ThemeId::SharbhDark,
+            balanced
+        ));
+        assert!(!allows_elevation_shadow_for_intent(
+            ThemeId::ShunyaDark,
+            full_blur
+        ));
+
+        let dark_spec = spec_for(ThemeId::SharbhDark, false);
+        let hc_spec = spec_for(ThemeId::HcDark, false);
+        let oled_spec = spec_for(ThemeId::ShunyaDark, false);
+        assert_eq!(
+            zone1_overlay_bg(ThemeId::SharbhDark, dark_spec, balanced).a,
+            1.0
+        );
+        assert_eq!(zone1_overlay_bg(ThemeId::HcDark, hc_spec, full_blur).a, 1.0);
+        assert_eq!(
+            zone1_overlay_bg(ThemeId::ShunyaDark, oled_spec, full_blur).a,
+            1.0
+        );
+        let blur_bg = zone1_overlay_bg(ThemeId::SharbhDark, dark_spec, full_blur);
+        assert!((0.70..=1.0).contains(&blur_bg.a), "alpha={}", blur_bg.a);
+
+        assert_eq!(
+            zone1_accent_border(ThemeId::SharbhDark, dark_spec.chrome(), full_blur),
+            dark_spec.chrome().accent_primary
+        );
+        assert_eq!(
+            zone1_accent_border(ThemeId::HcDark, hc_spec.chrome(), full_blur),
+            hc_spec.chrome().border_default
+        );
     }
 
     #[test]
