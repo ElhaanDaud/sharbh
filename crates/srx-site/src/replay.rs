@@ -120,9 +120,17 @@ function validateSummaryObj(obj) {
   return obj;
 }
 
+function clearVerifiedState() {
+  lastVerified = null;
+  el("replay-export-svg-btn").disabled = true;
+  el("replay-link-btn").disabled = true;
+  el("replay-link-out").textContent = "";
+}
+
 function inspectHashFragment() {
   const h = window.location.hash || "";
   if (!h.startsWith("#v1=")) return false;
+  clearVerifiedState();
   if (h.length > MAX_FRAG) {
     setStatus("danger", "INVALID FRAGMENT");
     setOutput(["Rejected #v1= summary fragment: exceeds 2,048-byte cap."]);
@@ -198,7 +206,7 @@ function buildSummaryLink() {
     setStatus("danger", "SUMMARY TOO LARGE");
     return;
   }
-  window.location.hash = frag;
+  history.replaceState(null, "", window.location.pathname + frag);
   const out = el("replay-link-out");
   out.textContent = "Unverified summary fragment built (share only with the DSSE bundle): " + window.location.href;
 }
@@ -367,6 +375,14 @@ el("replay-reset-btn").addEventListener("click", () => {
 if (!inspectHashFragment()) {
   setStatus("info", "READY (NO FILES LOADED)");
 }
+
+window.addEventListener("hashchange", () => {
+  if (!inspectHashFragment()) {
+    clearVerifiedState();
+    setStatus("info", "READY (NO FILES LOADED)");
+    setOutput(["Select local audit.dsse.json (plus optional verifying-key.hex and receipt.json). Nothing leaves your browser."]);
+  }
+});
 "##;
 
 /// Writes `assets/replay/verify.js` at build time and returns its `SHA-256` SRI hash.
@@ -436,6 +452,8 @@ mod tests {
         assert!(REPLAY_VERIFY_JS.contains("DSSEv1 "));
         assert!(REPLAY_VERIFY_JS.contains("Ed25519"));
         assert!(REPLAY_VERIFY_JS.contains("UNVERIFIED SHARED SUMMARY"));
+        assert!(REPLAY_VERIFY_JS.contains("hashchange"));
+        assert!(REPLAY_VERIFY_JS.contains("history.replaceState"));
         for banned in [
             "fetch(",
             "XMLHttpRequest",

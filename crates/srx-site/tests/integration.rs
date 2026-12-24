@@ -3352,6 +3352,10 @@ fn contain_replay_opt_in_csp_sri_and_zero_js_isolation() {
     let def_headers = fs::read_to_string(def_out.join("_headers"))
         .unwrap_or_else(|e| panic!("read _headers: {e}"));
     assert!(!def_headers.contains("/contain/replay/*"));
+    let def_home = fs::read_to_string(def_out.join("index.html"))
+        .unwrap_or_else(|e| panic!("read default index.html: {e}"));
+    assert!(def_home.contains("/contain/"));
+    assert!(!def_home.contains("/contain/replay/"));
     let _ = fs::remove_dir_all(&def_out);
 
     // 2. gh-pages ignores enable_replay and stays strictly 0 B JS / 0 B WASM.
@@ -3418,6 +3422,10 @@ fn contain_replay_opt_in_csp_sri_and_zero_js_isolation() {
     assert!(headers.contains("/contain/replay/*"));
     assert!(headers.contains("connect-src 'none'"));
     assert!(!headers.contains("'wasm-unsafe-eval'"));
+    let rep_home = fs::read_to_string(rep_out.join("index.html"))
+        .unwrap_or_else(|e| panic!("read replay index.html: {e}"));
+    assert!(rep_home.contains("/contain/"));
+    assert!(rep_home.contains("/contain/replay/"));
 
     // All Phase 1 /contain/* routes remain 0 B JS.
     for rel in [

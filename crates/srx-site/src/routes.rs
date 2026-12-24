@@ -2348,6 +2348,21 @@ fn build_website(
         );
     }
 
+    let verify_replay_btn = if resolver.replay_sri.is_some() {
+        format!(
+            " <a class=\"btn\" href=\"{}\">Offline Receipt Verifier {}</a>",
+            resolver.href("/contain/replay/"),
+            icon("arrow-right"),
+        )
+    } else {
+        String::new()
+    };
+    let verify_links = format!(
+        "<div class=\"btn-row\"><a class=\"btn\" href=\"{}\">Attack vs. Contain {}</a>{verify_replay_btn}</div>",
+        resolver.href("/contain/"),
+        icon("arrow-right"),
+    );
+
     let home = format!(
         "<section class=\"apple-hero\">\n\
 <img class=\"hero-mark\" src=\"{}\" alt=\"\" width=\"64\" height=\"64\">\
@@ -2497,6 +2512,7 @@ fn build_website(
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
 <pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">git clone https://github.com/SharbhDev/sharbh.git &amp;&amp; cd sharbh</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">{}</span></span></code></pre></div>\
+{verify_links}\n\
 </div>\n\
 </section>\n",
         resolver.asset("brand/mark.svg"),

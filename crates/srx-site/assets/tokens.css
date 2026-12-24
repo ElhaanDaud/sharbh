@@ -1783,7 +1783,7 @@ table code { overflow-wrap: normal; white-space: nowrap; }
   @media (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) {
     :root:has(#morph-auto:checked) .site-header::before {
       -webkit-backdrop-filter: blur(14px) saturate(145%); backdrop-filter: blur(14px) saturate(145%);
-      background: color-mix(in srgb, var(--srx-header-bg) 82%, transparent);
+      background: color-mix(in srgb, var(--srx-header-bg) 96%, transparent);
     }
     :root:has(#morph-auto:checked) .card,
     :root:has(#morph-auto:checked) .card-link,
@@ -1919,7 +1919,7 @@ table code { overflow-wrap: normal; white-space: nowrap; }
 @supports (backdrop-filter: blur(1px)) {
   :root:has(#morph-f4:checked) .site-header::before {
     -webkit-backdrop-filter: blur(24px) saturate(190%); backdrop-filter: blur(24px) saturate(190%);
-    background: color-mix(in srgb, var(--srx-header-bg) 72%, transparent);
+    background: color-mix(in srgb, var(--srx-header-bg) 94%, transparent);
   }
   :root:has(#morph-f4:checked) .card,
   :root:has(#morph-f4:checked) .card-link,
