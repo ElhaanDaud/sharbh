@@ -362,6 +362,9 @@
 | **External Secrets Operator** (`external-secrets`) | Open-source, **Apache-2.0** | Go (`go 1.27.5`) K8s operator | Syncs external vaults into K8s `Secret` objects; `-ubi-boringssl` (`v3.0.0`, `7,020` stars). | **Interop** | Offline CRD audit in `srx-sandbox`; require `v3.0.0+`, flag `ClusterSecretStore` (see [external-secrets](../dossiers/external-secrets/README.md)). |
 | **Sealed Secrets** (`sealed-secrets`) | Open-source, **Apache-2.0** | Go (`go 1.27.3`) controller + `kubeseal` | One-way encrypted GitOps `SealedSecret` CRDs (`v0.41.2`, `9,391` stars). | **Interop** | Offline cert-pinned `kubeseal` in `srx-sandbox`; enforce `strict` scope (see [sealed-secrets](../dossiers/sealed-secrets/README.md)). |
 | **Kubescape** (`kubescape`) | Open-source, **Apache-2.0** | Go (`go 1.27.5`) K8s scanner | `NSA`/`MITRE`/`CIS` compliance & SARIF scanner (`v4.0.23`, `12,076` stars). | **Interop** | Read-only offline SARIF feed into `srx-verify`; disable untrusted `fixhandler` (see [kubescape](../dossiers/kubescape/README.md)). |
+| **SPIRE** (`spire`) | Open-source, **Apache-2.0** | Go (`go 1.27.5`) identity runtime | SVID attestation, `ml-dsa` KMS, `SO_PEERPIDFD` (`v1.17.0`, `2,682` stars). | **Interop** | Local Workload API socket in `srx-sandbox`/`srx-policy`; keep CA server out of `srxd` (see [spire](../dossiers/spire/README.md)). |
+| **Keycloak** (`keycloak`) | Open-source, **Apache-2.0** | Java / Quarkus `3.40.2` IAM | OIDC/SAML/LDAP/SCIM/AuthZEN IdP (`26.8.4`, `38,642` stars). | **Interop** | Optional external OIDC/PKCE issuer at `26.8.4+`; enforce `Cedar` locally (see [keycloak](../dossiers/keycloak/README.md)). |
+| **Dex** (`dex`) | Open-source, **Apache-2.0** | Go (`go 1.27.0`) OIDC broker | Federated OIDC connectors with CRD storage (`v2.46.1`, `11,337` stars). | **Interop** | Optional external OIDC/PKCE broker at `v2.46.1+`; enforce `Cedar` locally (see [dex](../dossiers/dex/README.md)). |
 
 ---
 
@@ -574,6 +577,7 @@
 | **Fluent Bit** (`fluent-bit`) | Open-source, **Apache-2.0** | C (`80.5 MB`) + C++ (`CMake`) | CNCF-graduated lightweight logs/metrics/traces processor (`v5.2.2`, `8,259` stars). | **Interop** | Opt-in external `OTLP` forwarder; zero C/C++ linkage in Sharbh core (see [fluent-bit](../dossiers/fluent-bit/README.md)). |
 | **VictoriaMetrics** (`victoriametrics`) | Open-source, **Apache-2.0** | Go (`go 1.27.5`) + `vmui` TS | Cost-efficient `PromQL`/`MetricsQL` TSDB with `vm_max_map_count` (`v1.159.0`, `18,406` stars). | **Interop** | Opt-in loopback/TLS `OTLP` and `/metrics` backend with fixed enum labels (see [victoriametrics](../dossiers/victoriametrics/README.md)). |
 | **Grafana Tempo** (`tempo`) | Strong network copyleft, **`AGPL-3.0`** | Go (`go 1.27.4`) + Jsonnet | Object-store trace backend; `v3.1.2` patched `5` CVEs (`v3.1.2`, `5,633` stars). | **Disqualified** | Excluded by `AGPL-3.0` copyleft; store local spans in `srx-audit.db` and emit open `OTLP` (see [tempo](../dossiers/tempo/README.md)). |
+| **Kubeshark** (`kubeshark`) | Open-source, **Apache-2.0** | Go (`go 1.25.0`) eBPF + MCP | Sidecar-free TLS L4/L7 K8s traffic viewer with MCP (`v53.6.0`, `12,180` stars). | **Interop** | Sandboxed read-only `Interop` at `v53.6.0+`; gate MCP deploy/download tools (see [kubeshark](../dossiers/kubeshark/README.md)). |
 
 ---
 
@@ -611,6 +615,8 @@
 | **Valkey** (`valkey`) | Open-source, **BSD-3-Clause** | C (`CMakeLists.txt` 3.24+, `REUSE.toml`) | Linux Foundation Redis fork; `9.2.2` patched `8` CVEs including Sentinel auth leak (`9.2.2`, `28,143` stars). | **Interop** | Preferred permissive KV `Interop` over `DSAL` `dragonfly`; require `9.2.2+`, TLS, ACLs, and disable unused Lua (see [valkey](../dossiers/valkey/README.md)). |
 | **ClickHouse** (`clickhouse`) | Open-source, **Apache-2.0** | C++ OLAP (`CMake 3.25+`, `MergeTree`, Parquet) | Real-time columnar analytics DB and `clickhouse-local` CLI (`v26.12.4.14-stable`, `51,713` stars). | **Interop** | Optional read-only TLS analytics `Interop` with row/memory/timeout caps (see [clickhouse](../dossiers/clickhouse/README.md)). |
 | **CloudNativePG** (`cloudnative-pg`) | Open-source, **Apache-2.0** | Go (`go 1.27.5`) + `tla/` TLA+ specs | K8s Postgres operator; `v1.31.0` revokes `PUBLIC` `CONNECT` (`v1.31.0`, `9,771` stars). | **Interop** | Offline CRD audit in `srx-sandbox`; require `v1.31.0+`, human-gate failover (see [cloudnative-pg](../dossiers/cloudnative-pg/README.md)). |
+| **Strimzi** (`strimzi`) | Open-source, **Apache-2.0** | Java K8s operator (Kafka `4.4.0`) | GitOps Kafka, Topic, User, and PKI operators (`1.4.0`, `6,016` stars). | **Interop** | Read-only CRD audit at `1.4.0+`; ban `delegation.token.` and keep JVM out of `srxd` (see [strimzi](../dossiers/strimzi/README.md)). |
+| **Vitess** (`vitess`) | Open-source, **Apache-2.0** | Go (`go 1.27.5`, `vtprotobuf`) | Horizontal MySQL sharding via `VTGate`/`VTTablet` (`v24.0.6`, `21,462` stars). | **Interop** | Read-only SQL `Interop` at `v24.0.6+`; keep sharding daemons out of `srxd` (see [vitess](../dossiers/vitess/README.md)). |
 
 ---
 
@@ -868,6 +874,8 @@
 | **Telepresence** (`telepresence`) | Open-source, **Apache-2.0** | Go (`go 1.27.3`) + root TUN daemon | Local-to-remote K8s/OpenShift network intercept (`v2.35.0`, `7,341` stars). | **Interop** | Dev-cluster `Interop` at `v2.35.0+` with human gate and secret redaction (see [telepresence](../dossiers/telepresence/README.md)). |
 | **Helmfile** (`helmfile`) | Open-source, **MIT** | Go (`go 1.27.3`, `chartify v0.31.0`) | Multi-release Helm/Kustomize orchestrator (`v1.9.0`, `5,250` stars). | **Interop** | Offline `template`/`diff` in `srx-sandbox`; block untrusted hooks, gate `apply` (see [helmfile](../dossiers/helmfile/README.md)). |
 | **Argo Rollouts** (`argo-rollouts`) | Open-source, **Apache-2.0** | Go (`go 1.26.10`) K8s controller | Progressive delivery (`canary`/`blueGreen`, `AnalysisTemplate`, `v1.11.0`, `3,663` stars). | **Interop** | Offline CRD audit in `srx-sandbox`; human-gate live `promote`/`abort` (see [argo-rollouts](../dossiers/argo-rollouts/README.md)). |
+| **Rook** (`rook`) | Open-source, **Apache-2.0** | Go (`go 1.26.4`) Ceph operator | K8s block, CephFS, and S3 storage orchestrator (`v1.21.5`, `13,746` stars). | **Interop** | Read-only CRD audit at `v1.21.5+`; keep privileged storage daemons out of `srxd` (see [rook](../dossiers/rook/README.md)). |
+| **Longhorn** (`longhorn`) | Open-source, **Apache-2.0** | Helm/Shell umbrella (`kube >= 1.34`) | Replicated K8s block/`RWX` storage and web UI (`v1.13.1`, `8,120` stars). | **Interop** | Read-only chart audit blocking `v1.13.0`; keep node engines out of `srxd` (see [longhorn](../dossiers/longhorn/README.md)). |
 
 ---
 

@@ -173,6 +173,9 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `aws/karpenter-core` | [karpenter](./karpenter/README.md) | Transferred to `kubernetes-sigs/karpenter` (verified 2026-12-24) |
 | `bitnami-labs/sealed-secrets` | [sealed-secrets](./sealed-secrets/README.md) | Transferred to `bitnami/sealed-secrets` (verified 2026-12-24) |
 | `armosec/kubescape` | [kubescape](./kubescape/README.md) | Transferred to `kubescape/kubescape` (verified 2026-12-24) |
+| `coreos/dex` | [dex](./dex/README.md) | Transferred to `dexidp/dex` (verified 2026-12-24) |
+| `up9inc/mizu` | [kubeshark](./kubeshark/README.md) | Renamed to `kubeshark/kubeshark` (verified 2026-12-24) |
+| `youtube/vitess` | [vitess](./vitess/README.md) | Transferred to `vitessio/vitess` (verified 2026-12-24) |
 
 ---
 

@@ -2196,6 +2196,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.7.0-alpha.34
     last_polled_at: 2026-12-20
+  - slug: dex
+    name: Dex
+    track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/dex/README.md
+    local_checkout: null
+    upstream_repo: dexidp/dex
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: diesel
     name: Diesel
     track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
@@ -3864,6 +3876,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: keycloak
+    name: Keycloak
+    track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE.txt)"
+    dossier_path: dossiers/keycloak/README.md
+    local_checkout: null
+    upstream_repo: keycloak/keycloak
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: kgateway
     name: kgateway
     track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
@@ -4064,6 +4088,18 @@ sources:
     dossier_path: dossiers/kubescape/README.md
     local_checkout: null
     upstream_repo: kubescape/kubescape
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: kubeshark
+    name: Kubeshark
+    track: "Section 9. Observability, Tracing, Profiling & Benchmark Tooling"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/kubeshark/README.md
+    local_checkout: null
+    upstream_repo: kubeshark/kubeshark
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -4521,6 +4557,18 @@ sources:
     local_checkout: null
     upstream_repo: AMAP-ML/LongHorizon-Harness
     poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: longhorn
+    name: Longhorn
+    track: "Section 16B. Cloud-Native Container, Orchestration & Infrastructure Targets"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/longhorn/README.md
+    local_checkout: null
+    upstream_repo: longhorn/longhorn
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -6432,6 +6480,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v3.54.0
     last_polled_at: 2026-12-20
+  - slug: rook
+    name: Rook
+    track: "Section 16B. Cloud-Native Container, Orchestration & Infrastructure Targets"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/rook/README.md
+    local_checkout: null
+    upstream_repo: rook/rook
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: rqbit-mtorrent
     name: rqbit (librqbit) and mtorrent — Pure-Rust BitTorrent Engines
     track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
@@ -6876,6 +6936,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: spire
+    name: SPIRE
+    track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/spire/README.md
+    local_checkout: null
+    upstream_repo: spiffe/spire
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: sqlx
     name: SQLx (transact-rs/sqlx)
     track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
@@ -6956,6 +7028,18 @@ sources:
     dossier_path: dossiers/storybook-mcp/README.md
     local_checkout: null
     upstream_repo: storybookjs/mcp
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: strimzi
+    name: Strimzi
+    track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/strimzi/README.md
+    local_checkout: null
+    upstream_repo: strimzi/strimzi-kafka-operator
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -7788,6 +7872,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v1.7.0
     last_polled_at: 2026-12-20
+  - slug: vitess
+    name: Vitess
+    track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/vitess/README.md
+    local_checkout: null
+    upstream_repo: vitessio/vitess
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: vllm
     name: vLLM
     track: Section 8A. Local LLM Inference Engines
@@ -21052,7 +21148,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -21072,7 +21168,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -21092,7 +21188,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -21112,7 +21208,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -21132,7 +21228,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -21152,7 +21248,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -21172,7 +21268,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -21192,7 +21288,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -21212,7 +21308,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -21232,7 +21328,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -21252,7 +21348,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49112,7 +49208,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49132,7 +49228,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49152,7 +49248,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49172,7 +49268,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49192,7 +49288,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49212,7 +49308,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49232,7 +49328,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49252,7 +49348,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49272,7 +49368,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49292,7 +49388,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -49312,7 +49408,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -71377,6 +71473,226 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: ca514581e2792531
+  - id: FEAT-DEX-001
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Token Optimization
+    title: Federated OIDC broker (server/)
+    summary: "Translates upstream GitHub, GitLab, LDAP, SAML, and OIDC logins into uniform OIDC tokens."
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 59b41fb1730fe7b5
+  - id: FEAT-DEX-002
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Pluggable connectors (connector/)
+    summary: Encapsulates upstream provider quirks behind one connector interface for Kubernetes and CI tools.
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3f6cab5cc6320f4c
+  - id: FEAT-DEX-003
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Go OIDC core dependencies (go.mod)
+    summary: Targets go 1.27.0 with coreos/go-oidc/v3 (v3.22.0) and entgo.io/ent (v0.14.6).
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 27e38029108b214f
+  - id: FEAT-DEX-004
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Token Optimization
+    title: gRPC administration API (api/)
+    summary: "Supports programmatic client creation, password management, and refresh-token inspection."
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ecc96ba37cd4f1de
+  - id: FEAT-DEX-005
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Minimal web login templates (web/)
+    summary: Serves static HTML connector selection and consent screens without heavy SPA assets.
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bd6fdd0e08735ded
+  - id: FEAT-DEX-006
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Token Optimization
+    title: "Token-exchange connector bypass (GHSA-7qjx-gp9h-65qj, 2026-05-20)"
+    summary: High-severity advisory found missing AllowedConnectors enforcement during token exchange.
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3d5d490325744d91
+  - id: FEAT-DEX-007
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Compromised CA remediation (v2.46.1, #5095)"
+    summary: Explicitly distrusts compromised eMudhra intermediate certificates.
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a2e1f6b5fc7df5e9
+  - id: FEAT-DEX-008
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Storage abstraction (storage/)
+    summary: Runs statelessly against Kubernetes CRDs or SQL databases for small cluster footprints.
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 337c372ba2e8d95c
+  - id: FEAT-DEX-009
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Token Optimization
+    title: Historical token and auth fixes
+    summary: "Patched CVE-2024-23656 (GHSA-gr79-9v6v-gc9r), CVE-2022-39222 (GHSA-vh7g-p26c-j2cw), and CVE-2020-26290 (GHSA-m9hp-7r99-94h5)."
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 50bfdd5003a5d181
+  - id: FEAT-DEX-010
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh connects to external Dex instances strictly over standard OIDC + PKCE through srx-auth and srx-policy (srxd, ADR-0008), avoiding Go broker embedding inside the ADE."
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bc11cd9e8c97402e
+  - id: FEAT-DEX-011
+    kind: feature
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Offers a clean, minimal Apache-2.0 OIDC broker (11,337 stars, v2.46.1) that unifies Git..."
+    summary: "Offers a clean, minimal Apache-2.0 OIDC broker (11,337 stars, v2.46.1) that unifies GitHub, LDAP, SAML, and OIDC logins."
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L196
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 367c577e459fd6b1
   - id: FEAT-DIESEL-001
     kind: feature
     source_slug: diesel
@@ -104472,7 +104788,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -104492,7 +104808,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -104512,7 +104828,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -104532,7 +104848,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -104552,7 +104868,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -104572,7 +104888,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -104592,7 +104908,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -104612,7 +104928,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -104632,7 +104948,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -104652,7 +104968,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -104672,7 +104988,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -115797,6 +116113,246 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 7948915a44806ef7
+  - id: FEAT-KEYCLOAK-001
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Multi-protocol IAM server (services/, saml-core/)"
+    summary: "Provides OpenID Connect, OAuth 2.0, SAML 2.0, and fine-grained authorization (authz/)."
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 931b2e14e81582b9
+  - id: FEAT-KEYCLOAK-002
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Quarkus 3.40.2 runtime (quarkus/)
+    summary: Compiles provider SPI extensions into an optimized Java server distribution.
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c1c2f423d7d65d6f
+  - id: FEAT-KEYCLOAK-003
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "User federation and directory sync (federation/, scim/)"
+    summary: "Connects external LDAP, Active Directory, Kerberos, and SCIM identity stores."
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3bff080dd9077884
+  - id: FEAT-KEYCLOAK-004
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Authorization and signal standards (authzen/, ssf/)"
+    summary: Implements AuthZEN authorization APIs and Shared Signals Framework modules.
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a307e34a63c001f
+  - id: FEAT-KEYCLOAK-005
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Operator lifecycle (operator/)
+    summary: "Manages Kubernetes cluster deployment, database migrations, and rolling upgrades via CRDs."
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 27b0ec6c6a1679c6
+  - id: FEAT-KEYCLOAK-006
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Redirect URI allowlist fix (CVE-2026-118425, #54413)"
+    summary: Blocks bypasses in OIDC redirect URI validation shipped in 26.8.4.
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1f262217279ccad8
+  - id: FEAT-KEYCLOAK-007
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Mandatory PKCE enforcement fix (CVE-2026-125652, #55064)"
+    summary: Stops login-actions flows from skipping required PKCE verification.
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 217f4b3b16e2b9be
+  - id: FEAT-KEYCLOAK-008
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Required-action consent fix (CVE-2026-133221, #55375)"
+    summary: Prevents attackers from bypassing required actions via login-actions/consent without session_code.
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2b928142c57b188f
+  - id: FEAT-KEYCLOAK-009
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Undertow transport fixes (26.8.4)
+    summary: "Updates embedded Undertow to patch CVE-2026-28367, CVE-2026-28368, and CVE-2026-28369."
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: faf7bff78ac3e748
+  - id: FEAT-KEYCLOAK-010
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Critical reset-credentials advisory (GHSA-6qm4-x97f-55fh / CVE-2026-18963)
+    summary: Critical account-takeover flaw disclosed 2026-11-19 on password reset flows.
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 72b8e4d4b5969853
+  - id: FEAT-KEYCLOAK-011
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh uses external Keycloak realms strictly as optional OIDC/PKCE identity providers through srx-auth and srx-policy (srxd, ADR-0008), never embedding JVM or Quarkus inside th..."
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L49
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 03772e5d2c638830
+  - id: FEAT-KEYCLOAK-012
+    kind: feature
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Leads self-hosted Apache-2.0 IAM (38,642 stars, 9,420 forks, 26.8.4) across OIDC, SAML,..."
+    summary: "Leads self-hosted Apache-2.0 IAM (38,642 stars, 9,420 forks, 26.8.4) across OIDC, SAML, LDAP, SCIM, and AuthZEN."
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L199
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eb044b7ddc930f22
   - id: FEAT-KGATEWAY-001
     kind: feature
     source_slug: kgateway
@@ -120572,7 +121128,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -120592,7 +121148,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -120612,7 +121168,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -120632,7 +121188,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -120652,7 +121208,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -120672,7 +121228,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -120692,7 +121248,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -120712,7 +121268,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -120732,7 +121288,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -120752,7 +121308,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -120772,11 +121328,231 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
     fingerprint: 97937863e056bfa0
+  - id: FEAT-KUBESHARK-001
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "eBPF TLS-decrypting capture (kubernetes/, internal/)"
+    summary: "Intercepts Kubernetes L4/L7 API traffic including HTTP, gRPC, and Kafka payloads without sidecars."
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f18d393be8c6de77
+  - id: FEAT-KUBESHARK-002
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Custom packet parser (kubeshark/gopacket)
+    summary: Decodes captured frames into structured request and response views for live debugging.
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f5bc02b06c511933
+  - id: FEAT-KUBESHARK-003
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Built-in MCP server (mcp/)
+    summary: Exposes tools such as start_kubeshark and download_file for AI agent traffic inspection.
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 57e4f2805fd3b1f9
+  - id: FEAT-KUBESHARK-004
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Agent plugin packaging (.claude-plugin/, skills/)"
+    summary: Ships ready-made skill definitions for agentic coding workflows.
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bad50cc2db482be3
+  - id: FEAT-KUBESHARK-005
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Snapshot persistence (tap.snapshots.cloud.s3)
+    summary: Stores captured traffic bundles in S3-compatible object storage with insecureSkipVerify off by default.
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 791fbf1ad1bc693f
+  - id: FEAT-KUBESHARK-006
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Multi-protocol auth diagnostics (v53.6.0)
+    summary: "Improves error reporting for REST, MCP, and Connect-RPC authentication denials."
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 08f5eb3cde4f70bc
+  - id: FEAT-KUBESHARK-007
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Trace logging control (v53.6.0)
+    summary: "Adds logLevel: trace to inspect worker and capture behavior during incidents."
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1e81ea29a2210736
+  - id: FEAT-KUBESHARK-008
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: MCP argument-injection flaw (GHSA-8vf2-hxg5-crqh / CVE-2026-129236)
+    summary: High-severity 2026-08-13 advisory shows start_kubeshark argument injection redirects container images.
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eedc2cb541c15057
+  - id: FEAT-KUBESHARK-009
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: MCP arbitrary file write (GHSA-gj7r-p794-hhq5 / CVE-2026-129235)
+    summary: Medium-severity 2026-08-13 advisory reports download_file writes to unvalidated local paths.
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 62cedeec21af49f7
+  - id: FEAT-KUBESHARK-010
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh invokes Kubeshark strictly as an optional external cluster tracer inside srx-sandbox (srx-verify, srx-policy, srxd, ADR-0008), disabling untrusted MCP write/exec tools an..."
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e755ee59fd4ee3c1
+  - id: FEAT-KUBESHARK-011
+    kind: feature
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Delivers sidecar-free Apache-2.0 eBPF L4/L7 Kubernetes API inspection (v53.6.0, 12,180 ..."
+    summary: "Delivers sidecar-free Apache-2.0 eBPF L4/L7 Kubernetes API inspection (v53.6.0, 12,180 stars) with built-in MCP and skills/."
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L195
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1b2953af70295284
   - id: FEAT-KUSTOMIZE-001
     kind: feature
     source_slug: kustomize
@@ -132697,6 +133473,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: bd00101afb76d48a
+  - id: FEAT-LONGHORN-001
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Umbrella distribution repository (chart/, deploy/)"
+    summary: "Coordinates longhorn-engine, longhorn-instance-manager, and longhorn-share-manager releases in one Helm chart."
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d476e947068adbf9
+  - id: FEAT-LONGHORN-002
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Distributed replicated block storage
+    summary: Mirrors volume replicas synchronously across Kubernetes worker nodes with CSI integration.
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0776e451a39dd24e
+  - id: FEAT-LONGHORN-003
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: ReadWriteMany (RWX) sharing
+    summary: Uses longhorn-share-manager NFS pods to expose shared filesystems when workloads need multi-node mounts.
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3d5a7d5f5d10d995
+  - id: FEAT-LONGHORN-004
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: V2 data engine lifecycle
+    summary: Supports live engine upgrades starting from v1.12.2+ for reduced downtime.
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c56464624d93f1f6
+  - id: FEAT-LONGHORN-005
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Critical v1.13.1 snapshot fix
+    summary: Resolves a v1.13.0 regression where V2 live upgrades deleted user snapshots.
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0830c80f7e522a5c
+  - id: FEAT-LONGHORN-006
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Snapshot and S3 backup pipelines
+    summary: Schedules incremental snapshots and off-cluster backups to S3-compatible targets.
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6804956c30528cc2
+  - id: FEAT-LONGHORN-007
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Kubernetes 1.34+ chart requirement
+    summary: "Enforces kubeVersion: \">=1.34.0-0\" in chart/ metadata for v1.13.1."
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7e850b90a0ca95cd
+  - id: FEAT-LONGHORN-008
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Design and scale docs (enhancements/, scalability/)"
+    summary: Publishes architectural specs and scalability notes directly in the umbrella repo.
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 753233fc9485937c
+  - id: FEAT-LONGHORN-009
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Clean uninstallation tooling (uninstall/)
+    summary: Provides dedicated teardown manifests to remove CRDs and node mounts cleanly.
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5c1e817cd9adfe4c
+  - id: FEAT-LONGHORN-010
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh validates Longhorn Helm values and upgrade gates read-only inside srx-verify (srx-policy, srxd, ADR-0008), avoiding host-kernel storage embedding inside the ADE."
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4d63cbdd937d132e
+  - id: FEAT-LONGHORN-011
+    kind: feature
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Offers accessible Apache-2.0 replicated block and RWX Kubernetes storage (8,120 stars, ..."
+    summary: "Offers accessible Apache-2.0 replicated block and RWX Kubernetes storage (8,120 stars, v1.13.1) with a built-in web UI."
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L195
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1586bd114a50fc84
   - id: FEAT-LORO-AUTOMERGE-YRS-001
     kind: feature
     source_slug: loro-automerge-yrs
@@ -140072,7 +141068,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -140092,7 +141088,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -140112,7 +141108,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -140132,7 +141128,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -140152,7 +141148,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -140172,7 +141168,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -140192,7 +141188,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -140212,7 +141208,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -140232,7 +141228,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -140252,7 +141248,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -140272,7 +141268,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182592,7 +183588,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182612,7 +183608,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182632,7 +183628,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182652,7 +183648,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182672,7 +183668,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182692,7 +183688,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182712,7 +183708,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182732,7 +183728,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182752,7 +183748,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182772,7 +183768,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -182792,7 +183788,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -187137,6 +188133,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1a9afd5889123fbc
+  - id: FEAT-ROOK-001
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Kubernetes Ceph operator (cmd/, pkg/)"
+    summary: "Automates deployment, bootstrapping, scaling, and upgrades of Ceph clusters via CRDs."
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0705242c084362f4
+  - id: FEAT-ROOK-002
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Storage class orchestration
+    summary: "Provisions RBD block volumes, CephFS shared filesystems, and RGW S3-compatible object buckets."
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8b300d9a1c300f1e
+  - id: FEAT-ROOK-003
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: CSI integration (v1.21.5)
+    summary: Coordinates ceph-csi-operator v1.1.1 and cephcsi v3.18.2 for dynamic persistent volume lifecycle.
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 63af46613f5bffd4
+  - id: FEAT-ROOK-004
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Ceph v21.2.1 manager reconciliation
+    summary: Tracks active and standby mgr daemon states cleanly during failover.
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2d82e7666e38f4a8
+  - id: FEAT-ROOK-005
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Dependency currency (go.mod)
+    summary: Targets go 1.26.4 and bumps x/net v0.64.0 to keep HTTP/2 transport dependencies patched.
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9816e456daca4140
+  - id: FEAT-ROOK-006
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Credential log leak fix (GHSA-9955-2rcm-hw79)
+    summary: Stops ceph-volume output from printing raw OSD cephx keys into pod logs.
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 16bdf77cc8f63767
+  - id: FEAT-ROOK-007
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Bucket notification ownership fix (GHSA-j2pg-5qw9-w5c6)
+    summary: Prevents attaching bucket notifications to unowned ObjectBucket resources.
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 291f3c432f83e4fa
+  - id: FEAT-ROOK-008
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: December 2026 High advisories
+    summary: "Upstream tracks GHSA-qjqw-24x5-426q, GHSA-693r-hvj7-j627, and GHSA-7q6w-64v8-h6wf alongside v1.21.5 hardening."
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 085cd174ba2a1dd6
+  - id: FEAT-ROOK-009
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: CRD and manifest layout (deploy/)
+    summary: "Ships Helm charts, Kustomize bases, and RBAC examples for bare-metal and cloud clusters."
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d849d9a8a7358e40
+  - id: FEAT-ROOK-010
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh inspects Rook CRDs and validates manifest posture read-only inside srx-verify and srx-sandbox (srx-policy, srxd, ADR-0008), never embedding Go storage operators inside th..."
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9f33bd8163dfc434
+  - id: FEAT-ROOK-011
+    kind: feature
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: "Leads CNCF-graduated Apache-2.0 storage orchestration (13,746 stars, v1.21.5) unifying ..."
+    summary: "Leads CNCF-graduated Apache-2.0 storage orchestration (13,746 stars, v1.21.5) unifying Ceph block, CephFS, and S3 object storage."
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L195
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7c5b5c2a6e8405d0
   - id: FEAT-RQBIT-MTORRENT-001
     kind: feature
     source_slug: rqbit-mtorrent
@@ -192512,7 +193728,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -192532,7 +193748,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -192552,7 +193768,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -192572,7 +193788,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -192592,7 +193808,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -192612,7 +193828,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -192632,7 +193848,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -192652,7 +193868,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -192672,7 +193888,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -192692,7 +193908,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -192712,7 +193928,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -200297,6 +201513,246 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8a913eb1de70752d
+  - id: FEAT-SPIRE-001
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Control-plane and node-agent split (cmd/, pkg/)"
+    summary: Separates spire-server signing authority from per-node spire-agent Workload API daemons.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ffd12fb47215a08f
+  - id: FEAT-SPIRE-002
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "X.509-SVID, JWT-SVID, and WIT-SVID issuance"
+    summary: Issues short-lived cryptographic workload identities over the local Unix domain socket Workload API.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c75541771a1bcc27
+  - id: FEAT-SPIRE-003
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Node and workload attestation plugins
+    summary: "Verifies host and process selectors through pluggable NodeAttestor, WorkloadAttestor, and KeyManager interfaces."
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2b3fc768978db652
+  - id: FEAT-SPIRE-004
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Post-quantum aws_kms support (#7530)
+    summary: "Supports ml-dsa-44, ml-dsa-65, and ml-dsa-87 signing algorithms and multi-region key replication via replica_regions (#7262)."
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 622acb4db89b8389
+  - id: FEAT-SPIRE-005
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Kernel SO_PEERPIDFD tracking (#7499)
+    summary: Uses Linux pidfd descriptors instead of bare PID lookups to prevent PID-reuse races during attestation.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aba952fa81e9a5a6
+  - id: FEAT-SPIRE-006
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: allow_pidfd_uid_gid_mismatch knob
+    summary: Provides controlled compatibility when peer credentials diverge during container user-namespace transitions.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d97276a1abffdec6
+  - id: FEAT-SPIRE-007
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Token Optimization
+    title: Workload Identity Token TTL control (#7538)
+    summary: Exposes wit_svid_ttl configuration and -witSVIDTTL CLI flags to bound token lifetime tightly.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8f6653dba8f0037e
+  - id: FEAT-SPIRE-008
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: CLI mint key selection (#7541)
+    summary: Adds -keyType on spire-server x509 mint for explicit elliptic-curve or RSA key material choice.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6ceb68cce76a946c
+  - id: FEAT-SPIRE-009
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: SPIFFE bundle endpoint (#7508)
+    summary: Exposes trust bundles at /spiffe/bundle when enable_spiffe_bundle_endpoint is enabled for federation peers.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cea5c7debe8c628e
+  - id: FEAT-SPIRE-010
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Protocol buffers and trust contracts (proto/)
+    summary: "Defines gRPC APIs for registration entries, bundle federation, and delegated identity distribution."
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e3c227ed6cef50ef
+  - id: FEAT-SPIRE-011
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh consumes issued SVIDs inside srx-policy and srx-sandbox (srxd, ADR-0008) through an optional local Workload API client without bundling the Go spire-server control plane."
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L49
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 26ca216642e7c7b8
+  - id: FEAT-SPIRE-012
+    kind: feature
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Delivers vendor-neutral Apache-2.0 workload attestation (v1.17.0, 2,682 stars) with SO_..."
+    summary: "Delivers vendor-neutral Apache-2.0 workload attestation (v1.17.0, 2,682 stars) with SO_PEERPIDFD (#7499) and post-quantum ml-dsa KMS support (#7530)."
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L196
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b21c35cff71ec3d0
   - id: FEAT-SQLX-001
     kind: feature
     source_slug: sqlx
@@ -202797,6 +204253,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d952bd12cfc7dc8a
+  - id: FEAT-STRIMZI-001
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Cluster operator (cluster-operator/)
+    summary: "Manages Apache Kafka 4.4.0 brokers, KRaft controllers, Kafka Connect, and MirrorMaker via CRDs."
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b2cb75c35d8b59fd
+  - id: FEAT-STRIMZI-002
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Topic and user operators (topic-operator/, user-operator/)"
+    summary: Reconciles KafkaTopic and KafkaUser ACL/SCRAM/mTLS secrets declaratively.
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 15b94b0a91846f35
+  - id: FEAT-STRIMZI-003
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Built-in PKI management (certificate-issuer/)
+    summary: Issues internal cluster and client certificates for encrypted Kafka listener traffic.
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 083620ee7eaf7cbb
+  - id: FEAT-STRIMZI-004
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Typed CRD APIs (api/, crd-generator/)"
+    summary: Generates Kubernetes schemas cleanly for GitOps review and policy checks.
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 607c5cbe959ea451
+  - id: FEAT-STRIMZI-005
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Token Optimization
+    title: delegation.token. ban (1.4.0)
+    summary: Blocks unsafe delegation.token. broker config options to narrow authentication abuse paths.
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 39129b6448afb60e
+  - id: FEAT-STRIMZI-006
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Cross-namespace Connect REST fix (GHSA-97gx-2h3j-xxp4)
+    summary: Medium-severity advisory fixed in 1.4.0 blocking unintended cross-namespace REST API access.
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ffee89ac9bb2104a
+  - id: FEAT-STRIMZI-007
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Credential leak fix (GHSA-mh47-7843-39r6)
+    summary: Medium-severity advisory fixed in 1.4.0 preventing HashLoginServiceApiCredentials leaks.
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b79e7ee3abd93ed9
+  - id: FEAT-STRIMZI-008
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: entityOperator High advisory (GHSA-mw9r-p8xp-wx96 / CVE-2026-55225)
+    summary: High-severity 2026 flaw affecting entityOperator configuration boundaries.
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d1ba000e4f8769cc
+  - id: FEAT-STRIMZI-009
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Topic Operator and mTLS CA advisories
+    summary: "Also tracks GHSA-r427-j2h7-wv3m (CVE-2026-55226, Medium) on Topic Operator Secrets and GHSA-2qwx-rq6j-8r6j (CVE-2026-27134, High) on custom CA chain mTLS."
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d2d9048b7c29bdde
+  - id: FEAT-STRIMZI-010
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh checks Strimzi CRDs read-only inside srx-verify and srx-policy (srxd, ADR-0008), keeping Java Kafka operators outside the pure-Rust ADE."
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f6439a6cf5640b97
+  - id: FEAT-STRIMZI-011
+    kind: feature
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Leads Apache-2.0 Kubernetes automation for Apache Kafka 4.4.0 (6,016 stars, 1.4.0) with..."
+    summary: "Leads Apache-2.0 Kubernetes automation for Apache Kafka 4.4.0 (6,016 stars, 1.4.0) with built-in PKI and GitOps CRDs."
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L198
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fb4c031581caf003
   - id: FEAT-STRIX-001
     kind: feature
     source_slug: strix
@@ -209852,7 +211528,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -209872,7 +211548,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -209892,7 +211568,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -209912,7 +211588,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -209932,7 +211608,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -209952,7 +211628,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -209972,7 +211648,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -209992,7 +211668,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -210012,7 +211688,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -210032,7 +211708,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -210052,7 +211728,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -223757,6 +225433,246 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 37e426c94a7bdab4
+  - id: FEAT-VITESS-001
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Horizontal MySQL sharding (go/)
+    summary: Scales MySQL horizontally behind a stateless VTGate proxy and per-instance VTTablet sidecars.
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 62ff9a35d80a94d1
+  - id: FEAT-VITESS-002
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: VSchema routing and query planner
+    summary: Parses SQL into distributed execution plans across sharded and unsharded keyspaces.
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d98098faa5b552e1
+  - id: FEAT-VITESS-003
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Protocol buffers (proto/, vtprotobuf)"
+    summary: Uses custom fast Go protobuf code generation across gRPC control and tablet RPCs.
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ea5ced7904c63229
+  - id: FEAT-VITESS-004
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Online schema and resharding workflows
+    summary: "Executes CopySchemaShard, Reshard, and MoveTables migrations with minimal write downtime."
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 38468568956fe10f
+  - id: FEAT-VITESS-005
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Topology metadata abstraction (zk2topo)
+    summary: "Persists cluster routing metadata in etcd, ZooKeeper, or Consul-compatible backends."
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28ae5dce9bd7c3c2
+  - id: FEAT-VITESS-006
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Critical zk2topo ACL fix (GHSA-9c2c-hxwj-c5jr)
+    summary: Patches world:anyone ACL creation in v24.0.6 that exposed topology data.
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 024a7b9d5c782051
+  - id: FEAT-VITESS-007
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Strict table ACL fix (GHSA-q4ch-mhpm-9368)
+    summary: High-severity fix in v24.0.6 closing bypasses in strict table ACL enforcement.
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 266be1524b48a244
+  - id: FEAT-VITESS-008
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Template SQL injection fix (GHSA-7g75-v57j-2ghw)
+    summary: High-severity fix in v24.0.6 stopping Go template SQLi inside CopySchemaShard and Reshard.
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5286090c0a584c38
+  - id: FEAT-VITESS-009
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: gRPC mTLS client-cert fix (GHSA-xhx6-rmm2-5h2p)
+    summary: High-severity fix in v24.0.6 hardening verification of extra client certificates.
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 59dd07d492ffb2a1
+  - id: FEAT-VITESS-010
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: VTGate memory-safety fix (GHSA-g6c2-qp3p-x2w2)
+    summary: High-severity fix in v24.0.6 eliminating a use-after-return buffer bug in VTGate.
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 06d810e82de33354
+  - id: FEAT-VITESS-011
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh connects to external Vitess VTGate endpoints strictly as an optional SQL target (srx-verify, srx-policy, srxd, ADR-0008), never embedding Go sharding daemons inside the ADE."
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L49
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a235c25aec3af2b9
+  - id: FEAT-VITESS-012
+    kind: feature
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Leads Apache-2.0 horizontal MySQL sharding (21,462 stars, v24.0.6) with online reshardi..."
+    summary: "Leads Apache-2.0 horizontal MySQL sharding (21,462 stars, v24.0.6) with online resharding, VSchema routing, and vtadmin."
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L198
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 59950f7f6bc87d6f
   - id: FEAT-VLLM-001
     kind: feature
     source_slug: vllm
@@ -243892,7 +245808,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -243912,7 +245828,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -243932,7 +245848,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -243952,7 +245868,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -243972,7 +245888,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -243992,7 +245908,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -260452,7 +262368,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -260472,7 +262388,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -260492,7 +262408,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -260512,7 +262428,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -260532,7 +262448,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -260552,7 +262468,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -273077,6 +274993,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: c2eefab4ba8aaf0c
+  - id: PAIN-DEX-001
+    kind: pain-point
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Lean OIDC broker vs. full IAM suite
+    summary: "Dex runs with far less complexity than Keycloak, yet offers no built-in SCIM, password-policy console, or full MFA engine."
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L103
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9390c0b7430a307e
+  - id: PAIN-DEX-002
+    kind: pain-point
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: External broker boundary
+    summary: Sharbh avoids embedding Go OIDC server code inside srxd.
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L104
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 60a9282ed4143323
+  - id: PAIN-DEX-003
+    kind: pain-point
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Token Optimization
+    title: Skipping AllowedConnectors enforcement during token-exchange paths (GHSA-7qjx-gp9h-65qj).
+    summary: Skipping AllowedConnectors enforcement during token-exchange paths (GHSA-7qjx-gp9h-65qj).
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L206
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1fd4f3386ec76ade
+  - id: PAIN-DEX-004
+    kind: pain-point
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Bundling stale CA roots vulnerable to compromised intermediates (#5095).
+    summary: Bundling stale CA roots vulnerable to compromised intermediates (#5095).
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L207
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ded06ca57060d8c
+  - id: PAIN-DEX-005
+    kind: pain-point
+    source_slug: dex
+    source_name: Dex
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Requiring an external broker daemon for solo local development.
+    summary: Requiring an external broker daemon for solo local development.
+    origin: dossier
+    origin_ref: dossiers/dex/README.md#L208
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5f2b05d53206d1b2
   - id: PAIN-DIESEL-001
     kind: pain-point
     source_slug: diesel
@@ -291412,7 +293428,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -291432,7 +293448,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -291452,7 +293468,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -291472,7 +293488,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -291492,7 +293508,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -291512,7 +293528,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -297857,6 +299873,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 718dfa1c7968ff2e
+  - id: PAIN-KEYCLOAK-001
+    kind: pain-point
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Complete enterprise IAM vs. heavy JVM footprint
+    summary: "Keycloak solves SSO, SAML, LDAP, and fine-grained AuthZ in one server, yet consumes large memory and demands frequent security patching."
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L106
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bf709511b01d7c2c
+  - id: PAIN-KEYCLOAK-002
+    kind: pain-point
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: External IdP boundary
+    summary: Sharbh never embeds a JVM or browser-login server inside srxd.
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L107
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3ec5f1f8a936a9bd
+  - id: PAIN-KEYCLOAK-003
+    kind: pain-point
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "High-severity login-actions bypasses in PKCE (CVE-2026-125652), redirect URIs (CVE-2026..."
+    summary: "High-severity login-actions bypasses in PKCE (CVE-2026-125652), redirect URIs (CVE-2026-118425), and consent (CVE-2026-133221)."
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L209
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c16116b9e71635d6
+  - id: PAIN-KEYCLOAK-004
+    kind: pain-point
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Reset-credentials account takeover paths (CVE-2026-18963) and DCR role forgery (CVE-202...
+    summary: Reset-credentials account takeover paths (CVE-2026-18963) and DCR role forgery (CVE-2026-16102).
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L210
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0f2c10884e2a9ba7
+  - id: PAIN-KEYCLOAK-005
+    kind: pain-point
+    source_slug: keycloak
+    source_name: Keycloak
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Heavy JVM/Quarkus memory budgets inside local developer tooling.
+    summary: Heavy JVM/Quarkus memory budgets inside local developer tooling.
+    origin: dossier
+    origin_ref: dossiers/keycloak/README.md#L211
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 18190925cdbcf091
   - id: PAIN-KGATEWAY-001
     kind: pain-point
     source_slug: kgateway
@@ -301012,7 +303128,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -301032,7 +303148,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -301052,7 +303168,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -301072,7 +303188,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -301092,7 +303208,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -301112,11 +303228,111 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
     fingerprint: 66e9dc99673081f2
+  - id: PAIN-KUBESHARK-001
+    kind: pain-point
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Deep TLS visibility vs. privileged eBPF risk
+    summary: "Inspecting decrypted payloads accelerates microservice debugging, yet introduces severe data-exposure and container-override blast radii."
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L102
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 70787df61d6a5b79
+  - id: PAIN-KUBESHARK-002
+    kind: pain-point
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: External cluster tool
+    summary: Sharbh never embeds eBPF capture drivers or Go packet decoders inside srxd.
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L103
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b1957317ebb686ed
+  - id: PAIN-KUBESHARK-003
+    kind: pain-point
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Passing unvalidated MCP tool arguments into container deployment commands (CVE-2026-129...
+    summary: Passing unvalidated MCP tool arguments into container deployment commands (CVE-2026-129236).
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L205
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a2bb7da66dbffbd8
+  - id: PAIN-KUBESHARK-004
+    kind: pain-point
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Writing downloaded MCP artifacts to unvalidated local paths (CVE-2026-129235).
+    summary: Writing downloaded MCP artifacts to unvalidated local paths (CVE-2026-129235).
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L206
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 529d63032548d09d
+  - id: PAIN-KUBESHARK-005
+    kind: pain-point
+    source_slug: kubeshark
+    source_name: Kubeshark
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Leaving decrypted TLS payloads unredacted inside long-lived snapshot stores.
+    summary: Leaving decrypted TLS payloads unredacted inside long-lived snapshot stores.
+    origin: dossier
+    origin_ref: dossiers/kubeshark/README.md#L207
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e6bff268ec6449cd
   - id: PAIN-KUSTOMIZE-001
     kind: pain-point
     source_slug: kustomize
@@ -307417,6 +309633,106 @@ items:
     approved_at: 2026-12-20
     decision_note: "Dossier metadata heading, not an actionable requirement."
     fingerprint: f7c285e5a9c332dc
+  - id: PAIN-LONGHORN-001
+    kind: pain-point
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Simplicity vs. raw Ceph scale
+    summary: "Longhorn is far easier to deploy on edge and small clusters than Rook, yet lacks native S3 object storage and very large-scale Ceph parity."
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L102
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a5069a5cc58f4a7
+  - id: PAIN-LONGHORN-002
+    kind: pain-point
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: External storage target
+    summary: Sharbh never embeds storage engines or iSCSI/SPDK drivers inside srxd.
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L103
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2a02b420611ac15a
+  - id: PAIN-LONGHORN-003
+    kind: pain-point
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Shipping live-upgrade paths that silently delete user snapshots (v1.13.0).
+    summary: Shipping live-upgrade paths that silently delete user snapshots (v1.13.0).
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L205
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f7b048f59101227c
+  - id: PAIN-LONGHORN-004
+    kind: pain-point
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Splitting umbrella chart metadata away from core runtime code without unified verificat...
+    summary: Splitting umbrella chart metadata away from core runtime code without unified verification.
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L206
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e43ffc620955d20f
+  - id: PAIN-LONGHORN-005
+    kind: pain-point
+    source_slug: longhorn
+    source_name: Longhorn
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Coupling local developer ADE workflows to privileged node storage pods.
+    summary: Coupling local developer ADE workflows to privileged node storage pods.
+    origin: dossier
+    origin_ref: dossiers/longhorn/README.md#L207
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4e4529ee5c33895a
   - id: PAIN-LORO-AUTOMERGE-YRS-001
     kind: pain-point
     source_slug: loro-automerge-yrs
@@ -311572,7 +313888,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -311592,7 +313908,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -311612,7 +313928,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -311632,7 +313948,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -311652,7 +313968,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -311672,7 +313988,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -335432,7 +337748,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -335452,7 +337768,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -335472,7 +337788,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -335492,7 +337808,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -335512,7 +337828,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -335532,7 +337848,7 @@ items:
     status: pending-approval
     priority: high
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -337817,6 +340133,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Multi-root workspaces and bounded subagent overhead.
     fingerprint: 720651d01cffecbd
+  - id: PAIN-ROOK-001
+    kind: pain-point
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Enterprise-grade Ceph storage vs. operational weight
+    summary: "Rook delivers replicated block, file, and S3 object storage in Kubernetes, yet demands dedicated raw disks, strong networking, and Ceph expertise."
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L102
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7f8ee68975e62547
+  - id: PAIN-ROOK-002
+    kind: pain-point
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: External infrastructure target
+    summary: Sharbh never manages raw block devices or Ceph quorums inside srxd.
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L103
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cbe4fbd117e71486
+  - id: PAIN-ROOK-003
+    kind: pain-point
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Writing raw authentication keys (cephx) into diagnostic logs (GHSA-9955-2rcm-hw79).
+    summary: Writing raw authentication keys (cephx) into diagnostic logs (GHSA-9955-2rcm-hw79).
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L205
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 873a6dbd6c1af5c3
+  - id: PAIN-ROOK-004
+    kind: pain-point
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Allowing cross-tenant attachment onto unowned ObjectBucket resources (GHSA-j2pg-5qw9-w5...
+    summary: Allowing cross-tenant attachment onto unowned ObjectBucket resources (GHSA-j2pg-5qw9-w5c6).
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L206
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 196ce1357e52fe91
+  - id: PAIN-ROOK-005
+    kind: pain-point
+    source_slug: rook
+    source_name: Rook
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Coupling local developer ADE workflows to heavyweight storage quorums.
+    summary: Coupling local developer ADE workflows to heavyweight storage quorums.
+    origin: dossier
+    origin_ref: dossiers/rook/README.md#L207
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2002ca9e156254a6
   - id: PAIN-RQBIT-MTORRENT-001
     kind: pain-point
     source_slug: rqbit-mtorrent
@@ -340592,7 +343008,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -340612,7 +343028,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -340632,7 +343048,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -340652,7 +343068,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -340672,7 +343088,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -340692,7 +343108,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -345077,6 +347493,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 563b6ec3c4f0b350
+  - id: PAIN-SPIRE-001
+    kind: pain-point
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Strong workload attestation vs. operational weight
+    summary: "SPIRE provides cryptographically verifiable identity across Kubernetes and VMs, yet requires dedicated CA management, datastore storage, and per-node agents."
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L103
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0b20b721637877d2"
+  - id: PAIN-SPIRE-002
+    kind: pain-point
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: External control plane
+    summary: Sharbh avoids embedding a Go CA server inside srxd.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L104
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 51b7f5ec4e158f27
+  - id: PAIN-SPIRE-003
+    kind: pain-point
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Requiring operators to run a separate Go CA server and datastore for local developer wo...
+    summary: Requiring operators to run a separate Go CA server and datastore for local developer workflows.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L206
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 10cc779956c789d7
+  - id: PAIN-SPIRE-004
+    kind: pain-point
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Relying on bare PID lookups vulnerable to reuse races instead of SO_PEERPIDFD.
+    summary: Relying on bare PID lookups vulnerable to reuse races instead of SO_PEERPIDFD.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L207
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 724c75b6fc0d58ed
+  - id: PAIN-SPIRE-005
+    kind: pain-point
+    source_slug: spire
+    source_name: SPIRE
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Leaving permissive allow_pidfd_uid_gid_mismatch flags enabled by default.
+    summary: Leaving permissive allow_pidfd_uid_gid_mismatch flags enabled by default.
+    origin: dossier
+    origin_ref: dossiers/spire/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d57ed3464a848132
   - id: PAIN-SQLX-001
     kind: pain-point
     source_slug: sqlx
@@ -346477,6 +348993,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 38d9b05408b89d15
+  - id: PAIN-STRIMZI-001
+    kind: pain-point
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Full Apache Kafka on Kubernetes vs. JVM complexity
+    summary: "Strimzi automates mature Kafka 4.4.0 operations cleanly, yet carries large Java/operator footprints and complex mTLS/RBAC surfaces."
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L105
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b3182529483e37f2
+  - id: PAIN-STRIMZI-002
+    kind: pain-point
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: External data-plane target
+    summary: Sharbh never embeds JVM Kafka operators inside srxd.
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L106
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 023b3aef547079fe
+  - id: PAIN-STRIMZI-003
+    kind: pain-point
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Exposing cross-namespace Connect REST APIs without isolation (GHSA-97gx-2h3j-xxp4).
+    summary: Exposing cross-namespace Connect REST APIs without isolation (GHSA-97gx-2h3j-xxp4).
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L208
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3745001be6df0e10
+  - id: PAIN-STRIMZI-004
+    kind: pain-point
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Leaking HashLoginServiceApiCredentials into runtime output or status (GHSA-mh47-7843-39...
+    summary: Leaking HashLoginServiceApiCredentials into runtime output or status (GHSA-mh47-7843-39r6).
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L209
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 572cfa6a759f2d06
+  - id: PAIN-STRIMZI-005
+    kind: pain-point
+    source_slug: strimzi
+    source_name: Strimzi
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Requiring heavyweight JVM operators inside local developer workflows.
+    summary: Requiring heavyweight JVM operators inside local developer workflows.
+    origin: dossier
+    origin_ref: dossiers/strimzi/README.md#L210
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4746f56b629ac126
   - id: PAIN-STRIX-001
     kind: pain-point
     source_slug: strix
@@ -350852,7 +353468,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -350872,7 +353488,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -350892,7 +353508,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -350912,7 +353528,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -350932,7 +353548,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -350952,7 +353568,7 @@ items:
     status: pending-approval
     priority: low
     first_seen: 2026-12-23
-    last_seen: 2026-12-23
+    last_seen: 2026-12-24
     approved_by: null
     approved_at: null
     decision_note: null
@@ -358937,6 +361553,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6b35be39406d4abd
+  - id: PAIN-VITESS-001
+    kind: pain-point
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Hyperscale MySQL sharding vs. single-node simplicity
+    summary: "Vitess enables massive horizontal MySQL scale, yet introduces multi-tier proxy, tablet, and topology complexity unwarranted for small apps."
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L105
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 428f030130b19018
+  - id: PAIN-VITESS-002
+    kind: pain-point
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: External database target
+    summary: Sharbh never embeds MySQL or Go sharding proxies inside srxd.
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L106
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 07935c8e4aa9d097
+  - id: PAIN-VITESS-003
+    kind: pain-point
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Defaulting topology ACLs to world:anyone (GHSA-9c2c-hxwj-c5jr).
+    summary: Defaulting topology ACLs to world:anyone (GHSA-9c2c-hxwj-c5jr).
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da7e7de1abecd2bb
+  - id: PAIN-VITESS-004
+    kind: pain-point
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Interpolating untrusted workflow inputs into SQL templates (GHSA-7g75-v57j-2ghw).
+    summary: Interpolating untrusted workflow inputs into SQL templates (GHSA-7g75-v57j-2ghw).
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L209
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cd62736e742934be
+  - id: PAIN-VITESS-005
+    kind: pain-point
+    source_slug: vitess
+    source_name: Vitess
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Returning references to reclaimed buffers on hot query paths (GHSA-g6c2-qp3p-x2w2).
+    summary: Returning references to reclaimed buffers on hot query paths (GHSA-g6c2-qp3p-x2w2).
+    origin: dossier
+    origin_ref: dossiers/vitess/README.md#L210
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-24
+    last_seen: 2026-12-24
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5d6642404c5e2c88
   - id: PAIN-VLLM-001
     kind: pain-point
     source_slug: vllm

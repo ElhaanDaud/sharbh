@@ -390,6 +390,9 @@
 | External Secrets Operator | [external-secrets](./external-secrets/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Sealed Secrets | [sealed-secrets](./sealed-secrets/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Kubescape | [kubescape](./kubescape/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| SPIRE | [spire](./spire/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Keycloak | [keycloak](./keycloak/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Dex | [dex](./dex/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Syft / Grype | [syft-grype](./syft-grype/README.md) | **`Apache-2.0`** *(separate Grype DB terms)* | **Interop** |
 | Gitleaks | [gitleaks](./gitleaks/README.md) | **`MIT`** *(v2+ Action commercial; `p/gitleaks` excluded)* | **Interop** |
 | Checkov | [checkov](./checkov/README.md) | **`Apache-2.0`** | **Interop** |
@@ -609,6 +612,7 @@
 | Fluent Bit | [fluent-bit](./fluent-bit/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | VictoriaMetrics | [victoriametrics](./victoriametrics/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Grafana Tempo | [tempo](./tempo/README.md) | Strong network copyleft, **`AGPL-3.0`** | **Disqualified** |
+| Kubeshark | [kubeshark](./kubeshark/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -644,6 +648,8 @@
 | Valkey | [valkey](./valkey/README.md) | Open-source, **BSD-3-Clause** | **Interop** |
 | ClickHouse | [clickhouse](./clickhouse/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | CloudNativePG | [cloudnative-pg](./cloudnative-pg/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Strimzi | [strimzi](./strimzi/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Vitess | [vitess](./vitess/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 
@@ -887,3 +893,5 @@
 | Telepresence | [telepresence](./telepresence/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Helmfile | [helmfile](./helmfile/README.md) | Open-source, **MIT** | **Interop** |
 | Argo Rollouts | [argo-rollouts](./argo-rollouts/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Rook | [rook](./rook/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Longhorn | [longhorn](./longhorn/README.md) | Open-source, **Apache-2.0** | **Interop** |
