@@ -440,6 +440,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/benchmarks.md](./design/benchmarks.md) — Independent open-source cross-ADE benchmark suite, neutral external repo boundary, and paper plan.
 * [design/pilot.md](./design/pilot.md) — 15-minute offline CISO Design Partner pilot kit and `SOC 2` evidence crosswalk.
 * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.
+* [design/identity.md](./design/identity.md) — P2P-first cryptographic identity (`SrxId`), zero-knowledge multi-surface vaults, and external OIDC/JWKS federation.
 * [design/pitch.md](./design/pitch.md) — Trinity pitch deck and `/investors/` structure.
 * [design/sublime.md](./design/sublime.md) — `0.1.0` Sublime Text core editing parity specification.
 * [design/morph.md](./design/morph.md) — Core auto-detected Morphing UI (`F0`–`F4`), uncapped VRR refresh, and dual `UiCore`/`UiGlamour` leases.
@@ -450,6 +451,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/demo.md](./design/demo.md) — Phases 3-6 RFC for hero containment teaser, 2026 threat permalinks, live `srx demo`, Replay tamper demo, and offline HTML reports.
 * [design/testing.md](./design/testing.md) — Trinity TDD and real-surface UI testing standard across `sharbh`, `prangri`, and `shulni`.
 * [design/workflows.md](./design/workflows.md) — Parallel agentic development workflows and merge choreography.
+* [design/fix.md](./design/fix.md) — Lean unified `/fix` workflow and pure-Rust `srx-flow` issue and read-only PR pipeline across the Trinity.
 * [design/brand.md](./design/brand.md) — Dedicated design system specification backing `./brand/`.
 * [design/font.md](./design/font.md) — Clean-room `Apache-2.0` Nerd Font suite specification (`crates/srx-font`, `ADR-0012`).
 * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.

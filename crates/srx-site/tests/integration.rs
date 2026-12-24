@@ -3745,6 +3745,22 @@ fn dual_targets_emit_all_specs_adrs_features_and_principles() {
                 "{out_name} brand/index.html missing /docs/guides/voice-kit/"
             );
         }
+        for (slug, eyebrow) in [
+            ("identity", "Guide &middot; Identity &amp; Sync"),
+            ("fix", "Guide &middot; Fix Pipeline"),
+        ] {
+            let rel = format!("{doc_prefix}guides/{slug}/index.html");
+            let html = fs::read_to_string(out.join(&rel))
+                .unwrap_or_else(|e| panic!("read {out_name} {rel} failed: {e}"));
+            assert!(
+                html.contains("<article class=\"doc-article"),
+                "{out_name} {rel} missing doc-article"
+            );
+            assert!(
+                docs_hub.contains(eyebrow),
+                "{out_name} docs/index.html missing '{eyebrow}'"
+            );
+        }
         let _ = fs::remove_dir_all(&out);
     }
 }

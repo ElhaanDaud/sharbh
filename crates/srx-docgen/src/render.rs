@@ -99,6 +99,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/benchmarks.md](./design/benchmarks.md) — Independent open-source cross-ADE benchmark suite, neutral external repo boundary, and paper plan.\n\
              * [design/pilot.md](./design/pilot.md) — 15-minute offline CISO Design Partner pilot kit and `SOC 2` evidence crosswalk.\n\
              * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.\n\
+             * [design/identity.md](./design/identity.md) — P2P-first cryptographic identity (`SrxId`), zero-knowledge multi-surface vaults, and external OIDC/JWKS federation.\n\
              * [design/pitch.md](./design/pitch.md) — Trinity pitch deck and `/investors/` structure.\n\
              * [design/sublime.md](./design/sublime.md) — `0.1.0` Sublime Text core editing parity specification.\n\
              * [design/morph.md](./design/morph.md) — Core auto-detected Morphing UI (`F0`–`F4`), uncapped VRR refresh, and dual `UiCore`/`UiGlamour` leases.\n\
@@ -109,6 +110,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/demo.md](./design/demo.md) — Phases 3-6 RFC for hero containment teaser, 2026 threat permalinks, live `srx demo`, Replay tamper demo, and offline HTML reports.\n\
              * [design/testing.md](./design/testing.md) — Trinity TDD and real-surface UI testing standard across `sharbh`, `prangri`, and `shulni`.\n\
              * [design/workflows.md](./design/workflows.md) — Parallel agentic development workflows and merge choreography.\n\
+             * [design/fix.md](./design/fix.md) — Lean unified `/fix` workflow and pure-Rust `srx-flow` issue and read-only PR pipeline across the Trinity.\n\
              * [design/brand.md](./design/brand.md) — Dedicated design system specification backing `./brand/`.\n\
              * [design/font.md](./design/font.md) — Clean-room `Apache-2.0` Nerd Font suite specification (`crates/srx-font`, `ADR-0012`).\n\
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
@@ -176,6 +178,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Cross-ADE benchmark suite design:** [design/benchmarks.md](./design/benchmarks.md)\n\
              * **15-minute CISO pilot kit:** [design/pilot.md](./design/pilot.md)\n\
              * **Distributed compute and inference mesh:** [design/mesh.md](./design/mesh.md)\n\
+             * **Cryptographic identity and zero-knowledge sync:** [design/identity.md](./design/identity.md)\n\
              * **Trinity pitch deck specification:** [design/pitch.md](./design/pitch.md)\n\
              * **Sublime Text core editing parity:** [design/sublime.md](./design/sublime.md)\n\
              * **Auto-detected Morphing UI (`F0`–`F4`):** [design/morph.md](./design/morph.md)\n\
@@ -186,6 +189,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Containment demo and proof funnel RFC (Phases 3-6):** [design/demo.md](./design/demo.md)\n\
              * **Trinity TDD and real-surface UI testing:** [design/testing.md](./design/testing.md)\n\
              * **Parallel agentic workflows:** [design/workflows.md](./design/workflows.md)\n\
+             * **Unified `/fix` workflow and issue/PR pipeline:** [design/fix.md](./design/fix.md)\n\
              * **Dedicated design system spec:** [design/brand.md](./design/brand.md)\n\
              * **Clean-room Nerd Font suite (`ADR-0012`):** [design/font.md](./design/font.md)\n\
              * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)\n\
