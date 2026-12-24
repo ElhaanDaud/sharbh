@@ -359,6 +359,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: cargo xtask docs check
 
+      - name: Run Adaptive Fidelity verification gates (VER-SURF-72..=VER-SURF-77)
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo xtask morph check
+
       - name: Verify opt-in ghostty-vt PTY backend seam (FF-066)
         if: matrix.os == 'ubuntu-latest'
         run: cargo test -p srx-pty --features ghostty-vt
