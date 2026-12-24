@@ -1,3 +1,0 @@
-section: Fixed
-* Fix a deadlock in `srx-llm-local`. Request tasks wait for the model slot with an async lock. This wait does not block a runtime worker, so the chunk channel drains. Advisory lease revoke does not wait for the model slot. Hard lease revoke cancels active streams and then waits for the slot until the generator sees the cancel.
-* Fix a race between hard lease revoke and model load in `srx-llm-local`. A load that finished during a revoke could leave a mapped weight file without a model and report it as loaded. Revoke now clears the mapping and the model together, and a load that a revoke overtakes reports `load_superseded`.

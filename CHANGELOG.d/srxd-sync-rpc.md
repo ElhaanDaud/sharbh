@@ -1,2 +1,0 @@
-section: Fixed
-* A slow MCP server, `git status`, `git diff`, or swarm run no longer blocks unrelated `srxd` requests. `srx daemon status`, shutdown, and LLM relay frames no longer wait for stateful requests. Worktree, plan, PTY, and other stateful requests still run one at a time. Shutdown stops waiting for a hung handler after 5 seconds, and a child process of that handler can continue after `srxd` exits.

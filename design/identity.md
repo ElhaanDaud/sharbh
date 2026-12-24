@@ -1,7 +1,7 @@
 # Sharbh Identity and Multi-Surface Zero-Knowledge Sync
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
-* **Version:** `0.0.1`
+* **Version:** `0.1.0-alpha.1`
 * **Status:** Draft
 * **Date:** `2026-12-24`
 * **Standard:** ASD-STE100 Issue 9
