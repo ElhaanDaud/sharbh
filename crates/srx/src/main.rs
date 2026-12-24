@@ -29,6 +29,7 @@ mod scan;
 mod t3_cli;
 mod update;
 mod workers;
+mod wrap;
 mod zed_dx;
 
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
@@ -488,6 +489,8 @@ enum OpsCommands {
     Demo(Box<drill::VerifyDrillArgs>),
     /// Audit local AI agent key, MCP, dotenv, and sandbox exposure offline.
     Scan(Box<scan::ScanArgs>),
+    /// Run any command or coding agent inside a fail-closed sandbox with ambient secrets stripped.
+    Wrap(Box<wrap::WrapArgs>),
     /// Inspect and probe the out-of-process srx-relay worker via srxd.
     Relay {
         #[command(subcommand)]
@@ -1904,6 +1907,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             OpsCommands::Verify { action } => workers::cmd_verify(*action),
             OpsCommands::Demo(args) => drill::run_verify_drill(*args),
             OpsCommands::Scan(args) => Ok(scan::cmd_scan(*args)),
+            OpsCommands::Wrap(args) => Ok(wrap::cmd_wrap(*args)),
             OpsCommands::Relay { action } => workers::cmd_relay(*action),
             OpsCommands::Mcp { action } => mcp::cmd_mcp(*action),
             OpsCommands::Audit { action } => {
