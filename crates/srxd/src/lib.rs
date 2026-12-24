@@ -701,6 +701,10 @@ impl DaemonRuntime {
         let orch = OrchestrationStore::open(&config.state_dir, config.workspace_root.clone())?;
         let pty_mgr = LivePtyManager::new();
 
+        let mut mesh_sup = mesh::MeshSupervisor::new();
+        if let Ok(rows) = kernel_db.list_mesh_peer_trust() {
+            mesh_sup.hydrate_peer_trust(rows);
+        }
         let kernel_arc = Arc::new(Mutex::new(kernel_db));
         let audit_arc = Arc::new(Mutex::new(audit_db));
         let llm_config_arc = Arc::new(Mutex::new(llm_cfg));
@@ -768,7 +772,7 @@ impl DaemonRuntime {
             subagents: Mutex::new(Vec::new()),
             blob,
             proximity: Mutex::new(proximity::ProximitySupervisor::new()),
-            mesh_sup: Mutex::new(mesh::MeshSupervisor::new()),
+            mesh_sup: Mutex::new(mesh_sup),
             ag_settings: Mutex::new(ag_settings),
             wait_broker: Mutex::new(WaitHandleBroker::new()),
             rpc_lanes: rpc_lanes::RpcLanes::new(),

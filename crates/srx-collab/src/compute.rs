@@ -451,6 +451,181 @@ pub trait MeshFrameHandler: Send + Sync + fmt::Debug + 'static {
     ) -> MeshFrame;
 }
 
+/// Parses a 64-character ASCII hex Ed25519 public key into `[u8; 32]`.
+pub fn parse_ed25519_hex(raw: &str) -> Result<[u8; 32], CollabError> {
+    if raw.len() != 64 || !raw.is_ascii() {
+        return Err(CollabError::Transport(
+            "peer Ed25519 key must be 64 ASCII hex characters".to_owned(),
+        ));
+    }
+    let bytes = raw.as_bytes();
+    let mut out = [0u8; 32];
+    for (idx, slot) in out.iter_mut().enumerate() {
+        let hi = decode_hex_nibble(bytes[idx * 2])?;
+        let lo = decode_hex_nibble(bytes[idx * 2 + 1])?;
+        *slot = (hi << 4) | lo;
+    }
+    Ok(out)
+}
+
+fn decode_hex_nibble(b: u8) -> Result<u8, CollabError> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        b'A'..=b'F' => Ok(b - b'A' + 10),
+        _ => Err(CollabError::Transport(
+            "invalid hex character in peer Ed25519 key".to_owned(),
+        )),
+    }
+}
+
+/// Bridges authenticated `sharbh/mesh/1` frames to `srxd`'s `SocketPlane::Worker` UDS socket
+/// and enforces UTC-day [`RelayUsageLedger`] caps when running over `InternetRelay`.
+#[derive(Debug)]
+pub struct DaemonBridgeMeshFrameHandler {
+    worker_sock: PathBuf,
+    relay_ledger: Option<RelayUsageLedger>,
+    allow_relay_bulk: bool,
+}
+
+impl DaemonBridgeMeshFrameHandler {
+    /// Creates a bridge handler targeting `worker_sock` with optional relay byte caps.
+    pub fn new(
+        worker_sock: PathBuf,
+        relay_ledger: Option<RelayUsageLedger>,
+        allow_relay_bulk: bool,
+    ) -> Self {
+        Self {
+            worker_sock,
+            relay_ledger,
+            allow_relay_bulk,
+        }
+    }
+
+    #[cfg(unix)]
+    fn forward_worker_rpc(&self, kind: u16, payload: Vec<u8>) -> Result<Vec<u8>, CollabError> {
+        let mut client =
+            srx_proto::LocalRpcClient::connect(&self.worker_sock, srx_proto::SocketPlane::Worker)
+                .map_err(|e| CollabError::Transport(format!("connect worker socket: {e}")))?;
+        client
+            .call_raw(kind, payload)
+            .map_err(|e| CollabError::Transport(format!("worker rpc {kind:#06x}: {e}")))
+    }
+}
+
+impl MeshFrameHandler for DaemonBridgeMeshFrameHandler {
+    fn handle_frame(
+        &self,
+        remote_peer: [u8; 32],
+        frame: MeshFrame,
+        leases: &MeshLeaseTracker,
+    ) -> MeshFrame {
+        if let Some(ref ledger) = self.relay_ledger
+            && ledger
+                .check_and_record(
+                    frame.payload.len() as u64,
+                    &current_utc_day(),
+                    self.allow_relay_bulk,
+                )
+                .is_err()
+        {
+            return MeshFrame {
+                kind: MeshFrameKind::TrailerOrAbort,
+                flags: 1,
+                payload: br#"{"hold":"RelayCapExceeded"}"#.to_vec(),
+            };
+        }
+
+        #[cfg(unix)]
+        {
+            let now_ms = current_unix_ms();
+            match frame.kind {
+                MeshFrameKind::TryReserve => {
+                    match self.forward_worker_rpc(
+                        srx_proto::rpc_kind::CMD_MESH_TRY_RESERVE,
+                        frame.payload,
+                    ) {
+                        Ok(resp_bytes) => {
+                            if let Ok(resp) = serde_json::from_slice::<TryReserveResp>(&resp_bytes)
+                                && resp.granted
+                            {
+                                leases.register(resp.lease_id, now_ms);
+                            }
+                            MeshFrame {
+                                kind: MeshFrameKind::TryReserve,
+                                flags: 1,
+                                payload: resp_bytes,
+                            }
+                        }
+                        Err(_) => {
+                            let resp = TryReserveResp {
+                                lease_id: [0u8; 16],
+                                granted: false,
+                                hold_reason: Some(HoldReason::PlatformUnavailable),
+                                cooldown_remaining_ms: 0,
+                            };
+                            MeshFrame {
+                                kind: MeshFrameKind::TryReserve,
+                                flags: 1,
+                                payload: serde_json::to_vec(&resp).unwrap_or_default(),
+                            }
+                        }
+                    }
+                }
+                MeshFrameKind::Heartbeat => {
+                    let ok = if frame.payload.len() == 16 {
+                        let mut id = [0u8; 16];
+                        id.copy_from_slice(&frame.payload);
+                        let body = serde_json::json!({ "lease_id": id });
+                        let encoded = serde_json::to_vec(&body).unwrap_or_default();
+                        let forwarded = self
+                            .forward_worker_rpc(srx_proto::rpc_kind::CMD_MESH_HEARTBEAT, encoded)
+                            .is_ok();
+                        forwarded && leases.heartbeat(id, now_ms)
+                    } else {
+                        false
+                    };
+                    MeshFrame {
+                        kind: MeshFrameKind::Heartbeat,
+                        flags: u16::from(ok),
+                        payload: Vec::new(),
+                    }
+                }
+                MeshFrameKind::Cancel => {
+                    let ok = if frame.payload.len() == 16 {
+                        let mut id = [0u8; 16];
+                        id.copy_from_slice(&frame.payload);
+                        let body = serde_json::json!({ "lease_id": id });
+                        let encoded = serde_json::to_vec(&body).unwrap_or_default();
+                        let forwarded = self
+                            .forward_worker_rpc(srx_proto::rpc_kind::CMD_MESH_CANCEL_LEASE, encoded)
+                            .is_ok();
+                        leases.cancel(id) && forwarded
+                    } else {
+                        false
+                    };
+                    MeshFrame {
+                        kind: MeshFrameKind::Cancel,
+                        flags: u16::from(ok),
+                        payload: Vec::new(),
+                    }
+                }
+                MeshFrameKind::CapacityProbe
+                | MeshFrameKind::SpecDraftVerify
+                | MeshFrameKind::JobSubmit
+                | MeshFrameKind::InferStream
+                | MeshFrameKind::TrailerOrAbort => {
+                    DefaultMeshFrameHandler.handle_frame(remote_peer, frame, leases)
+                }
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            DefaultMeshFrameHandler.handle_frame(remote_peer, frame, leases)
+        }
+    }
+}
+
 /// Built-in fail-closed handler implementing `CapacityProbe`, `TryReserve`, `Heartbeat`, and `Cancel`.
 #[derive(Debug, Default)]
 pub struct DefaultMeshFrameHandler;

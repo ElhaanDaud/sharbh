@@ -9,11 +9,14 @@
 
 use iroh::{RelayMap, RelayUrl};
 use srx_collab::compute::{
-    DefaultMeshFrameHandler, MESH_HEARTBEAT_INTERVAL_MS, MESH_HEARTBEAT_TTL_MS, MeshLeaseTracker,
-    MeshProtocolHandler, RelayUsageLedger, current_unix_ms,
+    DaemonBridgeMeshFrameHandler, DefaultMeshFrameHandler, DefaultTensorFrameHandler,
+    MESH_HEARTBEAT_INTERVAL_MS, MESH_HEARTBEAT_TTL_MS, MeshFrameHandler, MeshLeaseTracker,
+    MeshProtocolHandler, RelayUsageLedger, TensorProtocolHandler, current_unix_ms,
+    parse_ed25519_hex,
 };
 use srx_collab::iroh::{IrohBlobNode, relay_mode_for_egress};
-use srx_proto::{EgressTier, MESH_ALPN};
+use srx_proto::{EgressTier, MESH_ALPN, TENSOR_ALPN};
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
@@ -26,12 +29,12 @@ struct MeshCli {
     store_dir: PathBuf,
     data_dir: PathBuf,
     staging_dir: PathBuf,
-    #[allow(dead_code)]
     worker_sock: Option<PathBuf>,
     egress: EgressTier,
     relay_url: Option<String>,
-    #[allow(dead_code)]
     allow_relay_bulk: bool,
+    allowed_peers: BTreeSet<[u8; 32]>,
+    enable_tensor: bool,
     idle_timeout_s: Option<u64>,
 }
 
@@ -51,7 +54,7 @@ fn print_help() {
     println!();
     println!("USAGE:");
     println!(
-        "  srx-mesh --store-dir <path> --data-dir <path> --staging-dir <path> [--worker-sock <path>] [--egress <airgap-local|lan-vpn-mesh|internet-relay>] [--relay-url <url>] [--allow-relay-bulk] [--idle-timeout-s <secs>]"
+        "  srx-mesh --store-dir <path> --data-dir <path> --staging-dir <path> [--worker-sock <path>] [--egress <airgap-local|lan-vpn-mesh|internet-relay>] [--relay-url <url>] [--allow-relay-bulk] [--allow-peer <64-hex>]... [--enable-tensor] [--idle-timeout-s <secs>]"
     );
     println!("  srx-mesh --help");
     println!("  srx-mesh --version");
@@ -84,6 +87,8 @@ fn parse_args() -> Result<Option<MeshCli>, String> {
     let mut egress = EgressTier::AirgapLocal;
     let mut relay_url: Option<String> = None;
     let mut allow_relay_bulk = false;
+    let mut allowed_peers = BTreeSet::new();
+    let mut enable_tensor = false;
     let mut idle_timeout_s: Option<u64> = None;
 
     let mut i = 0usize;
@@ -123,6 +128,16 @@ fn parse_args() -> Result<Option<MeshCli>, String> {
                 allow_relay_bulk = true;
                 i += 1;
             }
+            "--allow-peer" => {
+                let v = args.get(i + 1).ok_or("missing value for --allow-peer")?;
+                let key = parse_ed25519_hex(v).map_err(|e| format!("invalid --allow-peer: {e}"))?;
+                allowed_peers.insert(key);
+                i += 2;
+            }
+            "--enable-tensor" => {
+                enable_tensor = true;
+                i += 1;
+            }
             "--idle-timeout-s" => {
                 let v = args
                     .get(i + 1)
@@ -151,6 +166,8 @@ fn parse_args() -> Result<Option<MeshCli>, String> {
             egress,
             relay_url,
             allow_relay_bulk,
+            allowed_peers,
+            enable_tensor,
             idle_timeout_s,
         }));
     }
@@ -166,6 +183,8 @@ fn parse_args() -> Result<Option<MeshCli>, String> {
         egress,
         relay_url,
         allow_relay_bulk,
+        allowed_peers,
+        enable_tensor,
         idle_timeout_s,
     }))
 }
@@ -191,7 +210,8 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let _usage_ledger = RelayUsageLedger::new(&cli.data_dir);
+    let relay_ledger =
+        (cli.egress == EgressTier::InternetRelay).then(|| RelayUsageLedger::new(&cli.data_dir));
     let custom_relay = if cli.egress == EgressTier::InternetRelay {
         match cli.relay_url.as_deref() {
             Some(raw) => match RelayUrl::from_str(raw) {
@@ -216,22 +236,64 @@ async fn main() -> ExitCode {
     };
 
     let leases = Arc::new(MeshLeaseTracker::new());
-    let handler = MeshProtocolHandler::new(leases.clone(), None, Arc::new(DefaultMeshFrameHandler));
-    let node = match IrohBlobNode::start_with_mesh(&cli.store_dir, handler, relay_mode).await {
-        Ok(n) => n,
-        Err(err) => {
-            eprintln!("ERROR: start srx-mesh: {err}");
-            return ExitCode::FAILURE;
+    let frame_handler: Arc<dyn MeshFrameHandler> = match cli.worker_sock {
+        Some(sock) => Arc::new(DaemonBridgeMeshFrameHandler::new(
+            sock,
+            relay_ledger,
+            cli.allow_relay_bulk,
+        )),
+        None => Arc::new(DefaultMeshFrameHandler),
+    };
+    let handler = MeshProtocolHandler::new(
+        leases.clone(),
+        Some(cli.allowed_peers.clone()),
+        frame_handler,
+    );
+    let node = if cli.enable_tensor {
+        let tensor_handler = TensorProtocolHandler::new(
+            cli.allowed_peers.clone(),
+            Arc::new(DefaultTensorFrameHandler),
+        );
+        match IrohBlobNode::start_with_mesh_and_tensor(
+            &cli.store_dir,
+            handler,
+            tensor_handler,
+            relay_mode,
+        )
+        .await
+        {
+            Ok(n) => n,
+            Err(err) => {
+                eprintln!("ERROR: start srx-mesh: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        match IrohBlobNode::start_with_mesh(&cli.store_dir, handler, relay_mode).await {
+            Ok(n) => n,
+            Err(err) => {
+                eprintln!("ERROR: start srx-mesh: {err}");
+                return ExitCode::FAILURE;
+            }
         }
     };
 
     let addr_json =
         serde_json::to_string(&node.endpoint_addr()).unwrap_or_else(|_| "{}".to_owned());
     let alpn = String::from_utf8_lossy(MESH_ALPN);
-    println!(
-        "{{\"endpoint_id\":\"{}\",\"endpoint_addr\":{addr_json},\"alpn\":\"{alpn}\"}}",
-        node.endpoint_id()
-    );
+    let allowed_count = cli.allowed_peers.len();
+    if cli.enable_tensor {
+        let tensor_alpn = String::from_utf8_lossy(TENSOR_ALPN);
+        println!(
+            "{{\"endpoint_id\":\"{}\",\"endpoint_addr\":{addr_json},\"alpn\":\"{alpn}\",\"tensor_alpn\":\"{tensor_alpn}\",\"allowed_peer_count\":{allowed_count}}}",
+            node.endpoint_id()
+        );
+    } else {
+        println!(
+            "{{\"endpoint_id\":\"{}\",\"endpoint_addr\":{addr_json},\"alpn\":\"{alpn}\",\"allowed_peer_count\":{allowed_count}}}",
+            node.endpoint_id()
+        );
+    }
 
     let reaper_leases = leases.clone();
     let reaper = tokio::spawn(async move {

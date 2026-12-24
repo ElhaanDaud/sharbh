@@ -626,4 +626,52 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }
+
+    #[test]
+    fn srx_mesh_binary_enforces_allowlist_and_optional_tensor_alpn() -> Result<(), String> {
+        let bin_path = env!("CARGO_BIN_EXE_srx-mesh");
+        let bad = Command::new(bin_path)
+            .args(["--allow-peer", "zzz"])
+            .output()
+            .map_err(|e| format!("run srx-mesh bad peer: {e}"))?;
+        assert_eq!(bad.status.code(), Some(2));
+
+        let root = unique_temp_dir("bin-tensor")?;
+        let store_dir = root.join("store");
+        let data_dir = root.join("data");
+        let staging_dir = root.join("staging");
+        let peer_hex = "ab".repeat(32);
+        let output = Command::new(bin_path)
+            .args([
+                "--store-dir",
+                &store_dir.to_string_lossy(),
+                "--data-dir",
+                &data_dir.to_string_lossy(),
+                "--staging-dir",
+                &staging_dir.to_string_lossy(),
+                "--egress",
+                "lan-vpn-mesh",
+                "--allow-peer",
+                &peer_hex,
+                "--enable-tensor",
+                "--idle-timeout-s",
+                "2",
+            ])
+            .output()
+            .map_err(|e| format!("run srx-mesh tensor: {e}"))?;
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let line = String::from_utf8_lossy(&output.stdout);
+        let parsed: serde_json::Value =
+            serde_json::from_str(line.trim()).map_err(|e| format!("parse stdout json: {e}"))?;
+        assert_eq!(parsed["alpn"], "sharbh/mesh/1");
+        assert_eq!(parsed["tensor_alpn"], "sharbh/tensor/1");
+        assert_eq!(parsed["allowed_peer_count"].as_u64(), Some(1));
+
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
 }

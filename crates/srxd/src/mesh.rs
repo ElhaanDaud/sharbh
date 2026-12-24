@@ -344,6 +344,83 @@ impl MeshSupervisor {
         record_mesh_audit(audit, "peer_trust_updated", Some(&short_id), None, now_ns);
     }
 
+    /// Hydrates persisted `mesh_peer_trust` rows at daemon startup without emitting audit noise.
+    pub fn hydrate_peer_trust(&mut self, rows: Vec<MeshPeerTrustUpdateReq>) {
+        for req in rows {
+            self.peer_trust.insert(req.device_id, req);
+        }
+    }
+
+    /// Returns whether an `srx-mesh` worker child process is currently tracked.
+    pub fn has_active_worker(&self) -> bool {
+        self.active_worker.is_some()
+    }
+
+    /// Spawns `srx-mesh` if `bin_path` exists and `egress != AirgapLocal`.
+    ///
+    /// Returns `Ok(false)` when the optional binary is absent so non-mesh builds stay at `0 MiB` RSS.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_worker_if_present(
+        &mut self,
+        bin_path: &Path,
+        store_dir: &Path,
+        data_dir: &Path,
+        staging_dir: &Path,
+        worker_sock: &Path,
+        egress: EgressTier,
+        allowed_peers_hex: &[String],
+        enable_tensor: bool,
+    ) -> Result<bool, String> {
+        if egress == EgressTier::AirgapLocal {
+            self.stop_worker();
+            return Err("compute mesh blocked under AirgapLocal (Cedar inv-15a)".to_owned());
+        }
+        validate_clean_abs_or_rel_path(bin_path, "bin_path")?;
+        validate_clean_abs_or_rel_path(store_dir, "store_dir")?;
+        validate_clean_abs_or_rel_path(data_dir, "data_dir")?;
+        validate_clean_abs_or_rel_path(staging_dir, "staging_dir")?;
+        validate_clean_abs_or_rel_path(worker_sock, "worker_sock")?;
+        if !bin_path.is_file() {
+            return Ok(false);
+        }
+        self.stop_worker();
+        let egress_str = match egress {
+            EgressTier::AirgapLocal => "airgap-local",
+            EgressTier::LanVpnMesh => "lan-vpn-mesh",
+            EgressTier::InternetRelay => "internet-relay",
+        };
+        let mut cmd = std::process::Command::new(bin_path);
+        cmd.env_clear();
+        for key in ["PATH", "HOME", "TMPDIR"] {
+            if let Some(val) = std::env::var_os(key) {
+                cmd.env(key, val);
+            }
+        }
+        cmd.args(["--store-dir"])
+            .arg(store_dir)
+            .args(["--data-dir"])
+            .arg(data_dir)
+            .args(["--staging-dir"])
+            .arg(staging_dir)
+            .args(["--worker-sock"])
+            .arg(worker_sock)
+            .args(["--egress", egress_str]);
+        for hex in allowed_peers_hex {
+            cmd.args(["--allow-peer", hex]);
+        }
+        if enable_tensor {
+            cmd.arg("--enable-tensor");
+        }
+        cmd.stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        let child = cmd
+            .spawn()
+            .map_err(|e| format!("spawn srx-mesh worker {}: {e}", bin_path.display()))?;
+        self.active_worker = Some(child);
+        Ok(true)
+    }
+
     /// Returns the number of configured mesh peer trust entries.
     pub fn paired_peer_count(&self) -> usize {
         self.peer_trust.len()

@@ -522,3 +522,82 @@ fn mesh_all_16_rpc_opcodes_end_to_end() -> Result<(), Box<dyn std::error::Error>
     let _ = std::fs::remove_dir_all(&state_dir2);
     Ok(())
 }
+
+#[test]
+fn mesh_supervisor_hydrates_persisted_peer_trust_across_daemon_restart()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::{MeshPeerTrustUpdateReq, MeshTrustTier};
+    let state_dir = std::env::temp_dir().join(format!(
+        "srxd-mesh-hydrate-{}-{}",
+        std::process::id(),
+        uuid::Uuid::now_v7()
+    ));
+    let ws = state_dir.join("ws");
+    std::fs::create_dir_all(&ws)?;
+    let device_id = [0xCCu8; 16];
+    let node_id = [0xDDu8; 32];
+
+    {
+        let cfg = srxd::DaemonConfig::zero_config(state_dir.clone(), ws.clone());
+        let rt = DaemonRuntime::open(cfg)?;
+        let conn = rusqlite::Connection::open(state_dir.join("srx-kernel.db"))?;
+        conn.execute(
+            "INSERT INTO paired_devices (device_id, node_id, surface_kind, role, paired_ns)
+             VALUES (?1, ?2, 3, 1, 100)",
+            rusqlite::params![&device_id[..], &node_id[..]],
+        )?;
+        let trust = MeshPeerTrustUpdateReq {
+            device_id,
+            trust_tier: MeshTrustTier::PersonalFleet,
+            allow_compute: true,
+            allow_infer: true,
+            max_cache_mib: 8192,
+        };
+        let env = RpcEnvelope {
+            proto_version: DAEMON_PROTO_VERSION,
+            kind: rpc_kind::CMD_MESH_UPDATE_PEER_TRUST,
+            body_bytes: serde_json::to_vec(&trust)?,
+            ext_bytes: Vec::new(),
+        };
+        let (bytes, _) = rt.handle_rpc(SocketPlane::Client, &env)?;
+        let resp: serde_json::Value = serde_json::from_slice(&bytes)?;
+        assert_eq!(resp["updated"], true);
+    }
+
+    // Re-open daemon and confirm persisted peer trust is hydrated automatically.
+    {
+        let cfg = srxd::DaemonConfig::zero_config(state_dir.clone(), ws);
+        let rt = DaemonRuntime::open(cfg)?;
+        let list_env = RpcEnvelope {
+            proto_version: DAEMON_PROTO_VERSION,
+            kind: rpc_kind::CMD_MESH_LIST_PEERS,
+            body_bytes: Vec::new(),
+            ext_bytes: Vec::new(),
+        };
+        let (bytes, _) = rt.handle_rpc(SocketPlane::Client, &list_env)?;
+        let resp: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let peers = resp["peers"]
+            .as_array()
+            .ok_or("missing peers array in CMD_MESH_LIST_PEERS response")?;
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0]["trust_tier"].as_u64(), Some(1));
+        assert_eq!(peers[0]["max_cache_mib"].as_u64(), Some(8192));
+    }
+
+    let mut sup = srxd::mesh::MeshSupervisor::new();
+    let res = sup.spawn_worker_if_present(
+        std::path::Path::new("/nonexistent/srx-mesh"),
+        &state_dir.join("store"),
+        &state_dir.join("data"),
+        &state_dir.join("staging"),
+        &state_dir.join("worker.sock"),
+        EgressTier::AirgapLocal,
+        &[],
+        false,
+    );
+    assert!(res.is_err());
+    assert!(!sup.has_active_worker());
+
+    let _ = std::fs::remove_dir_all(&state_dir);
+    Ok(())
+}
