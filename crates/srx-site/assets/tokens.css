@@ -469,7 +469,8 @@ a:hover { color: var(--srx-link-hover); text-decoration-thickness: 2px; }
 .nav-btn:hover, .nav-ext-link:hover, .nav-icon-btn:hover { border-color: var(--srx-border-strong); color: var(--srx-ink); transform: translateY(-1px); }
 @media (max-width: 520px) {
   .nav-actions { gap: 0.35rem; }
-  .nav-actions .mode-switch { display: none; }
+  .nav-actions .mode-switch,
+  .nav-actions .cvd-toggle { display: none; }
   .nav-icon-btn { min-width: 44px; min-height: 44px; }
   .brand-link { font-size: 0.88rem; }
 }
