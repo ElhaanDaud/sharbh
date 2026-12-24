@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 pub const CHANGELOG_DIR: &str = "CHANGELOG.d";
 const ALLOWED_SECTIONS: &[&str] = &["Added", "Changed", "Fixed", "Removed", "Security"];
+const MAX_FRAGMENT_BYTES: u64 = 64 * 1024;
+const MAX_CHANGELOG_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FoldReport {
@@ -22,8 +24,7 @@ fn has_conflict_marker(line: &str) -> bool {
 }
 
 fn parse_fragment(path: &Path) -> Result<ParsedFragment, String> {
-    let text =
-        fs::read_to_string(path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    let text = crate::lock::read_regular_utf8_capped(path, MAX_FRAGMENT_BYTES)?;
     let mut section = "Added".to_owned();
     let mut section_seen = false;
     let mut bullets = Vec::new();
@@ -83,7 +84,15 @@ fn list_fragment_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     for entry in entries {
         let entry = entry.map_err(|e| format!("failed to read entry in {}: {e}", dir.display()))?;
         let path = entry.path();
-        if !path.is_file() {
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "changelog fragment {} must not be a symlink.",
+                path.display()
+            ));
+        }
+        if !meta.file_type().is_file() {
             continue;
         }
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
@@ -213,8 +222,16 @@ fn insert_bullets_into_changelog(
 /// Fold `CHANGELOG.d/*.md` fragments into `CHANGELOG.md` under `## [Unreleased]`.
 pub fn fold_changelog_fragments(repo: &Path, dry_run: bool) -> Result<FoldReport, String> {
     let dir = repo.join(CHANGELOG_DIR);
-    if !dir.is_dir() {
-        return Ok(FoldReport::default());
+    match fs::symlink_metadata(&dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "{CHANGELOG_DIR} must be a regular non-symlink directory."
+                ));
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(FoldReport::default()),
+        Err(e) => return Err(format!("failed to stat {}: {e}", dir.display())),
     }
     let files = list_fragment_files(&dir)?;
     if files.is_empty() {
@@ -231,17 +248,23 @@ pub fn fold_changelog_fragments(repo: &Path, dry_run: bool) -> Result<FoldReport
     }
 
     let changelog_path = repo.join("CHANGELOG.md");
-    let current = fs::read_to_string(&changelog_path)
-        .map_err(|e| format!("failed to read {}: {e}", changelog_path.display()))?;
+    let current = crate::lock::read_regular_utf8_capped(&changelog_path, MAX_CHANGELOG_BYTES)?;
     let (updated, bullets_added) = insert_bullets_into_changelog(&current, &pending_by_section)?;
 
     let mut files_removed = 0usize;
     if !dry_run {
         if updated != current {
-            fs::write(&changelog_path, updated)
-                .map_err(|e| format!("failed to write {}: {e}", changelog_path.display()))?;
+            crate::doors::write_regular_atomic(&changelog_path, &updated)?;
         }
         for file in &files {
+            let fmeta = fs::symlink_metadata(file)
+                .map_err(|e| format!("failed to stat {}: {e}", file.display()))?;
+            if fmeta.file_type().is_symlink() || !fmeta.file_type().is_file() {
+                return Err(format!(
+                    "changelog fragment {} changed to symlink or non-file before removal.",
+                    file.display()
+                ));
+            }
             fs::remove_file(file)
                 .map_err(|e| format!("failed to remove {}: {e}", file.display()))?;
             files_removed += 1;
@@ -253,4 +276,47 @@ pub fn fold_changelog_fragments(repo: &Path, dry_run: bool) -> Result<FoldReport
         bullets_added,
         files_removed,
     })
+}
+
+#[cfg(test)]
+mod batch_ag_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn fold_changelog_fragments_rejects_symlinks_and_oversize_fragment() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let repo =
+            std::env::temp_dir().join(format!("srx-flow-frag-{}-{nanos}", std::process::id()));
+        let frag_dir = repo.join(CHANGELOG_DIR);
+        fs::create_dir_all(&frag_dir).unwrap_or_else(|e| panic!("mkdir frag: {e}"));
+        let big = format!("- {}\n", "x".repeat(MAX_FRAGMENT_BYTES as usize + 16));
+        fs::write(frag_dir.join("big.md"), big).unwrap_or_else(|e| panic!("write big: {e}"));
+        fs::write(repo.join("CHANGELOG.md"), "# Changelog\n\n## Added\n")
+            .unwrap_or_else(|e| panic!("write changelog: {e}"));
+        assert!(fold_changelog_fragments(&repo, true).is_err());
+        let _ = fs::remove_file(frag_dir.join("big.md"));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let outside = repo.join("outside.md");
+            fs::write(&outside, "- item\n").unwrap_or_else(|e| panic!("write outside: {e}"));
+            symlink(&outside, frag_dir.join("sym.md")).unwrap_or_else(|e| panic!("symlink: {e}"));
+            assert!(fold_changelog_fragments(&repo, true).is_err());
+            let _ = fs::remove_file(frag_dir.join("sym.md"));
+
+            fs::write(frag_dir.join("ok.md"), "- valid\n")
+                .unwrap_or_else(|e| panic!("write ok: {e}"));
+            let _ = fs::remove_file(repo.join("CHANGELOG.md"));
+            symlink(&outside, repo.join("CHANGELOG.md"))
+                .unwrap_or_else(|e| panic!("symlink cl: {e}"));
+            assert!(fold_changelog_fragments(&repo, false).is_err());
+        }
+
+        let _ = fs::remove_dir_all(&repo);
+    }
 }

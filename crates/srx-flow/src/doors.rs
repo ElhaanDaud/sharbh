@@ -6,11 +6,38 @@ use std::io::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+const MAX_DOOR_SOURCE_FILE_BYTES: u64 = 256 * 1024;
+const MAX_AGENT_RULE_BYTES: u64 = 512 * 1024;
+
 pub fn reject_symlink_or_nonfile(path: &Path) -> Result<(), String> {
     crate::lock::reject_if_symlink_or_nonfile(path)
 }
 
-fn write_regular_atomic(path: &Path, content: &str) -> Result<(), String> {
+fn is_real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+}
+
+fn is_real_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+}
+
+fn reject_symlink_dir(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "directory {} must be a regular non-symlink directory",
+                    path.display()
+                ));
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("failed to stat {}: {e}", path.display())),
+    }
+}
+
+pub(crate) fn write_regular_atomic(path: &Path, content: &str) -> Result<(), String> {
     static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
     reject_symlink_or_nonfile(path)?;
     let parent = path
@@ -28,11 +55,25 @@ fn write_regular_atomic(path: &Path, content: &str) -> Result<(), String> {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("door");
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = parent.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(crate::lock::unix_o_nofollow() | crate::lock::unix_o_nonblock());
+    }
+    let mut file = opts
         .open(&tmp)
         .map_err(|e| format!("failed to create temp file {}: {e}", tmp.display()))?;
+    let fmeta = file.metadata().map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("failed to stat temp file {}: {e}", tmp.display())
+    })?;
+    if !fmeta.file_type().is_file() {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("temp file {} is not a regular file", tmp.display()));
+    }
     if let Err(e) = file
         .write_all(content.as_bytes())
         .and_then(|()| file.sync_all())
@@ -42,6 +83,9 @@ fn write_regular_atomic(path: &Path, content: &str) -> Result<(), String> {
         return Err(format!("failed to write temp file {}: {e}", tmp.display()));
     }
     drop(file);
+    reject_symlink_or_nonfile(path).inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })?;
     fs::rename(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!("failed to replace {}: {e}", path.display())
@@ -296,9 +340,11 @@ fn strip_matching_quotes(val: &str) -> String {
 
 fn load_sources(repo: &Path) -> Result<Vec<DoorSource>, String> {
     let dir = repo.join(DOOR_SOURCES_DIR);
-    if !dir.is_dir() {
+    let dmeta = fs::symlink_metadata(&dir)
+        .map_err(|_| format!("door source directory not found: {}.", dir.display()))?;
+    if dmeta.file_type().is_symlink() || !dmeta.file_type().is_dir() {
         return Err(format!(
-            "door source directory not found: {}.",
+            "door source directory must be a regular non-symlink directory: {}.",
             dir.display()
         ));
     }
@@ -307,18 +353,25 @@ fn load_sources(repo: &Path) -> Result<Vec<DoorSource>, String> {
     for entry in rd {
         let entry = entry.map_err(|e| format!("failed to read directory entry: {e}"))?;
         let path = entry.path();
-        if !path.is_file() {
+        if path.extension().and_then(|e| e.to_str()) != Some("md") {
             continue;
         }
-        if path.extension().and_then(|e| e.to_str()) != Some("md") {
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "door source {} must not be a symlink.",
+                path.display()
+            ));
+        }
+        if !meta.file_type().is_file() {
             continue;
         }
         let stem = path
             .file_stem()
             .and_then(|s| s.to_str())
             .ok_or_else(|| format!("invalid door filename: {}", path.display()))?;
-        let raw = fs::read_to_string(&path)
-            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let raw = crate::lock::read_regular_utf8_capped(&path, MAX_DOOR_SOURCE_FILE_BYTES)?;
         entries.push(parse_door_source(stem, &raw)?);
     }
     entries.sort_by(|a, b| a.stem.cmp(&b.stem));
@@ -510,11 +563,18 @@ fn render_all(sources: &[DoorSource]) -> BTreeMap<String, String> {
 fn render_rules(repo: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
     let rule_path = repo.join(CANONICAL_RULE_PATH);
-    if !rule_path.is_file() {
-        return Ok(out);
+    match fs::symlink_metadata(&rule_path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(format!(
+                    "{CANONICAL_RULE_PATH}: rule file must be a regular non-symlink file."
+                ));
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+        Err(e) => return Err(format!("failed to stat {}: {e}", rule_path.display())),
     }
-    let raw = fs::read_to_string(&rule_path)
-        .map_err(|e| format!("failed to read {}: {e}", rule_path.display()))?;
+    let raw = crate::lock::read_regular_utf8_capped(&rule_path, MAX_AGENT_RULE_BYTES)?;
     let normalized = raw.replace("\r\n", "\n");
     if normalized.trim().is_empty() {
         return Err(format!("{CANONICAL_RULE_PATH}: rule file cannot be empty."));
@@ -542,7 +602,7 @@ fn render_hand_authored_skills(
 ) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
     let skills_dir = repo.join(".agents/skills");
-    if !skills_dir.is_dir() {
+    if !is_real_dir(&skills_dir) {
         return Ok(out);
     }
     let rd = fs::read_dir(&skills_dir)
@@ -550,7 +610,7 @@ fn render_hand_authored_skills(
     for entry in rd {
         let entry = entry.map_err(|e| format!("failed to read directory entry: {e}"))?;
         let path = entry.path();
-        if !path.is_dir() {
+        if !is_real_dir(&path) {
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -558,11 +618,22 @@ fn render_hand_authored_skills(
             continue;
         }
         let skill_path = path.join("SKILL.md");
-        if !skill_path.is_file() {
-            continue;
+        match fs::symlink_metadata(&skill_path) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() {
+                    return Err(format!(
+                        "skill file {} must not be a symlink.",
+                        skill_path.display()
+                    ));
+                }
+                if !meta.file_type().is_file() {
+                    continue;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("failed to stat {}: {e}", skill_path.display())),
         }
-        let raw = fs::read_to_string(&skill_path)
-            .map_err(|e| format!("failed to read {}: {e}", skill_path.display()))?;
+        let raw = crate::lock::read_regular_utf8_capped(&skill_path, MAX_AGENT_RULE_BYTES)?;
         if raw.contains(GENERATED_MARKER) {
             continue;
         }
@@ -575,9 +646,20 @@ fn render_hand_authored_skills(
 fn render_hooks(repo: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
     let hooks_path = repo.join(CANONICAL_HOOKS_PATH);
-    if hooks_path.is_file() {
-        let raw = fs::read_to_string(&hooks_path)
-            .map_err(|e| format!("failed to read {}: {e}", hooks_path.display()))?;
+    let hooks_present = match fs::symlink_metadata(&hooks_path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(format!(
+                    "{CANONICAL_HOOKS_PATH}: hooks file must be a regular non-symlink file."
+                ));
+            }
+            true
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(format!("failed to stat {}: {e}", hooks_path.display())),
+    };
+    if hooks_present {
+        let raw = crate::lock::read_regular_utf8_capped(&hooks_path, MAX_DOOR_SOURCE_FILE_BYTES)?;
         if raw.trim().is_empty() || !raw.contains("PreToolUse:") || !raw.contains("command:") {
             return Err(format!(
                 "{CANONICAL_HOOKS_PATH}: expected YAML hook definition with PreToolUse and command entries"
@@ -590,11 +672,18 @@ fn render_hooks(repo: &Path) -> Result<BTreeMap<String, String>, String> {
         }
     } else {
         let legacy_path = repo.join(LEGACY_HOOKS_PATH);
-        if !legacy_path.is_file() {
-            return Ok(out);
+        match fs::symlink_metadata(&legacy_path) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    return Err(format!(
+                        "{LEGACY_HOOKS_PATH}: hooks file must be a regular non-symlink file."
+                    ));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+            Err(e) => return Err(format!("failed to stat {}: {e}", legacy_path.display())),
         }
-        let raw = fs::read_to_string(&legacy_path)
-            .map_err(|e| format!("failed to read {}: {e}", legacy_path.display()))?;
+        let raw = crate::lock::read_regular_utf8_capped(&legacy_path, MAX_DOOR_SOURCE_FILE_BYTES)?;
         let _ = parse_json(&raw).map_err(|e| format!("{LEGACY_HOOKS_PATH}: invalid JSON: {e}"))?;
     }
     out.insert(
@@ -631,7 +720,7 @@ fn find_orphans(repo: &Path, expected: &BTreeMap<String, String>) -> Vec<String>
 
     for dir_rel in COMMAND_DIRS.iter().chain(RULE_DIRS.iter()) {
         let dir = repo.join(dir_rel);
-        if !dir.is_dir() {
+        if !is_real_dir(&dir) {
             continue;
         }
         let Ok(rd) = fs::read_dir(&dir) else {
@@ -639,7 +728,7 @@ fn find_orphans(repo: &Path, expected: &BTreeMap<String, String>) -> Vec<String>
         };
         for entry in rd.flatten() {
             let path = entry.path();
-            if !path.is_file() {
+            if !is_real_file(&path) {
                 continue;
             }
             let rel = format!("{dir_rel}/{}", entry.file_name().to_string_lossy());
@@ -651,32 +740,34 @@ fn find_orphans(repo: &Path, expected: &BTreeMap<String, String>) -> Vec<String>
 
     // For .agents/skills/, only inspect generated doors (preserve hand-authored skills such as worktree-commit).
     let skills_dir = repo.join(".agents/skills");
-    if skills_dir.is_dir()
+    if is_real_dir(&skills_dir)
         && let Ok(rd) = fs::read_dir(&skills_dir)
     {
         for entry in rd.flatten() {
             let path = entry.path();
-            if !path.is_dir() {
+            if !is_real_dir(&path) {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().into_owned();
             let skill_rel = format!(".agents/skills/{name}/SKILL.md");
             if expected_keys.contains(skill_rel.as_str()) {
                 let policy_rel = format!(".agents/skills/{name}/agents/openai.yaml");
-                if !expected_keys.contains(policy_rel.as_str()) && repo.join(&policy_rel).is_file()
+                if !expected_keys.contains(policy_rel.as_str())
+                    && is_real_file(&repo.join(&policy_rel))
                 {
                     found.push(policy_rel);
                 }
                 continue;
             }
             let skill_path = path.join("SKILL.md");
-            if skill_path.is_file()
-                && let Ok(text) = fs::read_to_string(&skill_path)
+            if is_real_file(&skill_path)
+                && let Ok(text) =
+                    crate::lock::read_regular_utf8_capped(&skill_path, MAX_AGENT_RULE_BYTES)
                 && text.contains(GENERATED_MARKER)
             {
                 found.push(skill_rel);
                 let policy_rel = format!(".agents/skills/{name}/agents/openai.yaml");
-                if repo.join(&policy_rel).is_file() {
+                if is_real_file(&repo.join(&policy_rel)) {
                     found.push(policy_rel);
                 }
             }
@@ -685,26 +776,26 @@ fn find_orphans(repo: &Path, expected: &BTreeMap<String, String>) -> Vec<String>
 
     // Check .claude/skills/ for stale mirrored skill files or unexpected entries.
     let claude_skills_dir = repo.join(".claude/skills");
-    if claude_skills_dir.is_dir()
+    if is_real_dir(&claude_skills_dir)
         && let Ok(rd) = fs::read_dir(&claude_skills_dir)
     {
         for entry in rd.flatten() {
             let path = entry.path();
-            if path.is_file() {
+            if is_real_file(&path) {
                 let rel = format!(".claude/skills/{}", entry.file_name().to_string_lossy());
                 if !expected_keys.contains(rel.as_str()) {
                     found.push(rel);
                 }
                 continue;
             }
-            if !path.is_dir() {
+            if !is_real_dir(&path) {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().into_owned();
             if let Ok(inner_rd) = fs::read_dir(&path) {
                 for inner in inner_rd.flatten() {
                     let inner_path = inner.path();
-                    if inner_path.is_file() {
+                    if is_real_file(&inner_path) {
                         let rel = format!(
                             ".claude/skills/{name}/{}",
                             inner.file_name().to_string_lossy()
@@ -752,14 +843,19 @@ pub fn render_doors(repo: &Path, dry_run: bool) -> Result<Vec<String>, String> {
     for (rel, content) in &expected {
         let abs = repo.join(rel);
         reject_symlink_or_nonfile(&abs)?;
-        let unchanged = fs::read_to_string(&abs).ok().as_deref() == Some(content.as_str());
+        let unchanged = crate::lock::read_regular_utf8_capped(&abs, MAX_AGENT_RULE_BYTES)
+            .ok()
+            .as_deref()
+            == Some(content.as_str());
         if unchanged {
             continue;
         }
         if !dry_run {
             if let Some(parent) = abs.parent() {
+                reject_symlink_dir(parent)?;
                 fs::create_dir_all(parent)
                     .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+                reject_symlink_dir(parent)?;
             }
             write_regular_atomic(&abs, content)?;
         }
@@ -818,14 +914,23 @@ pub fn check_doors(repo: &Path) -> Result<Vec<String>, String> {
     let expected = render_expected(repo, &sources)?;
     for (rel, content) in &expected {
         let abs = repo.join(rel);
-        if !abs.is_file() {
-            violations.push(format!(
-                "missing rendered agent file: {rel} (run `srx-flow agents render`)."
-            ));
-            continue;
+        match fs::symlink_metadata(&abs) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    violations.push(format!(
+                        "rendered agent file must be a regular non-symlink file: {rel}."
+                    ));
+                    continue;
+                }
+            }
+            Err(_) => {
+                violations.push(format!(
+                    "missing rendered agent file: {rel} (run `srx-flow agents render`)."
+                ));
+                continue;
+            }
         }
-        let actual = fs::read_to_string(&abs)
-            .map_err(|e| format!("failed to read {}: {e}", abs.display()))?;
+        let actual = crate::lock::read_regular_utf8_capped(&abs, MAX_AGENT_RULE_BYTES)?;
         if actual != *content {
             violations.push(format!(
                 "drifted rendered agent file: {rel} (run `srx-flow agents render`)."
@@ -840,4 +945,32 @@ pub fn check_doors(repo: &Path) -> Result<Vec<String>, String> {
     }
 
     Ok(violations)
+}
+
+#[cfg(test)]
+mod batch_ag_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn doors_reject_symlink_source_and_oversize_file() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let repo =
+                std::env::temp_dir().join(format!("srx-flow-doors-{}-{nanos}", std::process::id()));
+            let doors_dir = repo.join(DOOR_SOURCES_DIR);
+            fs::create_dir_all(&doors_dir).unwrap_or_else(|e| panic!("mkdir doors: {e}"));
+            let real = repo.join("real.md");
+            fs::write(&real, "---\ndescription: Test door.\n---\nBody.\n")
+                .unwrap_or_else(|e| panic!("write real: {e}"));
+            symlink(&real, doors_dir.join("sym.md")).unwrap_or_else(|e| panic!("symlink: {e}"));
+            assert!(load_sources(&repo).is_err());
+            let _ = fs::remove_dir_all(&repo);
+        }
+    }
 }
