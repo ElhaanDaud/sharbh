@@ -1154,3 +1154,39 @@ fn wave2_neo_grotesque_mono_stems_cursive_italics_and_paired_ampersand() {
         logic_and.glyph.outline.contours.len()
     );
 }
+
+#[test]
+fn web_subset_emits_13_verified_compact_slices_and_manifest() {
+    use srx_font::{WEB_SUBSET_SPECS, build_all_web_subsets, render_web_manifest_toml};
+
+    let run1 = build_all_web_subsets().unwrap_or_else(|e| panic!("web-subset 1 failed: {e}"));
+    let run2 = build_all_web_subsets().unwrap_or_else(|e| panic!("web-subset 2 failed: {e}"));
+    assert_eq!(run1.len(), 13);
+    assert_eq!(WEB_SUBSET_SPECS.len(), 13);
+
+    for (a, b) in run1.iter().zip(run2.iter()) {
+        assert_eq!(a.spec.filename, b.spec.filename);
+        assert_eq!(a.audit.sha256, b.audit.sha256);
+        assert!(a.audit.checksum_valid);
+        assert_eq!(a.bytes, b.bytes);
+    }
+
+    let mono_latin = run1
+        .iter()
+        .find(|s| s.spec.filename == "SharbhMonoNerdFont-Regular-latin.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhMonoNerdFont-Regular-latin.ttf"));
+    assert!(
+        mono_latin.audit.byte_len < 90_000,
+        "expected SharbhMonoNerdFont-Regular-latin.ttf < 90_000 B, got {}",
+        mono_latin.audit.byte_len
+    );
+    assert!(mono_latin.audit.has_gsub);
+
+    let manifest = render_web_manifest_toml(&run1);
+    assert!(manifest.contains("subset_count = 13"));
+    assert!(manifest.contains("spdx = \"Apache-2.0\""));
+    for s in &run1 {
+        assert!(manifest.contains(s.spec.filename));
+        assert!(manifest.contains(&s.audit.sha256));
+    }
+}

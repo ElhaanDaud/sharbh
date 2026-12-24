@@ -60,6 +60,7 @@ pub use svg::{IconWidthMode, compile_ir_icon};
 pub use trinity_vectors::{TRINITY_VECTORS, total_trinity_vector_bytes};
 pub use ui_icons::{UI_ICON_SPECS, UiIcon, UiIconSpec, total_ui_vector_bytes};
 pub use variants::{
-    BuiltVariant, FONT_VARIANTS, FontVariantSpec, build_all_variants, build_variant,
-    parse_manifest_hashes, render_manifest_toml,
+    BuiltVariant, BuiltWebSubset, FONT_VARIANTS, FontVariantSpec, WEB_SUBSET_SPECS, WebSubsetSlice,
+    WebSubsetSpec, build_all_variants, build_all_web_subsets, build_variant, build_web_subset,
+    parse_manifest_hashes, render_manifest_toml, render_web_manifest_toml,
 };

@@ -2,10 +2,11 @@ use srx_font::sfnt::sanitize_terminal_display;
 use srx_font::{
     FILE_ICON_SPECS, GO_SIDECAR_FILES, IconStyle, IconWidthMode, NERD_V3_COMPAT_VECTORS,
     OpticalSize, SHARBH_PUA_START, TRINITY_VECTORS, UI_ICON_SPECS, build_all_variants,
-    compile_ir_icon, parse_manifest_hashes, patch_go_suite, patch_ttf_pair,
+    build_all_web_subsets, compile_ir_icon, parse_manifest_hashes, patch_go_suite, patch_ttf_pair,
     render_android_vector_drawable, render_icon_preview_html, render_manifest_toml,
-    render_specimen_html, render_svg, total_file_vector_bytes, total_trinity_vector_bytes,
-    total_ui_vector_bytes, unique_nerd_vector_bytes, validate_bytecode, verify_ttf,
+    render_specimen_html, render_svg, render_web_manifest_toml, total_file_vector_bytes,
+    total_trinity_vector_bytes, total_ui_vector_bytes, unique_nerd_vector_bytes, validate_bytecode,
+    verify_ttf,
 };
 use std::collections::HashSet;
 use std::env;
@@ -210,6 +211,7 @@ fn print_usage() {
         "  install [--dir <path>]                        Build and install all 14 TTFs locally"
     );
     println!("  specimen [--out <path.html>]                  Generate offline HTML specimen page");
+    println!("  web-subset [--out-dir <dir>]                  Build 13 compact SFNT webfont slices + web-manifest.toml");
     println!(
         "  icons check                                   Validate all 734 Trinity, UI, File, and Nerd v3 IR icons"
     );
@@ -309,12 +311,43 @@ fn run() -> Result<(), String> {
             );
             cmd_specimen(&out_path)
         }
+        "web-subset" => {
+            let out_dir = PathBuf::from(
+                find_arg_value(rest, "--out-dir")?.unwrap_or_else(|| "dist/web-fonts".to_owned()),
+            );
+            cmd_web_subset(&out_dir)
+        }
         "icons" => cmd_icons(rest),
         other => {
             print_usage();
             Err(format!("Unknown command `{other}`."))
         }
     }
+}
+
+fn cmd_web_subset(out_dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
+    let subsets = build_all_web_subsets()?;
+    println!(
+        "Built and verified {} Apache-2.0 webfont SFNT slices into {}:",
+        subsets.len(),
+        out_dir.display()
+    );
+    for s in &subsets {
+        validate_single_filename(s.spec.filename)?;
+        let path = out_dir.join(s.spec.filename);
+        write_regular_nofollow(&path, &s.bytes)?;
+        println!(
+            "  {:<44} {:>7} B  {:>3} glyphs  sha256={}",
+            s.spec.filename,
+            s.audit.byte_len,
+            s.audit.glyph_count,
+            &s.audit.sha256[..16]
+        );
+    }
+    let manifest_toml = render_web_manifest_toml(&subsets);
+    write_regular_nofollow(&out_dir.join("web-manifest.toml"), manifest_toml.as_bytes())?;
+    Ok(())
 }
 
 fn cmd_build(out_dir: &Path) -> Result<(), String> {

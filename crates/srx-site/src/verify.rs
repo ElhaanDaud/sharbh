@@ -114,9 +114,17 @@ pub fn verify_site_full(
         replay_js,
         island_js_rels,
         island_wasm_rels,
+        font_bytes,
         total_bytes,
         html_files,
     } = acc;
+
+    if font_bytes > crate::webfont::MAX_WEBFONT_TOTAL_BYTES {
+        return Err(SiteError::BudgetExceeded(format!(
+            "assets/fonts/ size {font_bytes} B exceeds {} B cap.",
+            crate::webfont::MAX_WEBFONT_TOTAL_BYTES
+        )));
+    }
 
     if non_arcade_js > 0 || non_arcade_wasm > 0 {
         return Err(SiteError::SecurityViolation(format!(
@@ -285,6 +293,9 @@ pub fn verify_site_full(
         if css_path.is_file() {
             let css = fs::read_to_string(&css_path)?;
             check_duplicate_keyframes(&css_path, &css)?;
+            if css_name == "assets/site.css" || css_name == "assets/studio.css" {
+                check_css_urls(out_dir, &css_path, &css)?;
+            }
             if css_name == "assets/site.css" {
                 let gz_len = deterministic_gzip_len(css.as_bytes())?;
                 if gz_len > SITE_CSS_GZIP_HARD_CAP {
@@ -373,6 +384,10 @@ pub fn verify_site_full(
         check_media_elements(&rel_out, &html)?;
         if target == SiteTarget::Website {
             check_unguarded_sharbh_email(&rel_out, &html)?;
+        } else if !html.contains("font-src 'self'") {
+            return Err(SiteError::SecurityViolation(format!(
+                "{rel_out}: gh-pages CSP meta missing font-src 'self'."
+            )));
         }
         check_internal_links(out_dir, path, &html, base_path, &mut broken)?;
 
@@ -559,6 +574,7 @@ fn verify_website_headers(
     })?;
     for required in [
         "script-src 'none'",
+        "font-src 'self'",
         "frame-ancestors 'none'",
         "form-action 'none'",
         "X-Frame-Options: DENY",
@@ -587,9 +603,11 @@ fn verify_website_headers(
                     "_headers '{pat}' missing '! Content-Security-Policy' detach."
                 )));
             }
-            if !sec.contains("script-src 'self' 'wasm-unsafe-eval'") {
+            if !sec.contains("script-src 'self' 'wasm-unsafe-eval'")
+                || !sec.contains("font-src 'self'")
+            {
                 return Err(SiteError::SecurityViolation(format!(
-                    "_headers '{pat}' missing scoped wasm-unsafe-eval CSP."
+                    "_headers '{pat}' missing scoped wasm-unsafe-eval or font-src 'self' CSP."
                 )));
             }
             for forbidden in [
@@ -612,11 +630,20 @@ fn verify_website_headers(
     })?;
     if !inv.contains("! Content-Security-Policy")
         || !inv.contains("media-src 'self'")
+        || !inv.contains("font-src 'self'")
         || !inv.contains("script-src 'none'")
     {
         return Err(SiteError::SecurityViolation(
-            "_headers '/investors/*' must detach CSP and set script-src 'none' + media-src 'self'."
+            "_headers '/investors/*' must detach CSP and set script-src 'none' + media-src 'self' + font-src 'self'."
                 .to_owned(),
+        ));
+    }
+    let fonts_cache = sections.get("/assets/fonts/*").ok_or_else(|| {
+        SiteError::SecurityViolation("_headers missing '/assets/fonts/*' section.".to_owned())
+    })?;
+    if !fonts_cache.contains("! Cache-Control") || !fonts_cache.contains("immutable") {
+        return Err(SiteError::SecurityViolation(
+            "_headers '/assets/fonts/*' must detach Cache-Control and set immutable.".to_owned(),
         ));
     }
     let media_cache = sections.get("/assets/pitch/media/*").ok_or_else(|| {
@@ -648,6 +675,7 @@ fn verify_website_headers(
             "default-src 'none'",
             "script-src 'self'",
             "img-src 'self' blob:",
+            "font-src 'self'",
             "connect-src 'none'",
             "frame-ancestors 'none'",
             "form-action 'none'",
@@ -683,6 +711,7 @@ fn verify_website_headers(
             "script-src 'self' 'wasm-unsafe-eval'",
             "style-src 'self'",
             "img-src 'self'",
+            "font-src 'self'",
             "connect-src 'self'",
             "worker-src 'none'",
             "frame-ancestors 'none'",
@@ -944,8 +973,59 @@ struct WalkAcc {
     replay_js: usize,
     island_js_rels: Vec<String>,
     island_wasm_rels: Vec<String>,
+    font_bytes: u64,
     total_bytes: u64,
     html_files: Vec<std::path::PathBuf>,
+}
+
+fn check_css_urls(out_dir: &Path, css_path: &Path, css: &str) -> Result<(), SiteError> {
+    let assets_dir = out_dir.join("assets");
+    let mut rest = css;
+    while let Some(idx) = rest.find("url(") {
+        let after = &rest[idx + 4..];
+        let Some(end) = after.find(')') else {
+            return Err(SiteError::InvalidManifest(format!(
+                "{}: unclosed url( in CSS.",
+                css_path.display()
+            )));
+        };
+        let raw = after[..end].trim().trim_matches('"').trim_matches('\'');
+        rest = &after[end + 1..];
+        if raw.is_empty() || raw.starts_with('#') {
+            continue;
+        }
+        let low = raw.to_ascii_lowercase();
+        if low.starts_with("http://") || low.starts_with("https://") || low.starts_with("data:") {
+            return Err(SiteError::SecurityViolation(format!(
+                "{}: forbidden external or data URI in CSS url('{raw}').",
+                css_path.display()
+            )));
+        }
+        let rel = raw.strip_prefix("./").unwrap_or(raw);
+        let rel_clean = rel.split('#').next().unwrap_or(rel);
+        let rel_clean = rel_clean.split('?').next().unwrap_or(rel_clean);
+        if rel_clean.contains("..") || rel_clean.starts_with('/') {
+            return Err(SiteError::SecurityViolation(format!(
+                "{}: CSS url('{raw}') must be a relative path under assets/.",
+                css_path.display()
+            )));
+        }
+        let target = assets_dir.join(rel_clean);
+        let meta = fs::symlink_metadata(&target).map_err(|_| {
+            SiteError::BrokenLink(format!(
+                "{}: CSS url('{raw}') target '{}' does not exist.",
+                css_path.display(),
+                target.display()
+            ))
+        })?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(SiteError::SecurityViolation(format!(
+                "{}: CSS url('{raw}') target must be a regular file.",
+                css_path.display()
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn walk_out(root: &Path, dir: &Path, acc: &mut WalkAcc) -> Result<(), SiteError> {
@@ -972,7 +1052,22 @@ fn walk_out(root: &Path, dir: &Path, acc: &mut WalkAcc) -> Result<(), SiteError>
                 .replace('\\', "/");
             let in_arcade = rel.starts_with("assets/arcade/");
             let in_islands = rel.starts_with("assets/islands/");
+            let in_fonts = rel.starts_with("assets/fonts/");
             let is_replay_js = rel == crate::replay::REPLAY_JS_REL;
+            if in_fonts {
+                if path.extension().and_then(|e| e.to_str()) != Some("woff") {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "{rel}: only .woff files are allowed under assets/fonts/."
+                    )));
+                }
+                let head = fs::read(&path)?;
+                if head.len() < 4 || &head[0..4] != b"wOFF" {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "{rel}: invalid WOFF 1.0 signature under assets/fonts/."
+                    )));
+                }
+                acc.font_bytes = acc.font_bytes.saturating_add(meta.len());
+            }
             match path.extension().and_then(|e| e.to_str()) {
                 Some("js") | Some("mjs") => {
                     if in_arcade {
@@ -1460,18 +1555,18 @@ mod tests {
         let missing_islands = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'none'; media-src 'self'\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n";
         assert!(verify_website_headers(missing_islands, false, false, false).is_err());
 
-        let valid = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'none'; media-src 'self'\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n\n/assets/islands/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n";
+        let valid = "/*\n  script-src 'none'\n  font-src 'self'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'none'; font-src 'self'; media-src 'self'\n\n/assets/fonts/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n\n/assets/islands/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n";
         assert!(verify_website_headers(valid, false, false, false).is_ok());
         assert!(verify_website_headers(valid, false, true, false).is_err());
         assert!(verify_website_headers(valid, false, false, true).is_err());
 
         let valid_replay = format!(
-            "{valid}\n/contain/replay/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n"
+            "{valid}\n/contain/replay/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'none'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n"
         );
         assert!(verify_website_headers(&valid_replay, false, true, false).is_ok());
 
         let valid_island = format!(
-            "{valid}\n/learn/studio/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n"
+            "{valid}\n/learn/studio/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n"
         );
         assert!(verify_website_headers(&valid_island, false, false, true).is_ok());
         assert!(verify_website_headers(&valid_island, false, false, false).is_err());

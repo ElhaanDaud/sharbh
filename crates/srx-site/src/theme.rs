@@ -213,10 +213,17 @@ pub fn write_theme_and_assets(
     target: SiteTarget,
     arcade_dir: Option<&Path>,
     pitch_media_dir: Option<&Path>,
+    fonts_dir: Option<&Path>,
 ) -> Result<Option<ArcadeIntegrity>, SiteError> {
     let assets_dir = out_dir.join("assets");
     fs::create_dir_all(&assets_dir)?;
-    let mut core_css = String::from(SITE_CSS);
+    let mut core_css = String::new();
+    if let Some(fdir) = fonts_dir {
+        let (_emitted, font_css) = crate::webfont::stage_webfonts(fdir, &assets_dir)?;
+        core_css.push_str(&font_css);
+        core_css.push('\n');
+    }
+    core_css.push_str(SITE_CSS);
     core_css.push('\n');
     core_css.push_str(NX_CSS);
     let mut studio_css = String::from(

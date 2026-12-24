@@ -1623,6 +1623,37 @@ table code { overflow-wrap: normal; white-space: nowrap; }
 #brand-preview-light:checked ~ .brand-preview-box .preview-cta { background: #0F172A; color: #FFFFFF; }
 .font-specimen-sans { font-family: var(--srx-font-specimen-sans); }
 .font-specimen-mono { font-family: var(--srx-font-specimen-mono); font-variant-ligatures: contextual common-ligatures; font-feature-settings: "calt" 1, "liga" 1; }
+.font-opt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.font-lab { display: grid; gap: 1rem; margin: 1.25rem 0 1.8rem; padding: 1.2rem; border: 1px solid var(--srx-border-strong); border-radius: var(--srx-r-md); background: var(--srx-panel); }
+.font-lab-controls { display: flex; flex-wrap: wrap; gap: 0.75rem 1.2rem; align-items: center; }
+.font-lab-group { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.font-lab-k { font-size: 0.76rem; color: var(--srx-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-inline-end: 0.2rem; }
+.font-lab-stage { display: grid; gap: 0.9rem; font-family: var(--srx-font-specimen-mono); font-size: 19px; font-weight: 400; font-style: normal; font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+.font-lab-sample { padding: 0.9rem 1rem; border-radius: var(--srx-r-sm); border: 1px solid var(--srx-border); background: var(--srx-band); overflow-x: auto; }
+.font-lab-sample strong { display: block; font-family: var(--srx-font-sans); font-size: 0.78rem; color: var(--srx-muted); margin-bottom: 0.45rem; font-weight: 600; }
+.font-lab-pre { margin: 0; font-family: inherit; font-size: inherit; font-weight: inherit; font-style: inherit; font-variant-ligatures: inherit; font-feature-settings: inherit; line-height: 1.45; white-space: pre; }
+.font-lab-box { line-height: 1.15; }
+.font-lab-line { margin: 0; font-family: inherit; font-size: inherit; line-height: 1.5; }
+#fl-fam-mono:checked ~ .font-lab-stage { font-family: "Sharbh Mono Nerd Font", "Sharbh Symbols Nerd Font", var(--srx-font-mono); }
+#fl-fam-strict:checked ~ .font-lab-stage { font-family: "Sharbh Mono Nerd Font Mono", "Sharbh Symbols Nerd Font Mono", var(--srx-font-mono); }
+#fl-fam-sans:checked ~ .font-lab-stage { font-family: "Sharbh Nerd Font", "Sharbh Symbols Nerd Font", var(--srx-font-sans); }
+#fl-st-bold:checked ~ .font-lab-stage { font-weight: 700; }
+#fl-st-it:checked ~ .font-lab-stage { font-style: italic; }
+#fl-st-bi:checked ~ .font-lab-stage { font-weight: 700; font-style: italic; }
+#fl-lig:checked ~ .font-lab-stage { font-variant-ligatures: contextual common-ligatures; font-feature-settings: "calt" 1, "liga" 1; }
+#fl-sz-15:checked ~ .font-lab-stage { font-size: 15px; }
+#fl-sz-24:checked ~ .font-lab-stage { font-size: 24px; }
+#fl-fam-mono:checked ~ .font-lab-controls label[for="fl-fam-mono"],
+#fl-fam-strict:checked ~ .font-lab-controls label[for="fl-fam-strict"],
+#fl-fam-sans:checked ~ .font-lab-controls label[for="fl-fam-sans"],
+#fl-st-reg:checked ~ .font-lab-controls label[for="fl-st-reg"],
+#fl-st-bold:checked ~ .font-lab-controls label[for="fl-st-bold"],
+#fl-st-it:checked ~ .font-lab-controls label[for="fl-st-it"],
+#fl-st-bi:checked ~ .font-lab-controls label[for="fl-st-bi"],
+#fl-sz-15:checked ~ .font-lab-controls label[for="fl-sz-15"],
+#fl-sz-19:checked ~ .font-lab-controls label[for="fl-sz-19"],
+#fl-sz-24:checked ~ .font-lab-controls label[for="fl-sz-24"],
+#fl-lig:checked ~ .font-lab-controls label[for="fl-lig"] { border-color: var(--srx-border-strong); background: var(--srx-accent-soft); color: var(--srx-ink); }
 .gallery-card { background: var(--srx-panel); border: 1px solid var(--srx-border); border-radius: var(--srx-r-md); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.65rem; height: 100%; min-width: 0; }
 .gallery-card--full { grid-column: 1 / -1; }
 .gallery-card img { width: 100%; height: auto; border-radius: var(--srx-r-sm); background: var(--srx-band); display: block; }

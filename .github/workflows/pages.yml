@@ -17,6 +17,8 @@ on:
       - "brand/**"
       - "learn/**"
       - "scenarios/**"
+      - "crates/srx-font/**"
+      - "crates/srx-icons/**"
       - "crates/srx-site/**"
       - "crates/srx-xtask/**"
       - ".github/workflows/pages.yml"
@@ -43,6 +45,9 @@ jobs:
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
+      - name: Build Sharbh Nerd Font web subsets
+        run: SRX_NO_PREBUILT=1 cargo xtask font web-subset --out-dir target/web-fonts
+
       - name: Build GitHub Pages site (gh-pages)
         env:
           SRX_GIT_SHA: ${{ github.sha }}
@@ -53,12 +58,15 @@ jobs:
             --repo . \
             --out dist/gh-pages \
             --origin https://sharbhdev.github.io \
-            --base-path /sharbh
+            --base-path /sharbh \
+            --fonts-dir target/web-fonts
 
       - name: Verify gh-pages target and archive limits
         run: |
-          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --mode full
+          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --mode full --fonts-dir target/web-fonts
           test -f dist/gh-pages/.nojekyll
+          test -f dist/gh-pages/fonts/index.html
+          ls dist/gh-pages/assets/fonts/*.woff >/dev/null
           size_bytes=$(du -sb dist/gh-pages | awk '{print $1}')
           test "$size_bytes" -lt 50331648
 
@@ -85,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           base="https://sharbhdev.github.io/sharbh"
-          for path in "/" "/specs/" "/adr/" "/research/" "/audit/" "/llms.txt" "/llms-full.txt" "/rss.xml"; do
+          for path in "/" "/specs/" "/adr/" "/research/" "/audit/" "/fonts/" "/llms.txt" "/llms-full.txt" "/rss.xml"; do
             code=$(curl -sS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null -w "%{http_code}" "${base}${path}")
             echo "${base}${path} -> HTTP ${code}"
             test "$code" -eq 200

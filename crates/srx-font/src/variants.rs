@@ -925,3 +925,546 @@ pub fn parse_manifest_hashes(text: &str) -> Result<BTreeMap<String, String>, Str
     flush(&mut cur_file, &mut cur_sha, &mut map)?;
     Ok(map)
 }
+
+/// Webfont `unicode-range` slice selector for zero-dependency SFNT subsetting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebSubsetSlice {
+    Latin,
+    Scripts,
+    Symbols,
+}
+
+impl WebSubsetSlice {
+    #[must_use]
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Latin => "latin",
+            Self::Scripts => "scripts",
+            Self::Symbols => "symbols",
+        }
+    }
+
+    #[must_use]
+    pub const fn unicode_range(self) -> &'static str {
+        match self {
+            Self::Latin => {
+                "U+0020-007E, U+00A0, U+00B0-00B7, U+00D7, U+00F7, U+2013-2026, U+2190-2195, U+2500-259F, U+2610-27F3"
+            }
+            Self::Scripts => {
+                "U+00A1-017F, U+0391-03C9, U+0900-097F, U+1E00-1EFF, U+20AC, U+2200-22FF"
+            }
+            Self::Symbols => "U+23FB-23FE, U+2B58, U+E000-F8FF, U+F0000-FFFFF",
+        }
+    }
+}
+
+/// Specification for one deterministic webfont SFNT subset emitted by `srx-font web-subset`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WebSubsetSpec {
+    pub variant_filename: &'static str,
+    pub slice: WebSubsetSlice,
+    pub filename: &'static str,
+}
+
+/// Canonical 13 webfont slices for `sharbh.dev` and `gh-pages` (`unicode-range` split).
+pub const WEB_SUBSET_SPECS: &[WebSubsetSpec] = &[
+    WebSubsetSpec {
+        variant_filename: "SharbhNerdFont-Regular.ttf",
+        slice: WebSubsetSlice::Latin,
+        filename: "SharbhNerdFont-Regular-latin.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhNerdFont-Regular.ttf",
+        slice: WebSubsetSlice::Scripts,
+        filename: "SharbhNerdFont-Regular-scripts.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhNerdFont-Bold.ttf",
+        slice: WebSubsetSlice::Latin,
+        filename: "SharbhNerdFont-Bold-latin.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhNerdFont-Italic.ttf",
+        slice: WebSubsetSlice::Latin,
+        filename: "SharbhNerdFont-Italic-latin.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhNerdFont-BoldItalic.ttf",
+        slice: WebSubsetSlice::Latin,
+        filename: "SharbhNerdFont-BoldItalic-latin.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhMonoNerdFont-Regular.ttf",
+        slice: WebSubsetSlice::Latin,
+        filename: "SharbhMonoNerdFont-Regular-latin.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhMonoNerdFont-Regular.ttf",
+        slice: WebSubsetSlice::Scripts,
+        filename: "SharbhMonoNerdFont-Regular-scripts.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhMonoNerdFont-Bold.ttf",
+        slice: WebSubsetSlice::Latin,
+        filename: "SharbhMonoNerdFont-Bold-latin.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhMonoNerdFont-Italic.ttf",
+        slice: WebSubsetSlice::Latin,
+        filename: "SharbhMonoNerdFont-Italic-latin.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhMonoNerdFont-BoldItalic.ttf",
+        slice: WebSubsetSlice::Latin,
+        filename: "SharbhMonoNerdFont-BoldItalic-latin.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhMonoNerdFontMono-Regular.ttf",
+        slice: WebSubsetSlice::Latin,
+        filename: "SharbhMonoNerdFontMono-Regular-latin.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhSymbolsNerdFont-Regular.ttf",
+        slice: WebSubsetSlice::Symbols,
+        filename: "SharbhSymbolsNerdFont-Regular-symbols.ttf",
+    },
+    WebSubsetSpec {
+        variant_filename: "SharbhSymbolsNerdFontMono-Regular.ttf",
+        slice: WebSubsetSlice::Symbols,
+        filename: "SharbhSymbolsNerdFontMono-Regular-symbols.ttf",
+    },
+];
+
+/// Compiled and verified webfont subset artifact.
+#[derive(Debug, Clone)]
+pub struct BuiltWebSubset {
+    pub spec: WebSubsetSpec,
+    pub variant: FontVariantSpec,
+    pub bytes: Vec<u8>,
+    pub audit: FontAuditReport,
+}
+
+/// Builds and independently verifies one compact SFNT webfont slice.
+///
+/// # Errors
+/// Returns an error if the parent variant is unknown or SFNT verification fails.
+pub fn build_web_subset(sub: WebSubsetSpec) -> Result<BuiltWebSubset, String> {
+    let variant = *FONT_VARIANTS
+        .iter()
+        .find(|v| v.filename == sub.variant_filename)
+        .ok_or_else(|| format!("Unknown parent font variant `{}`.", sub.variant_filename))?;
+
+    let mut glyphs: Vec<GeneratedGlyph> = vec![build_notdef(variant.weight)];
+    let mut cp_to_gid: BTreeMap<u32, u16> = BTreeMap::new();
+    let mut gdef_classes: Vec<(u16, u16)> = vec![(0, 1)];
+    let push_base_or_mark = |g: GeneratedGlyph,
+                             glyphs: &mut Vec<GeneratedGlyph>,
+                             cp_to_gid: &mut BTreeMap<u32, u16>,
+                             gdef_classes: &mut Vec<(u16, u16)>| {
+        let gid = glyphs.len() as u16;
+        let cls = if g.advance == 0 && !g.outline.contours.is_empty() {
+            3u16
+        } else {
+            1u16
+        };
+        for &cp in &g.codepoints {
+            cp_to_gid.entry(cp).or_insert(gid);
+        }
+        gdef_classes.push((gid, cls));
+        glyphs.push(g);
+    };
+
+    let mut lig_rules = Vec::new();
+    let mut deva_akhn_rules = Vec::new();
+    let mut deva_rphf_rules = Vec::new();
+    let mut deva_blwf_rules = Vec::new();
+    let mut deva_half_rules = Vec::new();
+    let mut deva_vatu_rules = Vec::new();
+    let mut deva_cjct_rules = Vec::new();
+    let mut deva_pres_rules: Vec<GsubChainRule> = Vec::new();
+    let mut mark_anchors: Vec<MarkAnchorSpec> = Vec::new();
+    let mut base_anchors: Vec<BaseAnchorSpec> = Vec::new();
+    let mut mkmk_mark1: Vec<MarkMarkAnchorSpec> = Vec::new();
+    let mut mkmk_mark2: Vec<MarkMarkAnchorSpec> = Vec::new();
+    let mut kern_pairs = Vec::new();
+
+    match sub.slice {
+        WebSubsetSlice::Latin => {
+            for g in build_latin_and_symbols(variant.weight, variant.style, variant.metric_mode) {
+                push_base_or_mark(g, &mut glyphs, &mut cp_to_gid, &mut gdef_classes);
+            }
+            if variant.include_ligatures {
+                for lig in build_coding_ligatures(variant.weight, variant.style) {
+                    let mut inputs = Vec::with_capacity(lig.sequence.len());
+                    let mut ok = true;
+                    for ch in lig.sequence.chars() {
+                        if let Some(&gid) = cp_to_gid.get(&(ch as u32)) {
+                            inputs.push(gid);
+                        } else {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if ok && inputs.len() >= 2 {
+                        let out_gid = glyphs.len() as u16;
+                        gdef_classes.push((out_gid, 2));
+                        glyphs.push(lig.glyph);
+                        lig_rules.push(GsubLigatureRule {
+                            inputs,
+                            output: out_gid,
+                        });
+                    }
+                }
+            }
+            if variant.include_kern {
+                for &(l, r, val) in LATIN_KERN_PAIRS {
+                    if let (Some(&lg), Some(&rg)) =
+                        (cp_to_gid.get(&(l as u32)), cp_to_gid.get(&(r as u32)))
+                    {
+                        kern_pairs.push(KernPair {
+                            left: lg,
+                            right: rg,
+                            value: val,
+                        });
+                    }
+                }
+            }
+        }
+        WebSubsetSlice::Scripts => {
+            for g in build_extended_scripts(variant.weight, variant.style, variant.metric_mode) {
+                push_base_or_mark(g, &mut glyphs, &mut cp_to_gid, &mut gdef_classes);
+            }
+            for g in build_devanagari(variant.weight, variant.style, variant.metric_mode) {
+                push_base_or_mark(g, &mut glyphs, &mut cp_to_gid, &mut gdef_classes);
+            }
+            let repha_gid = glyphs.len() as u16;
+            gdef_classes.push((repha_gid, 3));
+            glyphs.push(build_devanagari_repha_mark(variant.weight, variant.style));
+            mark_anchors.push(MarkAnchorSpec {
+                gid: repha_gid,
+                class: 0,
+                x: DEVA_REPHA_ANCHOR.0,
+                y: DEVA_REPHA_ANCHOR.1,
+            });
+            let rakar_gid = glyphs.len() as u16;
+            gdef_classes.push((rakar_gid, 3));
+            glyphs.push(build_devanagari_rakar_mark(variant.weight, variant.style));
+            mark_anchors.push(MarkAnchorSpec {
+                gid: rakar_gid,
+                class: 1,
+                x: DEVA_RAKAR_ANCHOR.0,
+                y: DEVA_RAKAR_ANCHOR.1,
+            });
+            if let (Some(&ra_gid), Some(&virama_gid)) =
+                (cp_to_gid.get(&0x0930), cp_to_gid.get(&0x094D))
+            {
+                deva_rphf_rules.push(GsubLigatureRule {
+                    inputs: vec![ra_gid, virama_gid],
+                    output: repha_gid,
+                });
+                deva_blwf_rules.push(GsubLigatureRule {
+                    inputs: vec![virama_gid, ra_gid],
+                    output: rakar_gid,
+                });
+            }
+            let mut half_by_cp: BTreeMap<u32, u16> = BTreeMap::new();
+            for half in
+                build_devanagari_half_forms(variant.weight, variant.style, variant.metric_mode)
+            {
+                let mut inputs = Vec::with_capacity(half.sequence.len());
+                let mut ok = true;
+                for &cp in half.sequence {
+                    if let Some(&gid) = cp_to_gid.get(&cp) {
+                        inputs.push(gid);
+                    } else {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok && inputs.len() >= 2 {
+                    let out_gid = glyphs.len() as u16;
+                    gdef_classes.push((out_gid, 2));
+                    glyphs.push(half.glyph);
+                    if let Some(&c_cp) = half.sequence.first() {
+                        half_by_cp.insert(c_cp, out_gid);
+                    }
+                    deva_half_rules.push(GsubLigatureRule {
+                        inputs,
+                        output: out_gid,
+                    });
+                }
+            }
+            let mut conj_gids: Vec<(u16, u16)> = Vec::new();
+            let all_conjuncts =
+                build_devanagari_conjuncts(variant.weight, variant.style, variant.metric_mode)
+                    .into_iter()
+                    .chain(build_devanagari_rakar_forms(
+                        variant.weight,
+                        variant.style,
+                        variant.metric_mode,
+                    ));
+            for conj in all_conjuncts {
+                let mut inputs = Vec::with_capacity(conj.sequence.len());
+                let mut ok = true;
+                for &cp in conj.sequence {
+                    if let Some(&gid) = cp_to_gid.get(&cp) {
+                        inputs.push(gid);
+                    } else {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok && inputs.len() == 3 {
+                    let out_gid = glyphs.len() as u16;
+                    let adv = conj.glyph.advance;
+                    gdef_classes.push((out_gid, 2));
+                    glyphs.push(conj.glyph);
+                    conj_gids.push((out_gid, adv));
+                    let c1_cp = conj.sequence[0];
+                    let c2_cp = conj.sequence[2];
+                    if matches!(
+                        conj.sequence,
+                        [0x0915, 0x094D, 0x0937] | [0x091C, 0x094D, 0x091E]
+                    ) {
+                        deva_akhn_rules.push(GsubLigatureRule {
+                            inputs: inputs.clone(),
+                            output: out_gid,
+                        });
+                    }
+                    if c2_cp == 0x0930 {
+                        deva_vatu_rules.push(GsubLigatureRule {
+                            inputs: vec![inputs[0], rakar_gid],
+                            output: out_gid,
+                        });
+                        deva_vatu_rules.push(GsubLigatureRule {
+                            inputs,
+                            output: out_gid,
+                        });
+                    } else {
+                        deva_cjct_rules.push(GsubLigatureRule {
+                            inputs: inputs.clone(),
+                            output: out_gid,
+                        });
+                        if let Some(&half_gid) = half_by_cp.get(&c1_cp) {
+                            deva_cjct_rules.push(GsubLigatureRule {
+                                inputs: vec![half_gid, inputs[2]],
+                                output: out_gid,
+                            });
+                        }
+                    }
+                }
+            }
+            for &(cp, x, y) in DEVA_ABOVE_MARKS {
+                if let Some(&gid) = cp_to_gid.get(&cp) {
+                    mark_anchors.push(MarkAnchorSpec {
+                        gid,
+                        class: 0,
+                        x,
+                        y,
+                    });
+                }
+            }
+            for &(cp, x, y) in DEVA_BELOW_MARKS {
+                if let Some(&gid) = cp_to_gid.get(&cp) {
+                    mark_anchors.push(MarkAnchorSpec {
+                        gid,
+                        class: 1,
+                        x,
+                        y,
+                    });
+                }
+            }
+            for cp in (0x0905u32..=0x0939)
+                .chain(0x0958u32..=0x095F)
+                .chain(std::iter::once(0x0972))
+            {
+                if let Some(&gid) = cp_to_gid.get(&cp) {
+                    let adv = glyphs[usize::from(gid)].advance;
+                    let cx = (adv / 2) as i16;
+                    base_anchors.push(BaseAnchorSpec {
+                        gid,
+                        anchors: [Some((cx, 1220)), Some((cx, 80))],
+                    });
+                }
+            }
+            for (gid, adv) in conj_gids {
+                let cx = (adv / 2) as i16;
+                base_anchors.push(BaseAnchorSpec {
+                    gid,
+                    anchors: [Some((cx, 1220)), Some((cx, 80))],
+                });
+            }
+            let matra_i_wide_gid = glyphs.len() as u16;
+            gdef_classes.push((matra_i_wide_gid, 1));
+            glyphs.push(build_devanagari_matra_i_wide(
+                variant.weight,
+                variant.style,
+                variant.metric_mode,
+            ));
+            if let Some(&matra_i_gid) = cp_to_gid.get(&0x093F) {
+                let mut half_gids: Vec<u16> = half_by_cp.values().copied().collect();
+                half_gids.sort_unstable();
+                half_gids.dedup();
+                if !half_gids.is_empty() {
+                    deva_pres_rules.push(GsubChainRule {
+                        input_gid: matra_i_gid,
+                        replacement_gid: matra_i_wide_gid,
+                        lookahead_sets: vec![half_gids],
+                    });
+                }
+                if let Some(&virama_gid) = cp_to_gid.get(&0x094D) {
+                    let mut cons_gids: Vec<u16> = (0x0915u32..=0x0939)
+                        .chain(0x0958u32..=0x095F)
+                        .filter_map(|cp| cp_to_gid.get(&cp).copied())
+                        .collect();
+                    cons_gids.sort_unstable();
+                    cons_gids.dedup();
+                    if !cons_gids.is_empty() {
+                        deva_pres_rules.push(GsubChainRule {
+                            input_gid: matra_i_gid,
+                            replacement_gid: matra_i_wide_gid,
+                            lookahead_sets: vec![cons_gids, vec![virama_gid]],
+                        });
+                    }
+                }
+            }
+            for (cp, x, y) in [(0x0902u32, -580i16, 1220i16), (0x0901, -580, 1220)] {
+                if let Some(&gid) = cp_to_gid.get(&cp) {
+                    mkmk_mark1.push(MarkMarkAnchorSpec { gid, x, y });
+                }
+            }
+            mkmk_mark1.push(MarkMarkAnchorSpec {
+                gid: repha_gid,
+                x: DEVA_REPHA_ANCHOR.0,
+                y: DEVA_REPHA_ANCHOR.1,
+            });
+            for (cp, x, y) in [
+                (0x0947u32, -180i16, 1280i16),
+                (0x0948, -110, 1300),
+                (0x0945, -580, 1460),
+            ] {
+                if let Some(&gid) = cp_to_gid.get(&cp) {
+                    mkmk_mark2.push(MarkMarkAnchorSpec { gid, x, y });
+                }
+            }
+            mkmk_mark2.push(MarkMarkAnchorSpec {
+                gid: repha_gid,
+                x: -190,
+                y: 1310,
+            });
+        }
+        WebSubsetSlice::Symbols => {
+            for g in build_nerd_font_glyphs(variant.weight, variant.icon_mode) {
+                push_base_or_mark(g, &mut glyphs, &mut cp_to_gid, &mut gdef_classes);
+            }
+        }
+    }
+
+    let subfamily = variant.style.subfamily(variant.weight);
+    let file_suffix = variant.style.file_suffix(variant.weight);
+    let full_name = format!("{} {subfamily}", variant.family);
+    let ps_name = format!(
+        "{}-{file_suffix}-{}",
+        variant.family.replace(' ', ""),
+        sub.slice.slug()
+    );
+    let version = env!("CARGO_PKG_VERSION");
+
+    let meta = FontMetadata {
+        family: variant.family.to_owned(),
+        subfamily: subfamily.to_owned(),
+        full_name,
+        postscript_name: ps_name.clone(),
+        unique_id: format!("{version};SRX ;{ps_name}"),
+        version_str: format!("Version {version}"),
+        weight_class: variant.weight.os2_weight_class(),
+        is_italic: variant.style.is_italic(),
+        is_fixed_pitch: variant.is_fixed_pitch,
+        panose_proportion: variant.panose_proportion,
+        copyright: "Copyright (c) 2026 Sarvex Jatasra and Sharbh Contributors".to_owned(),
+        manufacturer: "Sharbh".to_owned(),
+        designer: "Sarvex Jatasra".to_owned(),
+        description:
+            "Clean-room pure-Rust Apache-2.0 Nerd Font web subset with Sharbh Trinity glyphs."
+                .to_owned(),
+        vendor_url: "https://github.com/SharbhDev/sharbh".to_owned(),
+        license_desc: "Apache-2.0 License".to_owned(),
+        license_url: "https://www.apache.org/licenses/LICENSE-2.0".to_owned(),
+    };
+
+    let bytes = build_ttf_full(
+        &meta,
+        &glyphs,
+        GsubTables {
+            coding: &lig_rules,
+            deva_akhn: &deva_akhn_rules,
+            deva_rphf: &deva_rphf_rules,
+            deva_blwf: &deva_blwf_rules,
+            deva_half: &deva_half_rules,
+            deva_vatu: &deva_vatu_rules,
+            deva_cjct: &deva_cjct_rules,
+            deva_pres: &deva_pres_rules,
+        },
+        &kern_pairs,
+        &mark_anchors,
+        &base_anchors,
+        &mkmk_mark1,
+        &mkmk_mark2,
+        &gdef_classes,
+    )?;
+    let audit = verify_ttf(&bytes, true)?;
+    Ok(BuiltWebSubset {
+        spec: sub,
+        variant,
+        bytes,
+        audit,
+    })
+}
+
+/// Builds and verifies all 13 canonical webfont SFNT slices.
+///
+/// # Errors
+/// Returns the first build or verification error encountered.
+pub fn build_all_web_subsets() -> Result<Vec<BuiltWebSubset>, String> {
+    let mut out = Vec::with_capacity(WEB_SUBSET_SPECS.len());
+    for &sub in WEB_SUBSET_SPECS {
+        out.push(build_web_subset(sub)?);
+    }
+    Ok(out)
+}
+
+/// Renders deterministic `web-manifest.toml` consumed by `srx-site --fonts-dir`.
+#[must_use]
+pub fn render_web_manifest_toml(subsets: &[BuiltWebSubset]) -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    let mut out = String::new();
+    let _ = writeln!(out, "# Sharbh clean-room Apache-2.0 webfont subset manifest.");
+    let _ = writeln!(
+        out,
+        "# Generated deterministically by `cargo xtask font web-subset`."
+    );
+    let _ = writeln!(out, "schema_version = 1");
+    let _ = writeln!(out, "version = \"{version}\"");
+    let _ = writeln!(out, "spdx = \"Apache-2.0\"");
+    let _ = writeln!(out, "subset_count = {}", subsets.len());
+
+    for s in subsets {
+        let style = if s.variant.style.is_italic() {
+            "italic"
+        } else {
+            "normal"
+        };
+        let _ = writeln!(out);
+        let _ = writeln!(out, "[[subset]]");
+        let _ = writeln!(out, "filename = \"{}\"", s.spec.filename);
+        let _ = writeln!(out, "family = \"{}\"", s.variant.family);
+        let _ = writeln!(out, "weight = {}", s.variant.weight.os2_weight_class());
+        let _ = writeln!(out, "style = \"{style}\"");
+        let _ = writeln!(out, "slice = \"{}\"", s.spec.slice.slug());
+        let _ = writeln!(out, "unicode_range = \"{}\"", s.spec.slice.unicode_range());
+        let _ = writeln!(out, "bytes = {}", s.audit.byte_len);
+        let _ = writeln!(out, "glyphs = {}", s.audit.glyph_count);
+        let _ = writeln!(out, "sha256 = \"{}\"", s.audit.sha256);
+    }
+    out
+}

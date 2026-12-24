@@ -60,6 +60,7 @@ fn live_repo_dual_target_check_passes() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("check_site failed: {e}"));
 
@@ -91,6 +92,7 @@ fn opencode_parity_website_routes_and_schemas_stay_zero_js() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("build website failed: {e}"));
     assert_eq!(manifest.js_file_count, 0);
@@ -184,6 +186,7 @@ fn t3code_parity_website_routes_and_schema_stay_zero_js() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("build website failed: {e}"));
     assert_eq!(manifest.js_file_count, 0);
@@ -248,6 +251,7 @@ fn website_build_is_deterministic_bit_for_bit() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("build A failed: {e}"));
     let m_b = build_site(&BuildOptions {
@@ -263,6 +267,7 @@ fn website_build_is_deterministic_bit_for_bit() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("build B failed: {e}"));
 
@@ -338,6 +343,7 @@ fn release_manifest_activates_downloads_page() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("build with manifest failed: {e}"));
 
@@ -386,6 +392,7 @@ fn gh_pages_404_uses_rooted_base_path_assets() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
 
@@ -415,6 +422,7 @@ fn drill_score_banner_follows_round_cards_in_dom() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -468,6 +476,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -484,6 +493,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
 
@@ -573,6 +583,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -589,6 +600,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
 
@@ -895,6 +907,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build A failed: {e}"));
 
@@ -911,6 +924,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build B failed: {e}"));
 
@@ -927,6 +941,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website full build failed: {e}"));
 
@@ -1191,6 +1206,7 @@ fn regression_security_chips_emails_and_intern_score_order() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -1236,6 +1252,7 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
         arcade_dir: Some(stage.clone()),
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("arcade website build failed: {e}"));
 
@@ -1351,6 +1368,7 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
         arcade_dir: Some(stage.clone()),
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages ignores arcade_dir: {e}"));
     assert!(!gh_out.join("assets/arcade/boot.js").exists());
@@ -1487,6 +1505,7 @@ fn learn_play_hub_links_trinity_arcades() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("build_site failed: {e}"));
     let html = fs::read_to_string(out.join("learn/play/index.html"))
@@ -1563,6 +1582,7 @@ fn dual_targets_emit_gtm_guide_page() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_html = fs::read_to_string(gh_out.join("guides/gtm/index.html"))
@@ -1585,6 +1605,7 @@ fn dual_targets_emit_gtm_guide_page() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_html = fs::read_to_string(web_out.join("docs/guides/gtm/index.html"))
@@ -1612,6 +1633,7 @@ fn tool_pages_and_explorer_surface_six_framework_badges_and_gtm_callout() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website full build_site failed: {e}"));
 
@@ -1662,6 +1684,7 @@ fn tool_pages_and_explorer_surface_six_framework_badges_and_gtm_callout() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build_site failed: {e}"));
 
@@ -1707,6 +1730,7 @@ fn dual_targets_emit_business_guide_page() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_html = fs::read_to_string(gh_out.join("guides/business/index.html"))
@@ -1733,6 +1757,7 @@ fn dual_targets_emit_business_guide_page() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_html = fs::read_to_string(web_out.join("docs/guides/business/index.html"))
@@ -1764,6 +1789,7 @@ fn dual_targets_emit_platforms_guide_page() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_html = fs::read_to_string(gh_out.join("guides/platforms/index.html"))
@@ -1793,6 +1819,7 @@ fn dual_targets_emit_platforms_guide_page() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_html = fs::read_to_string(web_out.join("docs/guides/platforms/index.html"))
@@ -1855,6 +1882,7 @@ fn dual_targets_emit_extended_design_spec_guides() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
@@ -1889,6 +1917,7 @@ fn dual_targets_emit_extended_design_spec_guides() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
@@ -1928,6 +1957,7 @@ fn dual_targets_surface_wallpapers_appropriately() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     assert!(
@@ -1979,6 +2009,7 @@ fn dual_targets_surface_wallpapers_appropriately() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     assert!(!gh_out.join("assets/wallpapers").exists());
@@ -2006,6 +2037,7 @@ fn bench_receipt_activates_benchmarks_and_labs_routes() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("pre-receipt website build failed: {e}"));
     assert!(pre_manifest.bench_receipt_sha256.is_none());
@@ -2044,6 +2076,7 @@ fn bench_receipt_activates_benchmarks_and_labs_routes() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("post-receipt website build failed: {e}"));
     let sha = post_manifest
@@ -2090,6 +2123,7 @@ fn attack_proof_renders_benchmarks_and_proof_guide() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("pre-proof website build failed: {e}"));
     assert!(pre_manifest.attack_proof_sha256.is_none());
@@ -2123,6 +2157,7 @@ fn attack_proof_renders_benchmarks_and_proof_guide() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("post-proof website build failed: {e}"));
     let sha = post_manifest
@@ -2205,6 +2240,7 @@ fn dual_targets_emit_remaining_design_spec_guides() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
@@ -2239,6 +2275,7 @@ fn dual_targets_emit_remaining_design_spec_guides() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
@@ -2310,6 +2347,7 @@ fn dual_targets_emit_latest_five_design_guides() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
@@ -2344,6 +2382,7 @@ fn dual_targets_emit_latest_five_design_guides() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
@@ -2382,6 +2421,7 @@ fn website_headers_and_pitch_media_staging_guards() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let headers = fs::read_to_string(web_out.join("_headers"))
@@ -2413,6 +2453,7 @@ fn website_headers_and_pitch_media_staging_guards() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: Some(bad_pptx_dir.clone()),
+            fonts_dir: None,
         })
         .is_err()
     );
@@ -2438,6 +2479,7 @@ fn website_headers_and_pitch_media_staging_guards() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: Some(bad_name_dir.clone()),
+            fonts_dir: None,
         })
         .is_err()
     );
@@ -2464,6 +2506,7 @@ fn website_headers_and_pitch_media_staging_guards() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: Some(good_dir.clone()),
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("valid media build_site failed: {e}"));
     assert!(
@@ -2510,6 +2553,7 @@ fn search_directory_covers_all_corpora_with_zero_js_and_fits_gzip_cap() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
 
@@ -2526,6 +2570,7 @@ fn search_directory_covers_all_corpora_with_zero_js_and_fits_gzip_cap() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
 
@@ -2597,6 +2642,7 @@ fn dual_targets_emit_morph_and_voice_guides_and_deduplicate_icons() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
@@ -2643,6 +2689,7 @@ fn dual_targets_emit_morph_and_voice_guides_and_deduplicate_icons() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
@@ -2717,6 +2764,7 @@ fn dual_targets_emit_proof_showcase_testing_and_faq_guides() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
@@ -2769,6 +2817,7 @@ fn dual_targets_emit_proof_showcase_testing_and_faq_guides() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
@@ -2839,6 +2888,7 @@ fn contain_routes_and_yaml_json_parity() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
+        fonts_dir: None,
         })
         .unwrap_or_else(|e| panic!("{label} build_site failed: {e}"));
         assert_eq!(manifest.js_file_count, 0, "{label}: expected 0 JS files");
@@ -3000,6 +3050,7 @@ fn layer_a_morph_slider_renders_zero_js_on_website_and_gh_pages() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_report = verify_site(
@@ -3058,6 +3109,7 @@ fn layer_a_morph_slider_renders_zero_js_on_website_and_gh_pages() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_report = verify_site(
@@ -3122,6 +3174,7 @@ fn dual_targets_emit_brand_guide_and_dedicated_foundational_eyebrows() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_brand = fs::read_to_string(gh_out.join("guides/brand/index.html"))
@@ -3153,6 +3206,7 @@ fn dual_targets_emit_brand_guide_and_dedicated_foundational_eyebrows() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_brand = fs::read_to_string(web_out.join("docs/guides/brand/index.html"))
@@ -3188,6 +3242,7 @@ fn website_emits_orca_and_vscode_migration_guides_with_links_and_llms_txt() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
 
@@ -3250,6 +3305,7 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
     let web_report = verify_site(
@@ -3352,6 +3408,7 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("website receipt build_site failed: {e}"));
     let benchmarks_measured = fs::read_to_string(web_receipt_out.join("benchmarks/index.html"))
@@ -3388,6 +3445,7 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     let gh_report = verify_site(
@@ -3433,6 +3491,7 @@ fn contain_replay_opt_in_csp_sri_and_zero_js_isolation() {
         arcade_dir: None,
         island_dir: None,
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("default website build failed: {e}"));
     assert_eq!(def_m.js_file_count, 0);
@@ -3463,6 +3522,7 @@ fn contain_replay_opt_in_csp_sri_and_zero_js_isolation() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
+        fonts_dir: None,
         },
         true,
     )
@@ -3489,6 +3549,7 @@ fn contain_replay_opt_in_csp_sri_and_zero_js_isolation() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
+        fonts_dir: None,
         },
         true,
     )
@@ -3559,6 +3620,7 @@ fn standardized_nx_components_render_zero_js_on_both_targets() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
+        fonts_dir: None,
         })
         .unwrap_or_else(|e| panic!("{name} build failed: {e}"));
         let home = fs::read_to_string(out.join("index.html"))
@@ -3655,6 +3717,7 @@ fn dual_targets_emit_all_specs_adrs_features_and_principles() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
+        fonts_dir: None,
         })
         .unwrap_or_else(|e| panic!("{out_name} build_site failed: {e}"));
 
@@ -3794,6 +3857,7 @@ fn ide_parity_page_builds_cleanly_for_both_targets() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
+        fonts_dir: None,
         })
         .unwrap_or_else(|e| panic!("build {target:?} failed: {e}"));
         let html = fs::read_to_string(out.join("ide/index.html"))
@@ -3834,6 +3898,7 @@ fn antigravity_parity_pages_and_schemas_build_zero_js() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
+            fonts_dir: None,
         })
         .unwrap_or_else(|e| panic!("build {target:?} failed: {e}"));
         assert_eq!(manifest.js_file_count, 0);
@@ -3886,6 +3951,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering() {
         arcade_dir: None,
         island_dir: Some(stage.clone()),
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("island website build failed: {e}"));
 
@@ -3941,6 +4007,7 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering() {
         arcade_dir: None,
         island_dir: Some(stage.clone()),
         pitch_media_dir: None,
+        fonts_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages should ignore island_dir: {e}"));
     assert_eq!(gh_manifest.js_file_count, 0);
@@ -4039,4 +4106,122 @@ fn island_studio_airlock_pins_content_addressed_sri_and_blocks_tampering() {
     let _ = fs::remove_dir_all(&stage);
     let _ = fs::remove_dir_all(&out);
     let _ = fs::remove_dir_all(&gh_out);
+}
+
+#[test]
+fn wave3_webfonts_woff1_csp_and_live_specimen_verify_cleanly() {
+    use srx_research::sha256::sha256_bytes;
+    use std::fmt::Write as _;
+
+    let fonts_dir = temp_dir("wave3-fonts-in");
+    fs::create_dir_all(&fonts_dir).unwrap_or_else(|e| panic!("mkdir fonts_dir: {e}"));
+
+    // Minimal valid SFNT fixture with compressible `name` table.
+    let mut head = vec![0u8; 54];
+    head[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+    let name = b"Sharbh clean-room Apache-2.0 webfont fixture data ".repeat(10);
+    let head_off = 12 + 2 * 16;
+    let name_off = head_off + 56;
+    let mut ttf = Vec::new();
+    ttf.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    ttf.extend_from_slice(&2u16.to_be_bytes());
+    ttf.extend_from_slice(&32u16.to_be_bytes());
+    ttf.extend_from_slice(&1u16.to_be_bytes());
+    ttf.extend_from_slice(&0u16.to_be_bytes());
+    ttf.extend_from_slice(b"head");
+    ttf.extend_from_slice(&0x1111_2222u32.to_be_bytes());
+    ttf.extend_from_slice(&(head_off as u32).to_be_bytes());
+    ttf.extend_from_slice(&(head.len() as u32).to_be_bytes());
+    ttf.extend_from_slice(b"name");
+    ttf.extend_from_slice(&0x3333_4444u32.to_be_bytes());
+    ttf.extend_from_slice(&(name_off as u32).to_be_bytes());
+    ttf.extend_from_slice(&(name.len() as u32).to_be_bytes());
+    ttf.extend_from_slice(&head);
+    ttf.extend_from_slice(&[0u8; 2]);
+    ttf.extend_from_slice(&name);
+    while !ttf.len().is_multiple_of(4) {
+        ttf.push(0);
+    }
+
+    let mut hex = String::with_capacity(64);
+    for b in sha256_bytes(&ttf) {
+        let _ = write!(hex, "{b:02x}");
+    }
+    fs::write(fonts_dir.join("SharbhMonoNerdFont-Regular-latin.ttf"), &ttf)
+        .unwrap_or_else(|e| panic!("write fixture ttf: {e}"));
+    let manifest = format!(
+        "schema_version = 1\nversion = \"0.0.1\"\nspdx = \"Apache-2.0\"\nsubset_count = 1\n\n[[subset]]\nfilename = \"SharbhMonoNerdFont-Regular-latin.ttf\"\nfamily = \"Sharbh Mono Nerd Font\"\nweight = 400\nstyle = \"normal\"\nslice = \"latin\"\nunicode_range = \"U+0020-007E\"\nbytes = {}\nglyphs = 96\nsha256 = \"{hex}\"\n",
+        ttf.len()
+    );
+    fs::write(fonts_dir.join("web-manifest.toml"), manifest)
+        .unwrap_or_else(|e| panic!("write web-manifest.toml: {e}"));
+
+    let root = repo_root();
+    for (target, origin, base_path) in [
+        (SiteTarget::Website, "https://sharbh.dev", "/"),
+        (SiteTarget::GhPages, "https://sharbhdev.github.io", "/sharbh"),
+    ] {
+        let out = temp_dir(&format!("wave3-site-{}", target.as_str()));
+        build_site(&BuildOptions {
+            target,
+            repo: root.clone(),
+            out: out.clone(),
+            origin: origin.to_owned(),
+            base_path: base_path.to_owned(),
+            mode: BuildMode::Slim,
+            release_manifest: None,
+            bench_receipt: None,
+            attack_proof: None,
+            arcade_dir: None,
+            island_dir: None,
+            pitch_media_dir: None,
+            fonts_dir: Some(fonts_dir.clone()),
+        })
+        .unwrap_or_else(|e| panic!("build {target:?} with fonts failed: {e}"));
+
+        let fonts_html = fs::read_to_string(out.join("fonts/index.html"))
+            .unwrap_or_else(|e| panic!("read fonts/index.html: {e}"));
+        assert!(fonts_html.contains("Sharbh Nerd Font Live Specimen"));
+        assert!(!fonts_html.to_ascii_lowercase().contains("<script"));
+        assert!(fonts_html.contains("fl-fam-mono"));
+        assert!(fonts_html.contains("fl-lig"));
+
+        let site_css = fs::read_to_string(out.join("assets/site.css"))
+            .unwrap_or_else(|e| panic!("read site.css: {e}"));
+        assert!(site_css.contains("@font-face"));
+        assert!(site_css.contains("format('woff')"));
+        assert!(site_css.contains("url('./fonts/SharbhMonoNerdFont-Regular-latin-"));
+
+        let woff_files: Vec<_> = fs::read_dir(out.join("assets/fonts"))
+            .unwrap_or_else(|e| panic!("read assets/fonts: {e}"))
+            .filter_map(Result::ok)
+            .collect();
+        assert_eq!(woff_files.len(), 1);
+        let woff_bytes = fs::read(woff_files[0].path()).unwrap_or_default();
+        assert_eq!(&woff_bytes[0..4], b"wOFF");
+
+        if target == SiteTarget::Website {
+            let hdrs = fs::read_to_string(out.join("_headers")).unwrap_or_default();
+            assert!(hdrs.contains("font-src 'self'"));
+            assert!(hdrs.contains("/assets/fonts/*"));
+        } else {
+            assert!(fonts_html.contains("font-src 'self'"));
+        }
+        // Broken CSS url() must fail verify_site.
+        let bad_css = format!("{site_css}\n@font-face {{ src: url('./fonts/missing.woff'); }}\n");
+        fs::write(out.join("assets/site.css"), bad_css).unwrap_or_default();
+        assert!(
+            srx_site::verify::verify_site(
+                &root,
+                &out,
+                target,
+                BuildMode::Slim,
+                base_path,
+                false,
+            )
+            .is_err()
+        );
+        let _ = fs::remove_dir_all(&out);
+    }
+    let _ = fs::remove_dir_all(&fonts_dir);
 }

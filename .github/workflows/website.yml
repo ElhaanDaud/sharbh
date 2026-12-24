@@ -20,6 +20,8 @@ on:
       - "pitch/**"
       - "crates/srx-pitch/**"
       - ".srx/allowed_signers"
+      - "crates/srx-font/**"
+      - "crates/srx-icons/**"
       - "crates/srx-site/**"
       - "crates/srx-arcade/**"
       - "crates/srx-arcade-sys/**"
@@ -205,6 +207,10 @@ jobs:
           cp crates/srx-island-sys/target/wasm32-unknown-unknown/release/srx_island_sys.wasm target/island/srx_island.wasm
           cargo run --manifest-path crates/srx-island/Cargo.toml --bin srx-island-boot -- --out target/island/boot.js
 
+      - name: Build Sharbh Nerd Font web subsets
+        shell: bash
+        run: SRX_NO_PREBUILT=1 cargo xtask font web-subset --out-dir target/web-fonts
+
       - name: Build dedicated website (sharbh.dev)
         env:
           SRX_GIT_SHA: ${{ github.sha }}
@@ -236,6 +242,7 @@ jobs:
             --base-path / \
             --arcade-dir target/arcade \
             --island-dir target/island \
+            --fonts-dir target/web-fonts \
             --enable-replay \
             "${EXTRA[@]}"
 
@@ -244,6 +251,8 @@ jobs:
         run: |
           test -f dist/website/_headers
           test -f dist/website/_redirects
+          test -f dist/website/fonts/index.html
+          ls dist/website/assets/fonts/*.woff >/dev/null
           test -f dist/website/contain/index.html
           test -f dist/website/contain/replay/index.html
           test -f dist/website/assets/replay/verify.js
@@ -342,7 +351,7 @@ jobs:
             echo "ERROR: build-manifest.json did not match git_sha=${GITHUB_SHA}"
             exit 1
           fi
-          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/studio/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/contain/" "/contain/exfil/" "/contain/replay/" "/assets/replay/verify.js" "/brand/" "/benchmarks/" "/labs/" "/investors/" "/showcase/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
+          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/studio/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/contain/" "/contain/exfil/" "/contain/replay/" "/assets/replay/verify.js" "/brand/" "/fonts/" "/benchmarks/" "/labs/" "/investors/" "/showcase/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
             code="000"
             for route_try in 1 2 3 4 5 6; do
               code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}${path}")
@@ -359,6 +368,16 @@ jobs:
           test "$relay_code" -eq 404
           root_hdrs=$(curl -sSI "${base}/")
           echo "$root_hdrs" | grep -qi "script-src 'none'"
+          echo "$root_hdrs" | grep -qi "font-src 'self'"
+          for woff_path in dist/website/assets/fonts/*.woff; do
+            [ -f "$woff_path" ] || continue
+            woff="$(basename "$woff_path")"
+            woff_hdrs=$(curl -sSI "${base}/assets/fonts/${woff}")
+            echo "$woff_hdrs" | head -n 1 | grep -q "200"
+            echo "$woff_hdrs" | grep -qi "content-type: font/woff"
+            echo "$woff_hdrs" | grep -qi "immutable"
+            break
+          done
           for apath in "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/"; do
             hdrs=$(curl -sSI "${base}${apath}")
             echo "$hdrs" | grep -qi "script-src 'self' 'wasm-unsafe-eval'"

@@ -20,6 +20,7 @@ pub mod replay;
 pub mod routes;
 pub mod showcase;
 pub mod theme;
+pub mod webfont;
 #[allow(dead_code)]
 #[path = "../../srx-icons/src/trinity_vectors.rs"]
 pub(crate) mod trinity_vectors;
@@ -258,6 +259,9 @@ pub fn build_site_with_replay(
     if let Some(ref p) = opts.pitch_media_dir {
         crate::cli::validate_cli_path("--pitch-media-dir", p)?;
     }
+    if let Some(ref p) = opts.fonts_dir {
+        crate::cli::validate_cli_path("--fonts-dir", p)?;
+    }
     validate_build_out_dir(&opts.repo, &opts.out)?;
 
     let data = ingest_repo(
@@ -281,6 +285,7 @@ pub fn build_site_with_replay(
         opts.target,
         opts.arcade_dir.as_deref(),
         opts.pitch_media_dir.as_deref(),
+        opts.fonts_dir.as_deref(),
     )?;
     crate::contain_og::write_contain_og_cards(&data.contain_catalog, &opts.out)?;
     let replay_sri = if enable_replay && opts.target == crate::cli::SiteTarget::Website {
@@ -442,6 +447,7 @@ pub fn check_site_with_replay(
             arcade_dir: opts.arcade_dir.clone(),
             island_dir: opts.island_dir.clone(),
             pitch_media_dir: opts.pitch_media_dir.clone(),
+            fonts_dir: opts.fonts_dir.clone(),
         };
         let manifest = build_site_with_replay(&build_opts, enable_replay)?;
         if opts.out.is_none() {
