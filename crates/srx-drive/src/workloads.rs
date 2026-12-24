@@ -6024,8 +6024,9 @@ pub fn run_ver_plug_01_plugin_ecosystem() -> PluginEcosystemReport {
         render_ui_slot_tree_html, validate_ui_slot_tree,
     };
     use srx_mobile::{
-        MAX_PLUGIN_PUSH_PAYLOAD_BYTES, PluginPushApprovalCard, PushBoxDecryptor,
-        encode_plugin_push_payload,
+        ApprovalVerifier, BiometricAssertion, HardwareSig, MAX_PLUGIN_PUSH_PAYLOAD_BYTES,
+        PairingGuard, PluginPushApprovalCard, PushBoxDecryptor, SurfaceKind,
+        biometric_assertion_digest, encode_plugin_push_payload, plugin_approval_action_digest,
     };
     use srx_policy::{PluginEntityAttrs, PolicyVerdict};
     use srx_proto::{
@@ -6297,8 +6298,79 @@ pub fn run_ver_plug_01_plugin_ecosystem() -> PluginEcosystemReport {
         expires_ns: 1_900_000_000_000_000_000,
     };
     let mobile_push_ok = encode_plugin_push_payload(&push_card).is_ok_and(|bytes| {
-        bytes.len() <= MAX_PLUGIN_PUSH_PAYLOAD_BYTES
-            && PushBoxDecryptor::decode_plugin_approval_payload(&bytes).ok() == Some(push_card)
+        use ed25519_dalek::{Signer, SigningKey};
+        let roundtrip_ok = bytes.len() <= MAX_PLUGIN_PUSH_PAYLOAD_BYTES
+            && PushBoxDecryptor::decode_plugin_approval_payload(&bytes).ok()
+                == Some(push_card.clone());
+        let repo_hex = "11".repeat(32);
+        let cap_sha = format!("sha256:{}", "22".repeat(32));
+        let mobile_now_ns = push_card.expires_ns - 30_000_000_000;
+        let device_key = SigningKey::from_bytes(&[0x33u8; 32]);
+        let device_pk = device_key.verifying_key().to_bytes();
+        let action_digest = plugin_approval_action_digest(&push_card, &repo_hex, &cap_sha, None);
+        let mut assertion = BiometricAssertion {
+            device_id: [0x44u8; 16],
+            action_digest,
+            expires_ns: push_card.expires_ns,
+            signature: HardwareSig::Ed25519([0u8; 64]),
+        };
+        let sig_bytes = device_key
+            .sign(&biometric_assertion_digest(&assertion))
+            .to_bytes();
+        assertion.signature = HardwareSig::Ed25519(sig_bytes);
+        let pairing = PairingGuard::new();
+        let mobile_approve_ok = ApprovalVerifier::authorize_plugin_approval(
+            &pairing,
+            &push_card,
+            &repo_hex,
+            &cap_sha,
+            None,
+            SurfaceKind::Mobile,
+            false,
+            true,
+            "alice",
+            Some(&assertion),
+            Some(&device_pk),
+            mobile_now_ns,
+        )
+        .is_ok_and(|req| {
+            req.principal_kind == "User" && req.approval_surface == SurfaceKind::Mobile
+        });
+        let tv_rejected = matches!(
+            ApprovalVerifier::authorize_plugin_approval(
+                &pairing,
+                &push_card,
+                &repo_hex,
+                &cap_sha,
+                None,
+                SurfaceKind::TvKiosk,
+                false,
+                true,
+                "alice",
+                Some(&assertion),
+                Some(&device_pk),
+                mobile_now_ns,
+            ),
+            Err(srx_mobile::MobileError::TvRemoteConfirmRejected)
+        );
+        let voice_rejected = matches!(
+            ApprovalVerifier::authorize_plugin_approval(
+                &pairing,
+                &push_card,
+                &repo_hex,
+                &cap_sha,
+                None,
+                SurfaceKind::Mobile,
+                true,
+                true,
+                "alice",
+                Some(&assertion),
+                Some(&device_pk),
+                mobile_now_ns,
+            ),
+            Err(srx_mobile::MobileError::BiometricRequired)
+        );
+        roundtrip_ok && mobile_approve_ok && tv_rejected && voice_rejected
     });
 
     let wit_v2_and_ui_sandbox_ok = {

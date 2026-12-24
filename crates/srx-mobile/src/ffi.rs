@@ -307,8 +307,17 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
                         expected_device_id,
                         now_ns,
                     )?;
-                    let raw_text = String::from_utf8_lossy(&payload);
-                    let safe_preview = sanitize_last_error(raw_text.into_owned());
+                    let safe_preview = if kind == crate::PushEventKind::Plugin {
+                        let card =
+                            crate::PushBoxDecryptor::decode_plugin_approval_payload(&payload)?;
+                        sanitize_last_error(format!(
+                            "plugin:{} ({})",
+                            card.plugin_id, card.license_spdx
+                        ))
+                    } else {
+                        let raw_text = String::from_utf8_lossy(&payload);
+                        sanitize_last_error(raw_text.into_owned())
+                    };
                     Ok(MobileResponse::DecryptedPushSummary {
                         kind: kind as u8,
                         bytes: payload.len(),

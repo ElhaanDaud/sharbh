@@ -2,7 +2,8 @@
 
 use crate::{
     ApprovalDecision, ApprovalReceipt, BiometricAssertion, HardwareSig, MobileApprovalCard,
-    MobileError, PairingTicket, PeerRole, ProtoVersion, SurfaceKind,
+    MobileError, PairingTicket, PeerRole, PluginApproveReq, PluginPushApprovalCard, ProtoVersion,
+    SurfaceKind,
 };
 use ed25519_dalek::{Signature as EdSignature, VerifyingKey as EdVerifyingKey};
 use ring::signature::{ECDSA_P256_SHA256_ASN1, UnparsedPublicKey};
@@ -83,6 +84,38 @@ pub fn approval_receipt_digest(receipt: &ApprovalReceipt) -> [u8; 32] {
     hasher.update(receipt.action_digest.0);
     hash_decision(&mut hasher, &receipt.decision);
     hasher.update(receipt.expires_ns.to_le_bytes());
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+fn is_lower_hex_64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Computes the canonical digest signed by a [`BiometricAssertion`] for a plugin approval card.
+pub fn plugin_approval_action_digest(
+    card: &PluginPushApprovalCard,
+    repo_root_hash_hex: &str,
+    capability_set_sha256: &str,
+    signer_key_pin: Option<&str>,
+) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"srx.plugin-approve.v1");
+    hasher.update(card.request_id);
+    hash_len_prefixed(&mut hasher, &card.plugin_id);
+    hash_len_prefixed(&mut hasher, &card.bundle_cas_digest);
+    hash_len_prefixed(&mut hasher, repo_root_hash_hex);
+    hash_len_prefixed(&mut hasher, capability_set_sha256);
+    match signer_key_pin {
+        Some(pin) => {
+            hasher.update([1u8]);
+            hash_len_prefixed(&mut hasher, pin);
+        }
+        None => hasher.update([0u8]),
+    }
+    hasher.update(card.expires_ns.to_le_bytes());
     let digest = hasher.finalize();
     let mut out = [0u8; 32];
     out.copy_from_slice(&digest);
@@ -586,6 +619,96 @@ impl ApprovalVerifier {
             receipt.expires_ns,
             now_ns,
         )
+    }
+
+    /// Verifies biometric proof, surface, and card bounds, then constructs a [`PluginApproveReq`] (`FF-169`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn authorize_plugin_approval(
+        pairing: &PairingGuard,
+        card: &PluginPushApprovalCard,
+        repo_root_hash_hex: &str,
+        capability_set_sha256: &str,
+        signer_key_pin: Option<&str>,
+        surface: SurfaceKind,
+        voice_only: bool,
+        online_live_nonce: bool,
+        approved_by: &str,
+        assertion: Option<&BiometricAssertion>,
+        device_pubkey: Option<&[u8]>,
+        now_ns: i64,
+    ) -> Result<PluginApproveReq, MobileError> {
+        match surface {
+            SurfaceKind::Mobile | SurfaceKind::Tablet => {}
+            SurfaceKind::TvKiosk => return Err(MobileError::TvRemoteConfirmRejected),
+            _ => {
+                return Err(MobileError::Codec(
+                    "plugin mobile approval requires Mobile or Tablet surface".to_owned(),
+                ));
+            }
+        }
+        if voice_only {
+            return Err(MobileError::BiometricRequired);
+        }
+        if !online_live_nonce {
+            return Err(MobileError::OfflineApprovalRequiresLiveNonce);
+        }
+        if card.expires_ns <= now_ns || card.expires_ns.saturating_sub(now_ns) > MAX_APPROVAL_TTL_NS
+        {
+            return Err(MobileError::PairingExpired);
+        }
+        crate::encode_plugin_push_payload(card).map_err(|e| MobileError::Codec(e.to_string()))?;
+        if card.bucket_summary.is_empty() {
+            return Err(MobileError::BlastRadiusMissing);
+        }
+        if !is_lower_hex_64(repo_root_hash_hex) {
+            return Err(MobileError::Codec(
+                "repo_root_hash_hex must be 64 lowercase hex chars".to_owned(),
+            ));
+        }
+        if capability_set_sha256
+            .strip_prefix("sha256:")
+            .is_none_or(|h| !is_lower_hex_64(h))
+        {
+            return Err(MobileError::Codec(
+                "capability_set_sha256 must be sha256:<64 lowercase hex>".to_owned(),
+            ));
+        }
+        if let Some(pin) = signer_key_pin
+            && (pin.trim().is_empty()
+                || pin.len() > 256
+                || pin
+                    .chars()
+                    .any(|c| c.is_control() || is_bidi_or_invisible_control(c)))
+        {
+            return Err(MobileError::Codec("invalid signer_key_pin".to_owned()));
+        }
+        if approved_by.trim().is_empty()
+            || approved_by.len() > 128
+            || approved_by
+                .chars()
+                .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+        {
+            return Err(MobileError::Codec("invalid approved_by".to_owned()));
+        }
+        let expected_digest = plugin_approval_action_digest(
+            card,
+            repo_root_hash_hex,
+            capability_set_sha256,
+            signer_key_pin,
+        );
+        let proof = assertion.ok_or(MobileError::BiometricRequired)?;
+        let pubkey = device_pubkey.ok_or(MobileError::InvalidSignature)?;
+        Self::verify_biometric_assertion(pairing, proof, expected_digest, pubkey, now_ns)?;
+        Ok(PluginApproveReq {
+            repo_root_hash_hex: repo_root_hash_hex.to_owned(),
+            plugin_id: card.plugin_id.clone(),
+            bundle_cas_digest: card.bundle_cas_digest.clone(),
+            capability_set_sha256: capability_set_sha256.to_owned(),
+            signer_key_pin: signer_key_pin.map(str::to_owned),
+            approval_surface: surface,
+            approved_by: approved_by.to_owned(),
+            principal_kind: "User".to_owned(),
+        })
     }
 
     /// Guards mobile/TV plan dispatch (`VER-SURF-61`, `INV-SURF-10`).

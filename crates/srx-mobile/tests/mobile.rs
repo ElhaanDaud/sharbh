@@ -1080,3 +1080,320 @@ fn mobile_echo_draft_encryption_context_receipt_and_ffi_trailing()
     assert_eq!(srx_mobile_destroy(susp_handle), SRX_MOBILE_OK);
     Ok(())
 }
+
+#[test]
+fn mobile_plugin_approval_requires_biometric_and_rejects_tv_voice_expired_and_revoked()
+-> Result<(), Box<dyn std::error::Error>> {
+    let now_ns = 1_800_000_000_000_000_000i64;
+    let card = srx_mobile::PluginPushApprovalCard {
+        request_id: [0x51; 16],
+        plugin_id: "acme/lint".to_owned(),
+        bundle_cas_digest: format!("blake3:{}", "ab".repeat(32)),
+        license_spdx: "Apache-2.0".to_owned(),
+        trust_rank: srx_proto::TrustRank::VerifiedArtifact,
+        crl_state: srx_proto::PluginCrlState::Fresh,
+        bucket_summary: vec![
+            "Files: read-only workspace".to_owned(),
+            "UI: UiSlotTree status chip".to_owned(),
+        ],
+        expires_ns: now_ns + 60_000_000_000,
+    };
+    let repo_hex = "cd".repeat(32);
+    let cap_sha = format!("sha256:{}", "ef".repeat(32));
+    let device_key = SigningKey::from_bytes(&[0x61u8; 32]);
+    let device_pk = device_key.verifying_key().to_bytes();
+    let device_id = [0x62u8; 16];
+    let action_digest =
+        srx_mobile::plugin_approval_action_digest(&card, &repo_hex, &cap_sha, Some("pin-ed25519"));
+    let mut assertion = BiometricAssertion {
+        device_id,
+        action_digest,
+        expires_ns: card.expires_ns,
+        signature: HardwareSig::Ed25519([0u8; 64]),
+    };
+    let sig_bytes = device_key
+        .sign(&srx_mobile::biometric_assertion_digest(&assertion))
+        .to_bytes();
+    assertion.signature = HardwareSig::Ed25519(sig_bytes);
+
+    let mut pairing = PairingGuard::new();
+
+    for surface in [SurfaceKind::Mobile, SurfaceKind::Tablet] {
+        let req = ApprovalVerifier::authorize_plugin_approval(
+            &pairing,
+            &card,
+            &repo_hex,
+            &cap_sha,
+            Some("pin-ed25519"),
+            surface,
+            false,
+            true,
+            "alice",
+            Some(&assertion),
+            Some(&device_pk),
+            now_ns,
+        )?;
+        assert_eq!(req.repo_root_hash_hex, repo_hex);
+        assert_eq!(req.plugin_id, card.plugin_id);
+        assert_eq!(req.bundle_cas_digest, card.bundle_cas_digest);
+        assert_eq!(req.capability_set_sha256, cap_sha);
+        assert_eq!(req.signer_key_pin.as_deref(), Some("pin-ed25519"));
+        assert_eq!(req.approval_surface, surface);
+        assert_eq!(req.approved_by, "alice");
+        assert_eq!(req.principal_kind, "User");
+    }
+
+    assert_eq!(
+        ApprovalVerifier::authorize_plugin_approval(
+            &pairing,
+            &card,
+            &repo_hex,
+            &cap_sha,
+            Some("pin-ed25519"),
+            SurfaceKind::TvKiosk,
+            false,
+            true,
+            "alice",
+            Some(&assertion),
+            Some(&device_pk),
+            now_ns,
+        ),
+        Err(MobileError::TvRemoteConfirmRejected)
+    );
+    assert_eq!(
+        ApprovalVerifier::authorize_plugin_approval(
+            &pairing,
+            &card,
+            &repo_hex,
+            &cap_sha,
+            Some("pin-ed25519"),
+            SurfaceKind::Mobile,
+            true,
+            true,
+            "alice",
+            Some(&assertion),
+            Some(&device_pk),
+            now_ns,
+        ),
+        Err(MobileError::BiometricRequired)
+    );
+    assert_eq!(
+        ApprovalVerifier::authorize_plugin_approval(
+            &pairing,
+            &card,
+            &repo_hex,
+            &cap_sha,
+            Some("pin-ed25519"),
+            SurfaceKind::Mobile,
+            false,
+            false,
+            "alice",
+            Some(&assertion),
+            Some(&device_pk),
+            now_ns,
+        ),
+        Err(MobileError::OfflineApprovalRequiresLiveNonce)
+    );
+    assert_eq!(
+        ApprovalVerifier::authorize_plugin_approval(
+            &pairing,
+            &card,
+            &repo_hex,
+            &cap_sha,
+            Some("pin-ed25519"),
+            SurfaceKind::Mobile,
+            false,
+            true,
+            "alice",
+            None,
+            Some(&device_pk),
+            now_ns,
+        ),
+        Err(MobileError::BiometricRequired)
+    );
+    assert_eq!(
+        ApprovalVerifier::authorize_plugin_approval(
+            &pairing,
+            &card,
+            &repo_hex,
+            &cap_sha,
+            Some("pin-ed25519"),
+            SurfaceKind::Mobile,
+            false,
+            true,
+            "alice",
+            Some(&assertion),
+            Some(&device_pk),
+            card.expires_ns,
+        ),
+        Err(MobileError::PairingExpired)
+    );
+
+    let mut empty_bucket_card = card.clone();
+    empty_bucket_card.bucket_summary.clear();
+    assert_eq!(
+        ApprovalVerifier::authorize_plugin_approval(
+            &pairing,
+            &empty_bucket_card,
+            &repo_hex,
+            &cap_sha,
+            Some("pin-ed25519"),
+            SurfaceKind::Mobile,
+            false,
+            true,
+            "alice",
+            Some(&assertion),
+            Some(&device_pk),
+            now_ns,
+        ),
+        Err(MobileError::BlastRadiusMissing)
+    );
+
+    let tampered_repo_hex = "99".repeat(32);
+    assert_eq!(
+        ApprovalVerifier::authorize_plugin_approval(
+            &pairing,
+            &card,
+            &tampered_repo_hex,
+            &cap_sha,
+            Some("pin-ed25519"),
+            SurfaceKind::Mobile,
+            false,
+            true,
+            "alice",
+            Some(&assertion),
+            Some(&device_pk),
+            now_ns,
+        ),
+        Err(MobileError::InvalidSignature)
+    );
+
+    pairing.revoke_device(device_id);
+    assert_eq!(
+        ApprovalVerifier::authorize_plugin_approval(
+            &pairing,
+            &card,
+            &repo_hex,
+            &cap_sha,
+            Some("pin-ed25519"),
+            SurfaceKind::Mobile,
+            false,
+            true,
+            "alice",
+            Some(&assertion),
+            Some(&device_pk),
+            now_ns,
+        ),
+        Err(MobileError::DeviceRevoked)
+    );
+
+    // FFI DecryptPushBox formats PushEventKind::Plugin with a structured safe preview.
+    let sender = SigningKey::from_bytes(&[0x71u8; 32]);
+    let sender_pk = sender.verifying_key().to_bytes();
+    let eph = srx_mobile::StaticX25519Key::from_secret_bytes([0x72u8; 32]);
+    let recipient_secret = [0x73u8; 32];
+    let recipient = srx_mobile::StaticX25519Key::from_secret_bytes(recipient_secret);
+    let (eph_pub, recipient_pub, shared) = {
+        use srx_mobile::DeviceX25519Key;
+        let eph_pub = eph.public_key();
+        let recipient_pub = recipient.public_key();
+        let shared = eph.agree_x25519(&recipient_pub)?;
+        (eph_pub, recipient_pub, shared)
+    };
+    let _ = recipient_pub;
+    let box_id = [0x74u8; 16];
+    let nonce = [0x75u8; 12];
+    let mut salt_input = Vec::new();
+    salt_input.extend_from_slice(srx_proto::PUSH_V2_SALT_DOMAIN);
+    salt_input.extend_from_slice(&sender_pk);
+    salt_input.extend_from_slice(&device_id);
+    salt_input.extend_from_slice(&eph_pub);
+    salt_input.extend_from_slice(&box_id);
+    salt_input.extend_from_slice(&nonce);
+    let salt = ring::hkdf::Salt::new(ring::hkdf::HKDF_SHA256, &salt_input);
+    let prk = salt.extract(shared.as_ref());
+    struct KeyLen(usize);
+    impl ring::hkdf::KeyType for KeyLen {
+        fn len(&self) -> usize {
+            self.0
+        }
+    }
+    let mut aead_key = [0u8; 32];
+    prk.expand(&[srx_proto::PUSH_V2_AEAD_INFO], KeyLen(32))
+        .map_err(|_| "hkdf expand failed")?
+        .fill(&mut aead_key)
+        .map_err(|_| "hkdf fill failed")?;
+    let mut push_box = EncryptedPushBox {
+        version: 2,
+        box_id,
+        device_id,
+        sender_node_id: sender_pk,
+        sender_ephemeral_x25519: eph_pub,
+        nonce,
+        expires_ns: card.expires_ns,
+        ciphertext: Vec::new(),
+        ed25519_sig: [0u8; 64],
+    };
+    let aad = srx_proto::push_box_aad(&push_box);
+    let mut plain = vec![PushEventKind::Plugin as u8];
+    plain.extend_from_slice(&srx_mobile::encode_plugin_push_payload(&card)?);
+    let unbound = UnboundKey::new(&CHACHA20_POLY1305, &aead_key).map_err(|_| "unbound key")?;
+    LessSafeKey::new(unbound)
+        .seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(nonce),
+            Aad::from(&aad),
+            &mut plain,
+        )
+        .map_err(|_| "seal failed")?;
+    push_box.ciphertext = plain;
+    push_box.ed25519_sig = sender
+        .sign(&srx_proto::push_box_signing_bytes(&push_box))
+        .to_bytes();
+    let sealed_box = postcard::to_allocvec(&push_box)?;
+
+    let handle = srx_mobile_create();
+    let req_bytes = postcard::to_allocvec(&MobileRequest::DecryptPushBox {
+        sealed_box,
+        recipient_secret_key: recipient_secret,
+        expected_sender_node_id: sender_pk,
+        expected_device_id: device_id,
+        now_ns,
+    })?;
+    let mut out_ptr: *mut u8 = ptr::null_mut();
+    let mut out_len: usize = 0;
+    // SAFETY: Valid input slice and distinct stack output pointers.
+    #[allow(unsafe_code)]
+    let rc = unsafe {
+        srx_mobile_send_frame(
+            handle,
+            req_bytes.as_ptr(),
+            req_bytes.len(),
+            &mut out_ptr,
+            &mut out_len,
+        )
+    };
+    assert_eq!(rc, SRX_MOBILE_OK);
+    // SAFETY: `out_ptr` is valid for `out_len` bytes when `rc == SRX_MOBILE_OK`.
+    #[allow(unsafe_code)]
+    let resp_bytes = unsafe {
+        let slice = std::slice::from_raw_parts(out_ptr, out_len).to_vec();
+        srx_mobile_free_buf(out_ptr, out_len);
+        slice
+    };
+    assert_eq!(srx_mobile_destroy(handle), SRX_MOBILE_OK);
+
+    let resp: MobileResponse = postcard::from_bytes(&resp_bytes)?;
+    match resp {
+        MobileResponse::DecryptedPushSummary {
+            kind,
+            bytes,
+            safe_preview,
+        } => {
+            assert_eq!(kind, PushEventKind::Plugin as u8);
+            assert!(bytes > 0);
+            assert_eq!(safe_preview, "plugin:acme/lint (Apache-2.0)");
+        }
+        other => panic!("unexpected response: {other:?}"),
+    }
+    Ok(())
+}

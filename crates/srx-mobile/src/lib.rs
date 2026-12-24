@@ -32,7 +32,7 @@ pub use security::{
     ApprovalVerifier, EXT_TLV_MUST_UNDERSTAND, ExtTlvEntry, MAX_APPROVAL_TTL_NS,
     MAX_EXT_TLV_ENTRIES, MAX_PAIRING_TTL_NS, MAX_SESSION_GRANT_TTL_SECS, MAX_TRACKED_NONCES,
     PairingGuard, approval_receipt_digest, biometric_assertion_digest, decode_ext_tlv,
-    encode_ext_tlv, pairing_ticket_signing_bytes,
+    encode_ext_tlv, pairing_ticket_signing_bytes, plugin_approval_action_digest,
 };
 pub use srx_kit::{AirgapSurfaceView, ProximitySurfaceView};
 pub use srx_proto::{MAX_PUSH_BOX_TTL_NS, clear_event_signing_bytes_v2};
@@ -40,7 +40,7 @@ pub use types::{
     ApprovalCard, ApprovalDecision, ApprovalReceipt, BiometricAssertion, DpadDirection,
     EncryptedPushBox, HardwareSig, LifecyclePhase, MAX_PLUGIN_PUSH_PAYLOAD_BYTES,
     MAX_PUSH_BOX_BYTES, MobileApprovalCard, MobileError, MobileEvent, MobileMarketplacePage,
-    MobileMarketplaceRow, MobileRequest, MobileResponse, PairingTicket, PeerRole,
+    MobileMarketplaceRow, MobileRequest, MobileResponse, PairingTicket, PeerRole, PluginApproveReq,
     PluginPushApprovalCard, ProtoVersion, PushEventKind, SRX_MOBILE_ABI_VERSION, StylusPoint,
     StylusStroke, SurfaceKind, TransferManifest, TvResolution, TvSafeArea,
     decode_plugin_push_payload, encode_plugin_push_payload,
