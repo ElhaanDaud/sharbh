@@ -564,13 +564,21 @@ async fn handle_bridge_conn(
                     Some((host, port)) => {
                         let target = format!("{host}:{port}");
                         let dial_res = match cfg.upstream_proxy {
-                            UpstreamProxy::Direct => tokio::time::timeout(
-                                BRIDGE_READ_TIMEOUT,
-                                TcpStream::connect((host.as_str(), *port)),
-                            )
-                            .await
-                            .map_err(|_| RelayError::Io("upstream connect timed out".to_owned()))
-                            .and_then(|r| r.map_err(|e| RelayError::Io(e.to_string()))),
+                            UpstreamProxy::Direct => {
+                                if cfg.egress == EgressTier::AirgapLocal {
+                                    Err(RelayError::AirgapBlocked)
+                                } else {
+                                    tokio::time::timeout(
+                                        BRIDGE_READ_TIMEOUT,
+                                        TcpStream::connect((host.as_str(), *port)),
+                                    )
+                                    .await
+                                    .map_err(|_| {
+                                        RelayError::Io("upstream connect timed out".to_owned())
+                                    })
+                                    .and_then(|r| r.map_err(|e| RelayError::Io(e.to_string())))
+                                }
+                            }
                             UpstreamProxy::HttpConnect(proxy_addr) => {
                                 connect_via_http_proxy(cfg.egress, proxy_addr, host, *port).await
                             }

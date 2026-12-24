@@ -677,6 +677,15 @@ async fn handle_client(
                 return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
             }
         };
+        if signed_req.key_alg.trim().is_empty()
+            || signed_req
+                .key_alg
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+        {
+            let err = serde_json::json!({ "error": "invalid key_alg" });
+            return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
+        }
         if signed_req.key_alg.eq_ignore_ascii_case("p256") {
             let pair_bytes = match daemon_rpc(config.state_dir.clone(), CMD_PAIR_LIST, Vec::new())
                 .await
@@ -697,9 +706,18 @@ async fn handle_client(
             };
             let pairs: Vec<PairedDeviceRecord> =
                 serde_json::from_slice(&pair_bytes).unwrap_or_default();
+            let now_ns = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+                .unwrap_or(0);
             let paired_ok = pairs.iter().any(|p| {
                 let surf = p.surface.to_ascii_lowercase();
-                p.id == signed_req.device_id && !p.revoked && surf != "tv" && surf != "tv_kiosk"
+                p.id == signed_req.device_id
+                    && !p.revoked
+                    && p.approved
+                    && p.expires_ns >= now_ns
+                    && surf != "tv"
+                    && surf != "tv_kiosk"
             });
             if !paired_ok {
                 let err = serde_json::json!({ "error": "device is not an active non-kiosk paired device" });
@@ -1216,14 +1234,35 @@ fn cap_utf8_bytes(s: &str, max_bytes: usize) -> &str {
     &s[..end]
 }
 
-fn p256_seen_nonces() -> &'static Mutex<BTreeSet<[u8; 32]>> {
-    static NONCES: OnceLock<Mutex<BTreeSet<[u8; 32]>>> = OnceLock::new();
-    NONCES.get_or_init(|| Mutex::new(BTreeSet::new()))
+const MAX_P256_FIELD_BYTES: usize = 128;
+const MAX_P256_SIG_HEX_BYTES: usize = 256;
+const MAX_P256_DEVICES: usize = 4_096;
+const MAX_P256_NONCES_PER_DEVICE: usize = 1_024;
+
+type P256NonceWindow = (BTreeSet<[u8; 32]>, VecDeque<[u8; 32]>);
+
+fn p256_seen_nonces() -> &'static Mutex<BTreeMap<String, P256NonceWindow>> {
+    static NONCES: OnceLock<Mutex<BTreeMap<String, P256NonceWindow>>> = OnceLock::new();
+    NONCES.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
 fn p256_pinned_keys() -> &'static Mutex<BTreeMap<String, Vec<u8>>> {
     static KEYS: OnceLock<Mutex<BTreeMap<String, Vec<u8>>>> = OnceLock::new();
     KEYS.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+fn validate_p256_field(name: &'static str, val: &str) -> Result<(), &'static str> {
+    if val.is_empty()
+        || val != val.trim()
+        || val.len() > MAX_P256_FIELD_BYTES
+        || val.contains('|')
+        || val
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(name);
+    }
+    Ok(())
 }
 
 fn hex_decode_exact(raw: &str) -> Result<Vec<u8>, &'static str> {
@@ -1244,11 +1283,17 @@ fn hex_decode_exact(raw: &str) -> Result<Vec<u8>, &'static str> {
 }
 
 fn verify_p256_approval(req: &ApprovalDecideSignedReq) -> Result<(), &'static str> {
-    if req.nonce.trim().is_empty() || req.device_id.trim().is_empty() {
-        return Err("nonce and device_id are required");
-    }
+    validate_p256_field("invalid approval_id", &req.approval_id)?;
+    validate_p256_field("invalid device_id", &req.device_id)?;
+    validate_p256_field("invalid nonce", &req.nonce)?;
     if req.allow && !req.biometric_verified {
         return Err("biometric verification is required for P-256 approvals");
+    }
+    if req.pubkey_hex.trim().len() != 130 {
+        return Err("P-256 public key hex must be exactly 130 characters");
+    }
+    if req.signature_hex.trim().len() > MAX_P256_SIG_HEX_BYTES {
+        return Err("P-256 signature hex exceeds maximum length");
     }
     let pubkey = hex_decode_exact(&req.pubkey_hex)?;
     if pubkey.len() != 65 || pubkey[0] != 0x04 {
@@ -1271,7 +1316,7 @@ fn verify_p256_approval(req: &ApprovalDecideSignedReq) -> Result<(), &'static st
                 return Err("P-256 public key does not match pinned device key");
             }
         } else {
-            if pins.len() >= 4_096 {
+            if pins.len() >= MAX_P256_DEVICES {
                 return Err("device key pin store full");
             }
             pins.insert(req.device_id.clone(), pubkey);
@@ -1286,12 +1331,22 @@ fn verify_p256_approval(req: &ApprovalDecideSignedReq) -> Result<(), &'static st
     let mut seen = p256_seen_nonces()
         .lock()
         .map_err(|_| "nonce store unavailable")?;
-    if seen.len() >= 16_384 {
-        seen.clear();
+    if !seen.contains_key(&req.device_id) && seen.len() >= MAX_P256_DEVICES {
+        return Err("nonce store device capacity reached");
     }
-    if !seen.insert(key) {
+    let (set, order) = seen
+        .entry(req.device_id.clone())
+        .or_insert_with(|| (BTreeSet::new(), VecDeque::new()));
+    if set.contains(&key) {
         return Err("replayed P-256 approval nonce");
     }
+    if order.len() >= MAX_P256_NONCES_PER_DEVICE
+        && let Some(oldest) = order.pop_front()
+    {
+        set.remove(&oldest);
+    }
+    set.insert(key);
+    order.push_back(key);
     Ok(())
 }
 
@@ -2160,6 +2215,123 @@ mod opencode_tests {
             })
             .is_err()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn verify_p256_approval_rejects_delimiter_injection_oversize_and_isolates_replay()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let rng = SystemRandom::new();
+        let pkcs8_a = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
+            .map_err(|_| "generate pkcs8_a failed")?;
+        let kp_a =
+            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8_a.as_ref(), &rng)
+                .map_err(|_| "from_pkcs8 a failed")?;
+        let pk_a_hex = to_hex(kp_a.public_key().as_ref());
+
+        let pkcs8_b = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
+            .map_err(|_| "generate pkcs8_b failed")?;
+        let kp_b =
+            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8_b.as_ref(), &rng)
+                .map_err(|_| "from_pkcs8 b failed")?;
+        let pk_b_hex = to_hex(kp_b.public_key().as_ref());
+
+        let dev_a = format!("iso-dev-a-{}", std::process::id());
+        let dev_b = format!("iso-dev-b-{}", std::process::id());
+        let sign_for = |pair: &EcdsaKeyPair, approval_id: &str, allow: bool, dev: &str, n: &str| {
+            let msg = format!("srx-approve-v1|{approval_id}|{allow}|{dev}|{n}");
+            pair.sign(&rng, msg.as_bytes()).map(|s| to_hex(s.as_ref()))
+        };
+
+        // Delimiter injection in approval_id, device_id, and nonce must fail.
+        for (aid, dev, nonce) in [
+            ("a|1", dev_a.as_str(), "n1"),
+            ("a1", "dev|a", "n1"),
+            ("a1", dev_a.as_str(), "n|1"),
+            ("", dev_a.as_str(), "n1"),
+            ("a\x071", dev_a.as_str(), "n1"),
+            ("a\u{202E}1", dev_a.as_str(), "n1"),
+            ("a1", dev_a.as_str(), "n1 "),
+        ] {
+            let sig = sign_for(&kp_a, aid, true, dev, nonce).map_err(|_| "sign bad failed")?;
+            assert!(
+                verify_p256_approval(&ApprovalDecideSignedReq {
+                    approval_id: aid.to_owned(),
+                    allow: true,
+                    actor: "ios".to_owned(),
+                    device_id: dev.to_owned(),
+                    nonce: nonce.to_owned(),
+                    key_alg: "p256".to_owned(),
+                    pubkey_hex: pk_a_hex.clone(),
+                    signature_hex: sig,
+                    biometric_verified: true,
+                })
+                .is_err(),
+                "expected rejection for ({aid:?}, {dev:?}, {nonce:?})"
+            );
+        }
+
+        // Oversize pubkey_hex and signature_hex must fail before decoding.
+        assert!(
+            verify_p256_approval(&ApprovalDecideSignedReq {
+                approval_id: "a1".to_owned(),
+                allow: true,
+                actor: "ios".to_owned(),
+                device_id: dev_a.clone(),
+                nonce: "n-ov-pk".to_owned(),
+                key_alg: "p256".to_owned(),
+                pubkey_hex: "04".repeat(100),
+                signature_hex: "00".repeat(32),
+                biometric_verified: true,
+            })
+            .is_err()
+        );
+        assert!(
+            verify_p256_approval(&ApprovalDecideSignedReq {
+                approval_id: "a1".to_owned(),
+                allow: true,
+                actor: "ios".to_owned(),
+                device_id: dev_a.clone(),
+                nonce: "n-ov-sig".to_owned(),
+                key_alg: "p256".to_owned(),
+                pubkey_hex: pk_a_hex.clone(),
+                signature_hex: "aa".repeat(MAX_P256_SIG_HEX_BYTES + 2),
+                biometric_verified: true,
+            })
+            .is_err()
+        );
+
+        // Same nonce value is tracked independently per device.
+        let sig_a =
+            sign_for(&kp_a, "a1", true, &dev_a, "shared-nonce").map_err(|_| "sign a failed")?;
+        let req_a = ApprovalDecideSignedReq {
+            approval_id: "a1".to_owned(),
+            allow: true,
+            actor: "ios".to_owned(),
+            device_id: dev_a.clone(),
+            nonce: "shared-nonce".to_owned(),
+            key_alg: "p256".to_owned(),
+            pubkey_hex: pk_a_hex,
+            signature_hex: sig_a,
+            biometric_verified: true,
+        };
+        let sig_b =
+            sign_for(&kp_b, "a1", true, &dev_b, "shared-nonce").map_err(|_| "sign b failed")?;
+        let req_b = ApprovalDecideSignedReq {
+            approval_id: "a1".to_owned(),
+            allow: true,
+            actor: "ios".to_owned(),
+            device_id: dev_b,
+            nonce: "shared-nonce".to_owned(),
+            key_alg: "p256".to_owned(),
+            pubkey_hex: pk_b_hex,
+            signature_hex: sig_b,
+            biometric_verified: true,
+        };
+        assert!(verify_p256_approval(&req_a).is_ok());
+        assert!(verify_p256_approval(&req_b).is_ok());
+        assert!(verify_p256_approval(&req_a).is_err());
+        assert!(verify_p256_approval(&req_b).is_err());
         Ok(())
     }
 }
