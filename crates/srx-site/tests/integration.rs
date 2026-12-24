@@ -3433,3 +3433,51 @@ fn contain_replay_opt_in_csp_sri_and_zero_js_isolation() {
     }
     let _ = fs::remove_dir_all(&rep_out);
 }
+
+#[test]
+fn standardized_nx_components_render_zero_js_on_both_targets() {
+    let root = repo_root();
+    for (target, base_path, origin, name) in [
+        (SiteTarget::Website, "/", "https://sharbh.dev", "nx-web"),
+        (
+            SiteTarget::GhPages,
+            "/sharbh/",
+            "https://sharbhdev.github.io",
+            "nx-gh",
+        ),
+    ] {
+        let out = temp_dir(name);
+        build_site(&BuildOptions {
+            target,
+            repo: root.clone(),
+            out: out.clone(),
+            origin: origin.to_owned(),
+            base_path: base_path.to_owned(),
+            mode: BuildMode::Slim,
+            release_manifest: None,
+            bench_receipt: None,
+            attack_proof: None,
+            arcade_dir: None,
+            pitch_media_dir: None,
+        })
+        .unwrap_or_else(|e| panic!("{name} build failed: {e}"));
+        let home = fs::read_to_string(out.join("index.html"))
+            .unwrap_or_else(|e| panic!("read {name} index: {e}"));
+        let css = fs::read_to_string(out.join("assets/site.css"))
+            .unwrap_or_else(|e| panic!("read {name} site.css: {e}"));
+        for cls in [
+            "nx-stepper",
+            "nx-compare",
+            "nx-gauges",
+            "nx-accordion",
+            "nx-island-cta",
+        ] {
+            assert!(home.contains(cls), "{name} homepage missing {cls}");
+        }
+        assert!(css.contains("--nx-accent"), "{name} site.css missing --nx-accent");
+        assert!(css.contains("nx-step-enter"), "{name} site.css missing nx-step-enter");
+        assert!(!home.to_ascii_lowercase().contains("<script"));
+        assert!(!home.contains("style=\""));
+        let _ = fs::remove_dir_all(&out);
+    }
+}

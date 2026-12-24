@@ -935,6 +935,205 @@ fn render_workspace_verify_panel() -> &'static str {
 </div>"
 }
 
+fn render_sharbh_nx_sections(target: SiteTarget, resolver: &UrlResolver) -> String {
+    use crate::nx::{
+        NxAccordionItem, NxBadge, NxCompare, NxCompareRow, NxGauge, NxIslandCta, NxStep,
+        NxStepper, NxTone, render_accordion, render_compare, render_gauges, render_island_cta,
+        render_stepper,
+    };
+
+    let stepper = render_stepper(&NxStepper {
+        id: "srx-lifecycle",
+        aria_label: "Sharbh agent request lifecycle",
+        steps: &[
+            NxStep {
+                label: "Intent",
+                eyebrow: "Step 01 · Input Normalization",
+                title: "Capture Typed Agent Intent",
+                body: "Every prompt, file edit, and shell request enters srxd as a typed record scoped to the active worktree.",
+                code: Some("srx request --worktree main --tool shell --cmd \"cargo test\""),
+                badges: &[
+                    NxBadge { label: "Typed RPC", tone: NxTone::Info },
+                    NxBadge { label: "Worktree Scoped", tone: NxTone::Accent },
+                ],
+            },
+            NxStep {
+                label: "Cedar Gate",
+                eyebrow: "Step 02 · Policy Kernel",
+                title: "Evaluate Fail-Closed Cedar Rules",
+                body: "A single forbid rule overrides every permit rule before any process starts or credential proxy opens.",
+                code: Some("forbid (principal, action, resource) when { context.axes.sandboxTier == \"Tier3WorktreeOnly\" && !context.hasVerifiedTier3Override };"),
+                badges: &[
+                    NxBadge { label: "Default Deny", tone: NxTone::Ok },
+                    NxBadge { label: "cedar-policy v4", tone: NxTone::Info },
+                ],
+            },
+            NxStep {
+                label: "OS Sandbox",
+                eyebrow: "Step 03 · Host Containment",
+                title: "Run Inside OS Isolation Boundaries",
+                body: "Commands execute inside Linux Landlock and seccomp or macOS Seatbelt so host keys and parent directories stay unreachable.",
+                code: Some("srx-sandbox: apply Landlock FS allowlist + Seatbelt deny-default"),
+                badges: &[
+                    NxBadge { label: "Landlock + Seatbelt", tone: NxTone::Ok },
+                    NxBadge { label: "No Host Keys", tone: NxTone::Warn },
+                ],
+            },
+            NxStep {
+                label: "Atomic /undo",
+                eyebrow: "Step 04 · Shadow Rollback",
+                title: "Revert Files Without History Loss",
+                body: "Shadow-Git checkpoints restore workspace files cleanly while preserving immutable audit receipts.",
+                code: Some("srx /undo --stage   # preview diff -> commit rollback"),
+                badges: &[
+                    NxBadge { label: "Two-Phase Revert", tone: NxTone::Ok },
+                    NxBadge { label: "Audit Intact", tone: NxTone::Accent },
+                ],
+            },
+        ],
+    });
+
+    let compare = render_compare(&NxCompare {
+        id: "srx-compare",
+        baseline_name: "Electron ADE",
+        native_name: "Sharbh Target",
+        rows: &[
+            NxCompareRow {
+                metric: "Desktop Idle Memory (Target vs. Measured)",
+                baseline_label: "741-2,397 MiB",
+                baseline_pct: 95,
+                native_label: "<= 180 MiB",
+                native_pct: 20,
+                delta: "Target <= 24%",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Policy Enforcement Before Spawn",
+                baseline_label: "Prompt rules",
+                baseline_pct: 80,
+                native_label: "Cedar default-deny",
+                native_pct: 100,
+                delta: "Fail-Closed",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Credential Storage Posture",
+                baseline_label: "Plaintext env / DB",
+                baseline_pct: 85,
+                native_label: "OS Keyring proxy",
+                native_pct: 15,
+                delta: "Zero Plaintext",
+                tone: NxTone::Info,
+            },
+            NxCompareRow {
+                metric: "Documentation Portal Runtime",
+                baseline_label: "Client JS bundle",
+                baseline_pct: 75,
+                native_label: "0 B JS / WASM",
+                native_pct: 5,
+                delta: "Measured 0 B",
+                tone: NxTone::Ok,
+            },
+        ],
+        evidence_summary: Some("Methodology: Measured facts vs. pre-binary Targets"),
+        evidence_body: Some("Electron idle memory reflects published baseline measurements (741-2,397 MiB). Sharbh daemon (<50 MiB) and desktop (<=180 MiB) figures are pre-binary v0.1.0 CI exit targets. Homepage 0 B JS/WASM is measured on every site build."),
+    });
+
+    let gauges = render_gauges(&[
+        NxGauge {
+            value: "100%",
+            label: "Fail-Closed Cedar Gate",
+            status: "Built Today",
+            pct: 100,
+            tone: NxTone::Ok,
+            aria_label: "100 percent fail-closed Cedar policy gate",
+        },
+        NxGauge {
+            value: "<=24%",
+            label: "Electron Idle RSS Target",
+            status: "v0.1.0 Target",
+            pct: 24,
+            tone: NxTone::Info,
+            aria_label: "Target desktop memory at or below 24 percent of Electron baseline",
+        },
+        NxGauge {
+            value: "0 B",
+            label: "Homepage JS and WASM",
+            status: "Measured",
+            pct: 100,
+            tone: NxTone::Accent,
+            aria_label: "Zero bytes of JavaScript and WebAssembly on the homepage",
+        },
+    ]);
+
+    let faq = render_accordion(
+        "srx-faq",
+        &[
+            NxAccordionItem {
+                question: "How does Sharbh block unsafe agent commands?",
+                answer: "Every shell command, file write, and network call passes through a default-deny Cedar policy check before the OS sandbox starts the process.",
+                open: true,
+            },
+            NxAccordionItem {
+                question: "Does /undo rewrite Git history?",
+                answer: "No. Two-phase rollback restores files from shadow-Git checkpoints and leaves your commits and audit receipts untouched.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "Why does sharbh.dev ship 0 B JavaScript on core pages?",
+                answer: "Pure HTML5 and CSS keep pages fast, inspectable, and immune to script injection while interactive arcade labs opt into SRI-pinned airlocks.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "Can Sharbh run offline with local models?",
+                answer: "Yes. The 42-provider offline catalog includes Ollama, llama.cpp, MLX, LM Studio, and vLLM with zero required cloud accounts.",
+                open: false,
+            },
+        ],
+    );
+
+    let (primary_href, primary_label, secondary_href, secondary_label) = match target {
+        SiteTarget::Website => (
+            resolver.href("/learn/play/"),
+            "Launch 6 Arcade Labs",
+            resolver.href("/contain/"),
+            "Open Attack vs. Contain",
+        ),
+        SiteTarget::GhPages => (
+            resolver.href("/games/"),
+            "Open Interactive Games",
+            resolver.href("/docs/"),
+            "Browse Docs Hub",
+        ),
+    };
+    let island = render_island_cta(&NxIslandCta {
+        eyebrow: "Airlocked Interactive Labs",
+        title: "Test Containment Rules Inside Scoped Sandboxes",
+        body: "Core docs stay strictly zero-JS. When you want live interactive drills, open the containment walkthrough or launch the six SRI-pinned arcade labs under strict CSP airlocks.",
+        primary_href: &primary_href,
+        primary_label,
+        secondary_href: Some(&secondary_href),
+        secondary_label: Some(secondary_label),
+        badges: &[
+            NxBadge { label: "SHA-256 SRI", tone: NxTone::Ok },
+            NxBadge { label: "0 Hz Idle", tone: NxTone::Info },
+            NxBadge { label: "Airlocked Route", tone: NxTone::Accent },
+        ],
+    });
+
+    format!(
+        "<section class=\"reveal-card nx-section\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">STANDARDIZED REQUEST LIFECYCLE</div><h2>Trace One Agent Action From Intent to /undo</h2><p class=\"muted\">Shared Trinity next-gen stepper across sharbh.dev, prangri.dev, and shulni.dev — zero JavaScript.</p></div></div>\n\
+{stepper}\n</section>\n\
+<section class=\"reveal-card nx-section\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">HEAD-TO-HEAD COMPARISON</div><h2>Uncontained Baseline vs. Sharbh Containment</h2><p class=\"muted\">Toggle Split, Baseline, or Sharbh Target to compare memory, policy, and runtime posture.</p></div></div>\n\
+{compare}\n{gauges}\n</section>\n\
+<section class=\"reveal-card nx-section\">\n\
+<div class=\"section-head\"><div><div class=\"eyebrow\">PLAIN-ENGLISH FAQ</div><h2>Key Containment Questions</h2></div></div>\n\
+{faq}\n{island}\n</section>\n"
+    )
+}
+
 fn render_hero_diff_triage_panel() -> &'static str {
     "<div class=\"diff-triage\">\
 <input class=\"diff-fold-input\" type=\"checkbox\" id=\"hero-diff-fold\" checked>\
@@ -1199,6 +1398,8 @@ pub(crate) fn guide_eyebrow(slug: &str) -> Option<&'static str> {
         "sharbh" => Some("Guide &middot; Concept Brief"),
         "gtm" => Some("Guide &middot; GTM Strategy"),
         "business" => Some("Guide &middot; Business Model"),
+        "enterprise" => Some("Guide &middot; Enterprise Architecture"),
+        "benchmarks" => Some("Guide &middot; 4D ADE Benchmark"),
         "platforms" => Some("Guide &middot; Dedicated Platforms"),
         "marketplace" => Some("Guide &middot; Marketplace"),
         "plugins" => Some("Guide &middot; Plugin Ecosystem"),
@@ -1654,7 +1855,8 @@ fn build_gh_pages(
 <div class=\"gallery-card\"><img class=\"gallery-img--wide\" src=\"{}\" alt=\"Sharbh flagship hero artwork\" width=\"1344\" height=\"756\" loading=\"lazy\"><div class=\"gallery-label\"><span>Sharbh (sr / srx)</span><a href=\"{}\">hero.jpg</a></div></div>\
 <div class=\"gallery-card\"><img class=\"gallery-img--portrait\" src=\"{}\" alt=\"Sharbh dark-oil face card portrait\" width=\"864\" height=\"1152\" loading=\"lazy\"><div class=\"gallery-label\"><span>Face Card</span><a href=\"{}\">face.jpg</a></div></div>\
 <div class=\"gallery-card\"><img class=\"gallery-img--square\" src=\"{}\" alt=\"Sharbh emblem crest\" width=\"1024\" height=\"1024\" loading=\"lazy\"><div class=\"gallery-label\"><span>Crest Emblem</span><a href=\"{}\">emblem.jpg</a></div></div>\
-</div>\n",
+</div>\n\
+{nx_sections}",
         html_escape(&data.facts.version),
         html_escape(&short_sha),
         data.catalog.papers.len(),
@@ -1720,6 +1922,7 @@ fn build_gh_pages(
         resolver.asset("brand/face.jpg"),
         resolver.asset("brand/emblem.jpg"),
         resolver.asset("brand/emblem.jpg"),
+        nx_sections = render_sharbh_nx_sections(SiteTarget::GhPages, resolver),
     );
     insert(
         "/",
@@ -2220,6 +2423,7 @@ fn build_website(
 {}\
 </div>\n\
 </section>\n\
+{nx_sections}\
 <section id=\"parity-hub\" class=\"reveal-card\">\n\
 <div class=\"card span-12 reveal-item\">\
 <div class=\"section-head\"><div><div class=\"eyebrow\">PRODUCT &amp; PARITY HUB</div><h2>Full Feature Parity Across CLI, TUI, Desktop, Web, and Mobile</h2><p class=\"muted\">Inspect the 42-provider offline catalog, cross-surface workflows, 14-category settings schema, OpenCode migration guide, and enterprise security posture.</p></div></div>\
@@ -2317,6 +2521,7 @@ fn build_website(
         icon("arrow-right"),
         icon("arrow-right"),
         html_escape(&nar.maturity.verify_command),
+        nx_sections = render_sharbh_nx_sections(SiteTarget::Website, resolver),
     );
     insert("/", "Sharbh", &nar.positioning.tagline, &home);
 

@@ -95,6 +95,40 @@
   --srx-radius: var(--srx-r-md);
   --srx-radius-sm: var(--srx-r-sm);
   --srx-section-gap: clamp(3.5rem, 6vw, 5rem);
+  /* Unified Trinity Next-Gen Component Kit (--nx-*) token bridge */
+  --nx-bg: var(--srx-bg);
+  --nx-band: var(--srx-band);
+  --nx-panel: var(--srx-panel);
+  --nx-elevated: var(--srx-elevated);
+  --nx-ink: var(--srx-ink);
+  --nx-prose: var(--srx-prose);
+  --nx-muted: var(--srx-muted);
+  --nx-border: var(--srx-border);
+  --nx-border-strong: var(--srx-border-strong);
+  --nx-specular: var(--srx-specular);
+  --nx-accent: var(--srx-accent);
+  --nx-accent-hi: var(--srx-accent-hi);
+  --nx-accent-ink: var(--srx-accent-ink);
+  --nx-accent-soft: var(--srx-accent-soft);
+  --nx-ok: var(--srx-ok);
+  --nx-ok-soft: var(--srx-ok-soft);
+  --nx-warn: var(--srx-warn);
+  --nx-warn-soft: var(--srx-warn-soft);
+  --nx-danger: var(--srx-danger);
+  --nx-danger-soft: var(--srx-danger-soft);
+  --nx-info: var(--srx-info);
+  --nx-info-soft: var(--srx-info-soft);
+  --nx-focus: var(--srx-focus);
+  --nx-r-sm: var(--srx-r-sm);
+  --nx-r-md: var(--srx-r-md);
+  --nx-r-lg: var(--srx-r-lg);
+  --nx-r-pill: var(--srx-r-pill);
+  --nx-ease: var(--srx-ease);
+  --nx-shadow-md: var(--srx-shadow-md);
+  --nx-shadow-lg: var(--srx-shadow-lg);
+  --nx-shadow-glow: var(--srx-shadow-glow);
+  --nx-font-sans: var(--srx-font-sans);
+  --nx-font-mono: var(--srx-font-mono);
 }
 
 /* --- System-Auto Light Polarity Default (sharbh-light) --- */

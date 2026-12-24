@@ -8,6 +8,7 @@ use std::fs;
 use std::path::Path;
 
 pub const SITE_CSS: &str = include_str!("../assets/tokens.css");
+pub const NX_CSS: &str = include_str!("../assets/nx.css");
 pub const ARCADE_CSS: &str = include_str!("../assets/arcade.css");
 pub const PITCH_CSS: &str = include_str!("../assets/pitch.css");
 /// Hard raw byte ceiling per Cloudflare Pages pitch media file (`8 MiB`).
@@ -153,6 +154,8 @@ pub fn write_theme_and_assets(
     let assets_dir = out_dir.join("assets");
     fs::create_dir_all(&assets_dir)?;
     let mut core_css = String::from(SITE_CSS);
+    core_css.push('\n');
+    core_css.push_str(NX_CSS);
     let mut studio_css = String::from(
         "/* --- /brand/ 10-Family Trinity Studio + High Contrast + 44 CVD States --- */\n",
     );

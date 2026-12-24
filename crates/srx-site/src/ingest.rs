@@ -1613,6 +1613,8 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("sharbh", "design/sharbh.md"),
         ("gtm", "design/gtm.md"),
         ("business", "design/business.md"),
+        ("enterprise", "design/enterprise.md"),
+        ("benchmarks", "design/benchmarks.md"),
         ("platforms", "design/platforms.md"),
         ("marketplace", "design/marketplace.md"),
         ("plugins", "design/plugins.md"),
