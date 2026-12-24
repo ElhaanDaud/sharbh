@@ -5,15 +5,17 @@ use std::f64::consts::PI;
 /// Canonical design grid units per em.
 pub const UPEM: i16 = 2048;
 /// Typographic ascender in font units.
-pub const ASCENDER: i16 = 1640;
+pub const ASCENDER: i16 = 1900;
 /// Typographic descender in font units.
-pub const DESCENDER: i16 = -408;
+pub const DESCENDER: i16 = -500;
 /// Line gap in font units.
 pub const LINE_GAP: i16 = 0;
 /// Capital letter height.
 pub const CAP_HEIGHT: i16 = 1460;
 /// Lowercase x-height.
 pub const X_HEIGHT: i16 = 1080;
+/// Optical overshoot for rounded bowls past baseline, x-height, and cap-height.
+pub const OVERSHOOT: i16 = 22;
 /// Strict monospace single-cell advance width.
 pub const MONO_ADVANCE: u16 = 1200;
 /// Normal-width Nerd Font icon advance width (1.5x mono cell).
@@ -266,22 +268,19 @@ impl GlyphOutline {
             return;
         }
         const SEGMENTS: usize = 8;
+        const INV_COS_HALF: f64 = 1.082_392_200_292_394; // 1.0 / cos(PI / 8)
         let step = 2.0 * PI / (SEGMENTS as f64);
-        let tan_half = crate::math::tan(step * 0.5);
         let mut pts = Vec::with_capacity(SEGMENTS * 2);
         for i in 0..SEGMENTS {
             let a0 = (i as f64) * step;
             let am = a0 + step * 0.5;
-            // Start point on curve (reversed angle traversal gives clockwise)
             let ang = -a0;
             let x = cx + rx * crate::math::cos(ang);
             let y = cy + ry * crate::math::sin(ang);
             pts.push(Point::on(round_i16(x), round_i16(y)));
             let ctrl_ang = -am;
-            let scale = 1.0 / crate::math::cos(step * 0.5);
-            let _ = tan_half;
-            let cx_p = cx + rx * scale * crate::math::cos(ctrl_ang);
-            let cy_p = cy + ry * scale * crate::math::sin(ctrl_ang);
+            let cx_p = cx + rx * INV_COS_HALF * crate::math::cos(ctrl_ang);
+            let cy_p = cy + ry * INV_COS_HALF * crate::math::sin(ctrl_ang);
             pts.push(Point::off(round_i16(cx_p), round_i16(cy_p)));
         }
         self.push_contour(Contour(pts), clockwise);
@@ -292,12 +291,25 @@ impl GlyphOutline {
         self.add_ellipse(cx, cy, r, r, clockwise);
     }
 
+    /// Adds an elliptical annular ring (outer clockwise ellipse + inner counter-clockwise hole).
+    pub fn add_ellipse_ring(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        outer_rx: f64,
+        outer_ry: f64,
+        inner_rx: f64,
+        inner_ry: f64,
+    ) {
+        self.add_ellipse(cx, cy, outer_rx, outer_ry, true);
+        if inner_rx >= 1.0 && inner_ry >= 1.0 {
+            self.add_ellipse(cx, cy, inner_rx, inner_ry, false);
+        }
+    }
+
     /// Adds an annular ring (outer clockwise circle + inner counter-clockwise hole).
     pub fn add_ring(&mut self, cx: f64, cy: f64, outer_r: f64, inner_r: f64) {
-        self.add_circle(cx, cy, outer_r, true);
-        if inner_r >= 1.0 {
-            self.add_circle(cx, cy, inner_r, false);
-        }
+        self.add_ellipse_ring(cx, cy, outer_r, outer_r, inner_r, inner_r);
     }
 
     /// Adds a filled polygon contour from `(x, y)` vertices.
@@ -312,7 +324,7 @@ impl GlyphOutline {
         self.push_contour(Contour(pts), clockwise);
     }
 
-    /// Expands a single thick segment from `p0` to `p1` into a filled quadrilateral.
+    /// Expands a single thick segment from `p0` to `p1` into a flat-ended filled quadrilateral.
     pub fn add_stroke_segment(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, width: f64) {
         let dx = x1 - x0;
         let dy = y1 - y0;
@@ -333,35 +345,118 @@ impl GlyphOutline {
         self.add_polygon(&verts, true);
     }
 
-    /// Expands an open or closed polyline into clean joined stroke segments with round caps/joins.
+    /// Expands an open or closed polyline into continuous quadratic-Bezier ribbon contour(s)
+    /// with miter/bevel joins and round end caps (zero per-vertex circle overlaps).
     pub fn add_stroke_polyline(&mut self, pts: &[(f64, f64)], width: f64, closed: bool) {
-        if pts.is_empty() {
-            return;
+        let mut clean: Vec<(f64, f64)> = Vec::with_capacity(pts.len());
+        for &p in pts {
+            if let Some(&prev) = clean.last() {
+                let d2 = (p.0 - prev.0) * (p.0 - prev.0) + (p.1 - prev.1) * (p.1 - prev.1);
+                if d2 < 0.25 {
+                    continue;
+                }
+            }
+            clean.push(p);
         }
-        let hw = width * 0.5;
-        if pts.len() == 1 {
-            self.add_circle(pts[0].0, pts[0].1, hw.max(1.0), true);
-            return;
-        }
-        for pair in pts.windows(2) {
-            self.add_stroke_segment(pair[0].0, pair[0].1, pair[1].0, pair[1].1, width);
-        }
-        if closed && let (Some(&last), Some(&first)) = (pts.last(), pts.first()) {
-            let d = ((last.0 - first.0).powi(2) + (last.1 - first.1).powi(2)).sqrt();
-            if d > 1.0 {
-                self.add_stroke_segment(last.0, last.1, first.0, first.1, width);
+        if closed && clean.len() >= 2 {
+            let first = clean[0];
+            let last = clean[clean.len() - 1];
+            let d2 = (last.0 - first.0) * (last.0 - first.0) + (last.1 - first.1) * (last.1 - first.1);
+            if d2 < 0.25 {
+                clean.pop();
             }
         }
-        // Small join/cap disks smooth sharp corners and round line caps.
-        let cap_r = hw * 0.99;
-        if cap_r >= 4.0 {
-            for &(x, y) in pts {
-                self.add_circle(x, y, cap_r, true);
-            }
+        if clean.is_empty() {
+            return;
         }
+        let hw = (width * 0.5).max(1.0);
+        if clean.len() == 1 {
+            self.add_circle(clean[0].0, clean[0].1, hw, true);
+            return;
+        }
+        if closed && clean.len() == 2 {
+            self.add_stroke_polyline(&clean, width, false);
+            return;
+        }
+
+        if closed {
+            // Normalize centerline to CW so left normal (-ty, tx) points outward in Y-up coords.
+            let area2 = signed_poly_area_2x(&clean);
+            if area2 > 0.0 {
+                clean.reverse();
+            }
+            let n = clean.len();
+            let mut normals: Vec<(f64, f64)> = Vec::with_capacity(n);
+            for i in 0..n {
+                let a = clean[i];
+                let b = clean[(i + 1) % n];
+                let dx = b.0 - a.0;
+                let dy = b.1 - a.1;
+                let len = (dx * dx + dy * dy).sqrt().max(1e-6);
+                normals.push((-dy / len, dx / len));
+            }
+            let mut outer = Vec::with_capacity(n * 2);
+            let mut inner = Vec::with_capacity(n * 2);
+            for i in 0..n {
+                let prev_n = normals[(i + n - 1) % n];
+                let next_n = normals[i];
+                push_offset_join(&mut outer, clean[i], prev_n, next_n, hw);
+                push_offset_join(
+                    &mut inner,
+                    clean[i],
+                    (-next_n.0, -next_n.1),
+                    (-prev_n.0, -prev_n.1),
+                    hw,
+                );
+            }
+            // Inner loop was generated in CW vertex order with inward normals; keep reverse winding check.
+            self.push_contour(Contour(outer), true);
+            let inner_c = Contour(inner);
+            if inner_c.signed_area_2x().abs() > 400.0 && (inner_c.signed_area_2x() < 0.0) {
+                self.push_contour(inner_c, false);
+            }
+            return;
+        }
+
+        // Open polyline: single CW contour (left side forward + end cap + right side back + start cap).
+        let seg_count = clean.len() - 1;
+        let mut normals: Vec<(f64, f64)> = Vec::with_capacity(seg_count);
+        for i in 0..seg_count {
+            let dx = clean[i + 1].0 - clean[i].0;
+            let dy = clean[i + 1].1 - clean[i].1;
+            let len = (dx * dx + dy * dy).sqrt().max(1e-6);
+            normals.push((-dy / len, dx / len));
+        }
+
+        let mut contour = Vec::with_capacity(clean.len() * 2 + 12);
+        let n_first = normals[0];
+        let n_last = normals[seg_count - 1];
+
+        contour.push(Point::on(
+            round_i16(clean[0].0 + n_first.0 * hw),
+            round_i16(clean[0].1 + n_first.1 * hw),
+        ));
+        for i in 1..seg_count {
+            push_offset_join(&mut contour, clean[i], normals[i - 1], normals[i], hw);
+        }
+        // End round cap from +n_last around tangent +t_last to -n_last.
+        let end_tip = (n_last.1, -n_last.0);
+        push_round_cap(&mut contour, clean[seg_count], n_last, end_tip, hw);
+
+        for i in (1..seg_count).rev() {
+            let rn0 = (-normals[i].0, -normals[i].1);
+            let rn1 = (-normals[i - 1].0, -normals[i - 1].1);
+            push_offset_join(&mut contour, clean[i], rn0, rn1, hw);
+        }
+        // Start round cap from -n_first around tangent -t_first to +n_first.
+        let start_neg_n = (-n_first.0, -n_first.1);
+        let start_tip = (-n_first.1, n_first.0);
+        push_round_cap(&mut contour, clean[0], start_neg_n, start_tip, hw);
+
+        self.push_contour(Contour(contour), true);
     }
 
-    /// Adds a stroked arc centered at `(cx, cy)` with angles in radians.
+    /// Adds a smooth quadratic-Bezier stroked arc centered at `(cx, cy)` with angles in radians.
     #[allow(clippy::too_many_arguments)]
     pub fn add_stroke_arc(
         &mut self,
@@ -372,16 +467,73 @@ impl GlyphOutline {
         start_rad: f64,
         end_rad: f64,
         width: f64,
-        segments: usize,
+        _segments: usize,
     ) {
-        let segs = segments.max(4);
-        let mut pts = Vec::with_capacity(segs + 1);
-        for i in 0..=segs {
-            let t = (i as f64) / (segs as f64);
-            let a = start_rad + (end_rad - start_rad) * t;
-            pts.push((cx + rx * crate::math::cos(a), cy + ry * crate::math::sin(a)));
+        let hw = (width * 0.5).max(1.0);
+        let sweep = end_rad - start_rad;
+        if sweep.abs() < 1e-4 {
+            return;
         }
-        self.add_stroke_polyline(&pts, width, false);
+        if sweep.abs() >= 2.0 * PI - 1e-3 {
+            self.add_ellipse_ring(cx, cy, rx + hw, ry + hw, (rx - hw).max(0.0), (ry - hw).max(0.0));
+            return;
+        }
+
+        let steps = ((sweep.abs() / (PI * 0.25)).ceil() as usize).max(1);
+        let dt = sweep / (steps as f64);
+        let inv_cos = 1.0 / crate::math::cos(dt * 0.5);
+        let orx = rx + hw;
+        let ory = ry + hw;
+        let irx = (rx - hw).max(1.0);
+        let iry = (ry - hw).max(1.0);
+
+        let mut pts = Vec::with_capacity(steps * 4 + 12);
+        // Outer arc from start_rad to end_rad using exact quadratic Bezier control points.
+        for i in 0..steps {
+            let a0 = start_rad + (i as f64) * dt;
+            let am = a0 + dt * 0.5;
+            pts.push(Point::on(
+                round_i16(cx + orx * crate::math::cos(a0)),
+                round_i16(cy + ory * crate::math::sin(a0)),
+            ));
+            pts.push(Point::off(
+                round_i16(cx + orx * inv_cos * crate::math::cos(am)),
+                round_i16(cy + ory * inv_cos * crate::math::sin(am)),
+            ));
+        }
+
+        // End round cap from outer(end_rad) around tangent dir to inner(end_rad).
+        let sign = if sweep >= 0.0 { 1.0 } else { -1.0 };
+        let ec = crate::math::cos(end_rad);
+        let es = crate::math::sin(end_rad);
+        let e_mid = (cx + rx * ec, cy + ry * es);
+        let e_n = (ec, es);
+        let e_t = (-es * sign, ec * sign);
+        push_round_cap(&mut pts, e_mid, e_n, e_t, hw);
+
+        // Inner arc back from end_rad to start_rad.
+        for i in 0..steps {
+            let a0 = end_rad - (i as f64) * dt;
+            let am = a0 - dt * 0.5;
+            pts.push(Point::on(
+                round_i16(cx + irx * crate::math::cos(a0)),
+                round_i16(cy + iry * crate::math::sin(a0)),
+            ));
+            pts.push(Point::off(
+                round_i16(cx + irx * inv_cos * crate::math::cos(am)),
+                round_i16(cy + iry * inv_cos * crate::math::sin(am)),
+            ));
+        }
+
+        // Start round cap from inner(start_rad) around -tangent dir back to outer(start_rad).
+        let sc = crate::math::cos(start_rad);
+        let ss = crate::math::sin(start_rad);
+        let s_mid = (cx + rx * sc, cy + ry * ss);
+        let s_n = (-sc, -ss);
+        let s_t = (ss * sign, -sc * sign);
+        push_round_cap(&mut pts, s_mid, s_n, s_t, hw);
+
+        self.push_contour(Contour(pts), true);
     }
 
     /// Adds a hollow stroked rectangle frame (outer CW + inner CCW).
@@ -394,6 +546,94 @@ impl GlyphOutline {
             self.add_rect(lx + hw, by + hw, rx - hw, ty - hw, false);
         }
     }
+}
+
+fn signed_poly_area_2x(pts: &[(f64, f64)]) -> f64 {
+    let n = pts.len();
+    if n < 3 {
+        return 0.0;
+    }
+    let mut sum = 0.0_f64;
+    for i in 0..n {
+        let a = pts[i];
+        let b = pts[(i + 1) % n];
+        sum += a.0 * b.1 - b.0 * a.1;
+    }
+    sum
+}
+
+fn push_offset_join(
+    out: &mut Vec<Point>,
+    p: (f64, f64),
+    n0: (f64, f64),
+    n1: (f64, f64),
+    hw: f64,
+) {
+    let dot = n0.0 * n1.0 + n0.1 * n1.1;
+    if dot > 0.995 {
+        out.push(Point::on(
+            round_i16(p.0 + n1.0 * hw),
+            round_i16(p.1 + n1.1 * hw),
+        ));
+        return;
+    }
+    let denom = 1.0 + dot;
+    let mx = n0.0 + n1.0;
+    let my = n0.1 + n1.1;
+    if denom > 0.25 {
+        let scale = hw / denom;
+        out.push(Point::on(
+            round_i16(p.0 + mx * scale),
+            round_i16(p.1 + my * scale),
+        ));
+    } else {
+        out.push(Point::on(
+            round_i16(p.0 + n0.0 * hw),
+            round_i16(p.1 + n0.1 * hw),
+        ));
+        let mlen = (mx * mx + my * my).sqrt().max(1e-6);
+        let bevel = hw * 1.45 / mlen;
+        out.push(Point::off(
+            round_i16(p.0 + mx * bevel),
+            round_i16(p.1 + my * bevel),
+        ));
+        out.push(Point::on(
+            round_i16(p.0 + n1.0 * hw),
+            round_i16(p.1 + n1.1 * hw),
+        ));
+    }
+}
+
+/// Appends a smooth 4-segment quadratic-Bezier 180-degree semicircle cap from `center + start_n * hw`
+/// around `center + tip_dir * hw` to `center - start_n * hw` (<0.3% radial error).
+fn push_round_cap(
+    out: &mut Vec<Point>,
+    center: (f64, f64),
+    start_n: (f64, f64),
+    tip_dir: (f64, f64),
+    hw: f64,
+) {
+    const INV_COS_PI_8: f64 = 1.082_392_200_292_394; // 1.0 / cos(PI / 8)
+    for q_idx in 0..4usize {
+        let a0 = (q_idx as f64) * (PI * 0.25);
+        let am = a0 + PI * 0.125;
+        let ca0 = crate::math::cos(a0);
+        let sa0 = crate::math::sin(a0);
+        let cam = crate::math::cos(am);
+        let sam = crate::math::sin(am);
+        out.push(Point::on(
+            round_i16(center.0 + (start_n.0 * ca0 + tip_dir.0 * sa0) * hw),
+            round_i16(center.1 + (start_n.1 * ca0 + tip_dir.1 * sa0) * hw),
+        ));
+        out.push(Point::off(
+            round_i16(center.0 + (start_n.0 * cam + tip_dir.0 * sam) * hw * INV_COS_PI_8),
+            round_i16(center.1 + (start_n.1 * cam + tip_dir.1 * sam) * hw * INV_COS_PI_8),
+        ));
+    }
+    out.push(Point::on(
+        round_i16(center.0 - start_n.0 * hw),
+        round_i16(center.1 - start_n.1 * hw),
+    ));
 }
 
 /// Rounds `f64` half away from zero and clamps to `i16`.

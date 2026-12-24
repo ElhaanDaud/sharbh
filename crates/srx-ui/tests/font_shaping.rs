@@ -569,8 +569,8 @@ fn srx_ui_smoke_render_loads_verified_sidecars_and_fails_closed_on_tampering() {
             .parse()
             .unwrap_or_else(|e| panic!("bad verified_bytes `{bytes_str}`: {e}"));
         assert!(
-            verified_bytes > 8_000_000,
-            "expected verified_bytes > 8MB, got {verified_bytes}"
+            (2_000_000..=6_000_000).contains(&verified_bytes),
+            "expected verified_bytes in 2..=6 MB after Bezier ribbon engine, got {verified_bytes}"
         );
     }
 

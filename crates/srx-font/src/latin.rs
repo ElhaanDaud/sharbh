@@ -292,7 +292,7 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
     let s = weight.stroke();
     let cap = f64::from(CAP_HEIGHT);
     let xh = f64::from(X_HEIGHT);
-    let desc = f64::from(DESCENDER);
+    let desc = -380.0;
     let mut o = GlyphOutline::empty();
     let pad = 110.0;
 
@@ -2015,83 +2015,205 @@ fn draw_box_char(cp: u32, weight: FontWeight) -> GlyphOutline {
     };
 
     if let Some((l, r, u, d)) = arms {
+        const BLEED_X: f64 = 16.0;
+        const BLEED_Y: f64 = 12.0;
         let gap = light * 1.45;
+        let dbl_t = light * 0.85;
+        let dbl_half = dbl_t * 0.5;
         let thick = |k: u8| if k == 2 { heavy } else { light };
         if l == 3 {
-            add_h(&mut o, 0.0, cx + gap * 0.5, light * 0.85, gap);
-            add_h(&mut o, 0.0, cx + gap * 0.5, light * 0.85, -gap);
+            let x_end_up = if u == 3 {
+                cx - gap + dbl_half
+            } else if r == 3 {
+                cx + gap + dbl_half
+            } else {
+                cx + thick(u.max(d)) * 0.5
+            };
+            let x_end_dn = if d == 3 {
+                cx - gap + dbl_half
+            } else if r == 3 {
+                cx + gap + dbl_half
+            } else {
+                cx + thick(u.max(d)) * 0.5
+            };
+            add_h(&mut o, -BLEED_X, x_end_up, dbl_t, gap);
+            add_h(&mut o, -BLEED_X, x_end_dn, dbl_t, -gap);
         } else if l > 0 {
-            add_h(&mut o, 0.0, cx + thick(u.max(d)) * 0.5, thick(l), 0.0);
+            let x_end = if u == 3 || d == 3 {
+                cx + gap + dbl_half
+            } else {
+                cx + thick(u.max(d)) * 0.5
+            };
+            add_h(&mut o, -BLEED_X, x_end, thick(l), 0.0);
         }
         if r == 3 {
-            add_h(&mut o, cx - gap * 0.5, w_cell, light * 0.85, gap);
-            add_h(&mut o, cx - gap * 0.5, w_cell, light * 0.85, -gap);
+            let x_start_up = if u == 3 {
+                cx + gap - dbl_half
+            } else if l == 3 {
+                cx - gap - dbl_half
+            } else {
+                cx - thick(u.max(d)) * 0.5
+            };
+            let x_start_dn = if d == 3 {
+                cx + gap - dbl_half
+            } else if l == 3 {
+                cx - gap - dbl_half
+            } else {
+                cx - thick(u.max(d)) * 0.5
+            };
+            add_h(&mut o, x_start_up, w_cell + BLEED_X, dbl_t, gap);
+            add_h(&mut o, x_start_dn, w_cell + BLEED_X, dbl_t, -gap);
         } else if r > 0 {
-            add_h(&mut o, cx - thick(u.max(d)) * 0.5, w_cell, thick(r), 0.0);
+            let x_start = if u == 3 || d == 3 {
+                cx - gap - dbl_half
+            } else {
+                cx - thick(u.max(d)) * 0.5
+            };
+            add_h(&mut o, x_start, w_cell + BLEED_X, thick(r), 0.0);
         }
         if u == 3 {
-            add_v(&mut o, cy - gap * 0.5, y1, light * 0.85, -gap);
-            add_v(&mut o, cy - gap * 0.5, y1, light * 0.85, gap);
+            let y_start_l = if l == 3 || d == 3 {
+                cy - gap - dbl_half
+            } else {
+                cy - thick(l.max(r)) * 0.5
+            };
+            let y_start_r = if r == 3 || d == 3 {
+                cy - gap - dbl_half
+            } else {
+                cy - thick(l.max(r)) * 0.5
+            };
+            add_v(&mut o, y_start_l, y1 + BLEED_Y, dbl_t, -gap);
+            add_v(&mut o, y_start_r, y1 + BLEED_Y, dbl_t, gap);
         } else if u > 0 {
-            add_v(&mut o, cy - thick(l.max(r)) * 0.5, y1, thick(u), 0.0);
+            let y_start = if l == 3 || r == 3 {
+                cy - gap - dbl_half
+            } else {
+                cy - thick(l.max(r)) * 0.5
+            };
+            add_v(&mut o, y_start, y1 + BLEED_Y, thick(u), 0.0);
         }
         if d == 3 {
-            add_v(&mut o, y0, cy + gap * 0.5, light * 0.85, -gap);
-            add_v(&mut o, y0, cy + gap * 0.5, light * 0.85, gap);
+            let y_end_l = if l == 3 || u == 3 {
+                cy + gap + dbl_half
+            } else {
+                cy + thick(l.max(r)) * 0.5
+            };
+            let y_end_r = if r == 3 || u == 3 {
+                cy + gap + dbl_half
+            } else {
+                cy + thick(l.max(r)) * 0.5
+            };
+            add_v(&mut o, y0 - BLEED_Y, y_end_l, dbl_t, -gap);
+            add_v(&mut o, y0 - BLEED_Y, y_end_r, dbl_t, gap);
         } else if d > 0 {
-            add_v(&mut o, y0, cy + thick(l.max(r)) * 0.5, thick(d), 0.0);
+            let y_end = if l == 3 || r == 3 {
+                cy + gap + dbl_half
+            } else {
+                cy + thick(l.max(r)) * 0.5
+            };
+            add_v(&mut o, y0 - BLEED_Y, y_end, thick(d), 0.0);
         }
         return o;
     }
 
-    // Rounded corners U+256D..=U+2570
+    // Rounded corners U+256D..=U+2570 with true quadratic-Bezier quarter-arcs and seam-bleed stems.
+    const BLEED_X: f64 = 16.0;
+    const BLEED_Y: f64 = 12.0;
     match cp {
-        0x256D => o.add_stroke_arc(
-            cx + 320.0,
-            cy - 320.0,
-            320.0,
-            320.0,
-            std::f64::consts::FRAC_PI_2,
-            std::f64::consts::PI,
-            light,
-            10,
-        ),
-        0x256E => o.add_stroke_arc(
-            cx - 320.0,
-            cy - 320.0,
-            320.0,
-            320.0,
-            0.0,
-            std::f64::consts::FRAC_PI_2,
-            light,
-            10,
-        ),
-        0x256F => o.add_stroke_arc(
-            cx - 320.0,
-            cy + 320.0,
-            320.0,
-            320.0,
-            -std::f64::consts::FRAC_PI_2,
-            0.0,
-            light,
-            10,
-        ),
-        0x2570 => o.add_stroke_arc(
-            cx + 320.0,
-            cy + 320.0,
-            320.0,
-            320.0,
-            std::f64::consts::PI,
-            std::f64::consts::PI * 1.5,
-            light,
-            10,
-        ),
-        // Diagonals U+2571..=U+2573
-        0x2571 => o.add_stroke_segment(0.0, y0, w_cell, y1, light),
-        0x2572 => o.add_stroke_segment(0.0, y1, w_cell, y0, light),
-        0x2573 => {
-            o.add_stroke_segment(0.0, y0, w_cell, y1, light);
-            o.add_stroke_segment(0.0, y1, w_cell, y0, light);
+        0x256D => {
+            o.add_stroke_arc(
+                cx + 320.0,
+                cy - 320.0,
+                320.0,
+                320.0,
+                std::f64::consts::FRAC_PI_2,
+                std::f64::consts::PI,
+                light,
+                8,
+            );
+            add_h(&mut o, cx + 320.0, w_cell + BLEED_X, light, 0.0);
+            add_v(&mut o, y0 - BLEED_Y, cy - 320.0, light, 0.0);
+        }
+        0x256E => {
+            o.add_stroke_arc(
+                cx - 320.0,
+                cy - 320.0,
+                320.0,
+                320.0,
+                0.0,
+                std::f64::consts::FRAC_PI_2,
+                light,
+                8,
+            );
+            add_h(&mut o, -BLEED_X, cx - 320.0, light, 0.0);
+            add_v(&mut o, y0 - BLEED_Y, cy - 320.0, light, 0.0);
+        }
+        0x256F => {
+            o.add_stroke_arc(
+                cx - 320.0,
+                cy + 320.0,
+                320.0,
+                320.0,
+                -std::f64::consts::FRAC_PI_2,
+                0.0,
+                light,
+                8,
+            );
+            add_h(&mut o, -BLEED_X, cx - 320.0, light, 0.0);
+            add_v(&mut o, cy + 320.0, y1 + BLEED_Y, light, 0.0);
+        }
+        0x2570 => {
+            o.add_stroke_arc(
+                cx + 320.0,
+                cy + 320.0,
+                320.0,
+                320.0,
+                std::f64::consts::PI,
+                std::f64::consts::PI * 1.5,
+                light,
+                8,
+            );
+            add_h(&mut o, cx + 320.0, w_cell + BLEED_X, light, 0.0);
+            add_v(&mut o, cy + 320.0, y1 + BLEED_Y, light, 0.0);
+        }
+        // Diagonals U+2571..=U+2573 (box-clipped strictly to bleed bounds)
+        0x2571..=0x2573 => {
+            let lx = -BLEED_X;
+            let rx = w_cell + BLEED_X;
+            let by = y0 - BLEED_Y;
+            let ty = y1 + BLEED_Y;
+            let span_x = rx - lx;
+            let span_y = ty - by;
+            let diag_len = (span_x * span_x + span_y * span_y).sqrt();
+            let hw = light * 0.5;
+            let hx = hw * diag_len / span_y;
+            let hy = hw * diag_len / span_x;
+            if cp == 0x2571 || cp == 0x2573 {
+                o.add_polygon(
+                    &[
+                        (lx, by),
+                        (lx + hx, by),
+                        (rx, ty - hy),
+                        (rx, ty),
+                        (rx - hx, ty),
+                        (lx, by + hy),
+                    ],
+                    true,
+                );
+            }
+            if cp == 0x2572 || cp == 0x2573 {
+                o.add_polygon(
+                    &[
+                        (lx, ty),
+                        (lx + hx, ty),
+                        (rx, by + hy),
+                        (rx, by),
+                        (rx - hx, by),
+                        (lx, ty - hy),
+                    ],
+                    true,
+                );
+            }
         }
         // Dashed / mixed variants cleanly synthesize continuous or dashed lines.
         _ => {
@@ -2114,24 +2236,33 @@ fn draw_box_char(cp: u32, weight: FontWeight) -> GlyphOutline {
     o
 }
 
-/// Draws full-cell Block Elements (`U+2580..=U+259F`).
+/// Draws full-cell Block Elements (`U+2580..=U+259F`) with calibrated seam bleed.
 fn draw_block_char(cp: u32) -> GlyphOutline {
+    const BLEED_X: f64 = 16.0;
+    const BLEED_Y: f64 = 12.0;
     let mut o = GlyphOutline::empty();
     let w = f64::from(MONO_ADVANCE);
     let y0 = f64::from(DESCENDER);
     let y1 = f64::from(ASCENDER);
     let h = y1 - y0;
+    let mut add_bled = |x0: f64, by: f64, x1: f64, ty: f64| {
+        let lx = if x0 <= 0.5 { x0 - BLEED_X } else { x0 };
+        let rx = if x1 >= w - 0.5 { x1 + BLEED_X } else { x1 };
+        let b = if by <= y0 + 0.5 { by - BLEED_Y } else { by };
+        let t = if ty >= y1 - 0.5 { ty + BLEED_Y } else { ty };
+        o.add_rect(lx, b, rx, t, true);
+    };
     match cp {
-        0x2580 => o.add_rect(0.0, y0 + h * 0.5, w, y1, true),
+        0x2580 => add_bled(0.0, y0 + h * 0.5, w, y1),
         0x2581..=0x2588 => {
             let eighths = f64::from(cp - 0x2580);
-            o.add_rect(0.0, y0, w, y0 + h * (eighths / 8.0), true);
+            add_bled(0.0, y0, w, y0 + h * (eighths / 8.0));
         }
         0x2589..=0x258F => {
             let eighths = f64::from(0x2590 - cp);
-            o.add_rect(0.0, y0, w * (eighths / 8.0), y1, true);
+            add_bled(0.0, y0, w * (eighths / 8.0), y1);
         }
-        0x2590 => o.add_rect(w * 0.5, y0, w, y1, true),
+        0x2590 => add_bled(w * 0.5, y0, w, y1),
         0x2591..=0x2593 => {
             let density = match cp {
                 0x2591 => 2,
@@ -2156,37 +2287,37 @@ fn draw_block_char(cp: u32) -> GlyphOutline {
                 row += 1;
             }
         }
-        0x2594 => o.add_rect(0.0, y1 - h / 8.0, w, y1, true),
-        0x2595 => o.add_rect(w - w / 8.0, y0, w, y1, true),
-        0x2596 => o.add_rect(0.0, y0, w * 0.5, y0 + h * 0.5, true),
-        0x2597 => o.add_rect(w * 0.5, y0, w, y0 + h * 0.5, true),
-        0x2598 => o.add_rect(0.0, y0 + h * 0.5, w * 0.5, y1, true),
+        0x2594 => add_bled(0.0, y1 - h / 8.0, w, y1),
+        0x2595 => add_bled(w - w / 8.0, y0, w, y1),
+        0x2596 => add_bled(0.0, y0, w * 0.5, y0 + h * 0.5),
+        0x2597 => add_bled(w * 0.5, y0, w, y0 + h * 0.5),
+        0x2598 => add_bled(0.0, y0 + h * 0.5, w * 0.5, y1),
         0x2599 => {
-            o.add_rect(0.0, y0, w * 0.5, y1, true);
-            o.add_rect(w * 0.5, y0, w, y0 + h * 0.5, true);
+            add_bled(0.0, y0, w * 0.5, y1);
+            add_bled(w * 0.5, y0, w, y0 + h * 0.5);
         }
         0x259A => {
-            o.add_rect(0.0, y0 + h * 0.5, w * 0.5, y1, true);
-            o.add_rect(w * 0.5, y0, w, y0 + h * 0.5, true);
+            add_bled(0.0, y0 + h * 0.5, w * 0.5, y1);
+            add_bled(w * 0.5, y0, w, y0 + h * 0.5);
         }
         0x259B => {
-            o.add_rect(0.0, y0 + h * 0.5, w, y1, true);
-            o.add_rect(0.0, y0, w * 0.5, y0 + h * 0.5, true);
+            add_bled(0.0, y0 + h * 0.5, w, y1);
+            add_bled(0.0, y0, w * 0.5, y0 + h * 0.5);
         }
         0x259C => {
-            o.add_rect(0.0, y0 + h * 0.5, w, y1, true);
-            o.add_rect(w * 0.5, y0, w, y0 + h * 0.5, true);
+            add_bled(0.0, y0 + h * 0.5, w, y1);
+            add_bled(w * 0.5, y0, w, y0 + h * 0.5);
         }
-        0x259D => o.add_rect(w * 0.5, y0 + h * 0.5, w, y1, true),
+        0x259D => add_bled(w * 0.5, y0 + h * 0.5, w, y1),
         0x259E => {
-            o.add_rect(w * 0.5, y0 + h * 0.5, w, y1, true);
-            o.add_rect(0.0, y0, w * 0.5, y0 + h * 0.5, true);
+            add_bled(w * 0.5, y0 + h * 0.5, w, y1);
+            add_bled(0.0, y0, w * 0.5, y0 + h * 0.5);
         }
         0x259F => {
-            o.add_rect(w * 0.5, y0, w, y1, true);
-            o.add_rect(0.0, y0, w * 0.5, y0 + h * 0.5, true);
+            add_bled(w * 0.5, y0, w, y1);
+            add_bled(0.0, y0, w * 0.5, y0 + h * 0.5);
         }
-        _ => o.add_rect(0.0, y0, w, y1, true),
+        _ => add_bled(0.0, y0, w, y1),
     }
     o
 }

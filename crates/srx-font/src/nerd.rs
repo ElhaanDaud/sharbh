@@ -71,9 +71,13 @@ fn build_powerline_glyph(
     mode: IconWidthMode,
     stroke: f64,
 ) -> (u16, GlyphOutline) {
+    const BLEED_X: f64 = 16.0;
+    const BLEED_Y: f64 = 12.0;
     let w = f64::from(pl_adv);
-    let y0 = f64::from(DESCENDER);
-    let y1 = f64::from(ASCENDER);
+    let y0 = f64::from(DESCENDER) - BLEED_Y;
+    let y1 = f64::from(ASCENDER) + BLEED_Y;
+    let x0 = -BLEED_X;
+    let x1 = w + BLEED_X;
     let ym = (y0 + y1) * 0.5;
     let t = 96.0;
     let mut o = GlyphOutline::empty();
@@ -198,17 +202,17 @@ fn build_powerline_glyph(
             return (mode.icon_advance(), compile_ir_icon(PL_CN, mode, stroke));
         }
         // Solid right/left triangles
-        0xE0B0 => o.add_polygon(&[(0.0, y0), (w, ym), (0.0, y1)], true),
-        0xE0B1 => o.add_stroke_polyline(&[(0.0, y0), (w, ym), (0.0, y1)], t, false),
-        0xE0B2 => o.add_polygon(&[(w, y0), (0.0, ym), (w, y1)], true),
-        0xE0B3 => o.add_stroke_polyline(&[(w, y0), (0.0, ym), (w, y1)], t, false),
+        0xE0B0 => o.add_polygon(&[(x0, y0), (x1, ym), (x0, y1)], true),
+        0xE0B1 => o.add_stroke_polyline(&[(0.0, y0 + t * 0.5), (w, ym), (0.0, y1 - t * 0.5)], t, false),
+        0xE0B2 => o.add_polygon(&[(x1, y0), (x0, ym), (x1, y1)], true),
+        0xE0B3 => o.add_stroke_polyline(&[(w, y0 + t * 0.5), (0.0, ym), (w, y1 - t * 0.5)], t, false),
         // Right/left semicircles
         0xE0B4 => {
-            let mut pts = vec![(0.0, y1), (0.0, y0)];
+            let mut pts = vec![(x0, y1), (x0, y0)];
             for i in 0..=12 {
                 let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64) / 12.0;
                 pts.push((
-                    w * crate::math::cos(a).max(0.0),
+                    x1 * crate::math::cos(a).max(0.0),
                     ym + (y1 - ym) * crate::math::sin(a),
                 ));
             }
@@ -218,18 +222,18 @@ fn build_powerline_glyph(
             0.0,
             ym,
             w,
-            y1 - ym,
+            (y1 - ym) - t * 0.5,
             -std::f64::consts::FRAC_PI_2,
             std::f64::consts::FRAC_PI_2,
             t,
             16,
         ),
         0xE0B6 => {
-            let mut pts = vec![(w, y0), (w, y1)];
+            let mut pts = vec![(x1, y0), (x1, y1)];
             for i in 0..=12 {
                 let a = std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64) / 12.0;
                 pts.push((
-                    w + w * crate::math::cos(a).min(0.0),
+                    w + (w + BLEED_X) * crate::math::cos(a).min(0.0),
                     ym + (y1 - ym) * crate::math::sin(a),
                 ));
             }
@@ -239,17 +243,17 @@ fn build_powerline_glyph(
             w,
             ym,
             w,
-            y1 - ym,
+            (y1 - ym) - t * 0.5,
             std::f64::consts::FRAC_PI_2,
             std::f64::consts::PI * 1.5,
             t,
             16,
         ),
         // Diagonal triangles (lower/upper)
-        0xE0B8 | 0xE0BE => o.add_polygon(&[(0.0, y0), (w, y0), (0.0, y1)], true),
-        0xE0B9 | 0xE0BF => o.add_stroke_segment(0.0, y1, w, y0, t),
-        0xE0BA | 0xE0BC => o.add_polygon(&[(0.0, y0), (w, y0), (w, y1)], true),
-        0xE0BB | 0xE0BD => o.add_stroke_segment(0.0, y0, w, y1, t),
+        0xE0B8 | 0xE0BE => o.add_polygon(&[(x0, y0), (x1, y0), (x0, y1)], true),
+        0xE0B9 | 0xE0BF => o.add_stroke_segment(0.0, y1 - t * 0.5, w, y0 + t * 0.5, t),
+        0xE0BA | 0xE0BC => o.add_polygon(&[(x0, y0), (x1, y0), (x1, y1)], true),
+        0xE0BB | 0xE0BD => o.add_stroke_segment(0.0, y0 + t * 0.5, w, y1 - t * 0.5, t),
         // Flames / waves / pixelated dividers (clean geometric approximations)
         0xE0C0 | 0xE0C8 => {
             o.add_polygon(

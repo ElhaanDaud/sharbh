@@ -2,9 +2,7 @@
 //! full Greek alphabet, and Mathematical Operators for Sharbh Apache-2.0 Nerd Fonts.
 
 use crate::latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, draw_ascii};
-use crate::outline::{
-    CAP_HEIGHT, DESCENDER, GlyphOutline, ITALIC_SLANT_TAN, MONO_ADVANCE, X_HEIGHT,
-};
+use crate::outline::{CAP_HEIGHT, GlyphOutline, ITALIC_SLANT_TAN, MONO_ADVANCE, X_HEIGHT};
 use std::f64::consts::PI;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,9 +165,9 @@ fn compose_accented(base: char, marks: &[Mark], weight: FontWeight) -> (u16, Gly
         out.add_stroke_polyline(
             &[
                 (300.0, f64::from(X_HEIGHT)),
-                (300.0, f64::from(DESCENDER) * 0.45),
-                (170.0, f64::from(DESCENDER) * 0.82),
-                (60.0, f64::from(DESCENDER) * 0.68),
+                (300.0, -380.0 * 0.45),
+                (170.0, -380.0 * 0.82),
+                (60.0, -380.0 * 0.68),
             ],
             s,
             false,
@@ -229,7 +227,7 @@ fn draw_latin_special(cp: u32, weight: FontWeight) -> (u16, GlyphOutline) {
     let s = weight.stroke();
     let cap = f64::from(CAP_HEIGHT);
     let xh = f64::from(X_HEIGHT);
-    let desc = f64::from(DESCENDER);
+    let desc = -380.0;
     let mut o = GlyphOutline::empty();
 
     let adv: f64 = match cp {
@@ -631,7 +629,7 @@ fn draw_greek(cp: u32, weight: FontWeight) -> (u16, GlyphOutline) {
     let s = weight.stroke();
     let cap = f64::from(CAP_HEIGHT);
     let xh = f64::from(X_HEIGHT);
-    let desc = f64::from(DESCENDER);
+    let desc = -380.0;
     let mut o = GlyphOutline::empty();
 
     let (adv, outline) = match cp {

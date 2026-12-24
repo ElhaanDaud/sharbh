@@ -69,8 +69,8 @@ flowchart LR
 
 | Metric | Value (`UPEM`) | Notes |
 | :--- | ---: | :--- |
-| `ASCENDER` | `1640` | Full cell top for Box Drawing and Powerline dividers. |
-| `DESCENDER` | `-408` | Full cell bottom (`total height = 2048`). |
+| `ASCENDER` | `1900` | Unified `hhea`/`sTypo`/`usWin` top clearing uppercase accents and Devanagari stacks. |
+| `DESCENDER` | `-500` | Unified `hhea`/`sTypo`/`usWin` bottom (`total height = 2400`). |
 | `CAP_HEIGHT` | `1460` | Uppercase and tabular digit height (`0` carries a slash). |
 | `X_HEIGHT` | `1080` | High x-height for code legibility at `12–14 px`. |
 | `MONO_ADVANCE` | `1200` | Exact column width for all strict `Mono` cells. |
@@ -109,7 +109,7 @@ Both `Sharbh Mono Nerd Font` and `Sharbh Mono Nerd Font Mono` embed a `GSUB` v1.
 
 ### 5.0 Extended Scripts and TrueType Hinting (Stages 3 to 7)
 
-All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt ` with 9 entries including `CVT[8] = 1220` for Shirorekha, `fpgm`, `prep`), OpenType `GDEF` v1.0 (`ClassDefFormat2`), `head.flags = 0x001F`, and dynamic `OS/2` `ulUnicodeRange1..3` flags. Text families (`Sharbh Nerd Font`, `Sharbh Mono Nerd Font`, `Sharbh Mono Nerd Font Mono`) carry `1,210` / `1,229` glyphs (`517` in Symbols fallback) and `516` PUA icons:
+All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt ` with 12 entries including `CVT[8] = 1220` for Shirorekha and `CVT[9..=11]` for overshoot, `fpgm`, `prep`), OpenType `GDEF` v1.0 (`ClassDefFormat2`), `head.flags = 0x001F`, and dynamic `OS/2` `ulUnicodeRange1..3` flags. Text families (`Sharbh Nerd Font`, `Sharbh Mono Nerd Font`, `Sharbh Mono Nerd Font Mono`) carry `1,210` / `1,229` glyphs (`517` in Symbols fallback) and `516` PUA icons:
 
 * **OpenType `GDEF` v1.0 (`crates/srx-font/src/sfnt.rs`):** All 14 variants emit a compact `ClassDefFormat2` table that classifies every glyph as Base (`1`), Ligature (`2`), or Mark (`3`).
 * **Devanagari `pres` pre-base matra `ि` (`crates/srx-font/src/devanagari.rs`):** Adds `deva_matra_i_wide` substituted via `GSUB` Lookup Type 6 (`ChainContextSubstFormat3`) referencing Lookup Type 1 (`SingleSubstFormat2`) before half-form clusters (`स्वि`, `त्वि`, `श्वि`, `न्मि`, `अग्नि`).

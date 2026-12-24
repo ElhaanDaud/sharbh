@@ -1,7 +1,7 @@
 //! Pure-Rust OpenType/TrueType SFNT writer and independent SFNT verifier.
 
 use crate::latin::GeneratedGlyph;
-use crate::outline::{ASCENDER, CAP_HEIGHT, DESCENDER, LINE_GAP, UPEM, X_HEIGHT};
+use crate::outline::{ASCENDER, CAP_HEIGHT, DESCENDER, LINE_GAP, OVERSHOOT, UPEM, X_HEIGHT};
 use crate::sha256::sha256_hex;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -519,65 +519,67 @@ pub fn assemble_sfnt(tables: &mut [([u8; 4], Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-/// Generates minimal Y-axis TrueType bytecode snapping on-curve bottom/top anchors to CVT entries.
-fn generate_glyph_instructions(points: &[crate::outline::Point]) -> Vec<u8> {
-    const TOL: i16 = 36;
+/// Generates per-contour Y-axis TrueType bytecode snapping on-curve bottom/top anchors
+/// (including round-bowl overshoot entries) to CVT indices.
+fn generate_glyph_instructions(contours: &[crate::outline::Contour]) -> Vec<u8> {
+    const TOL: i16 = 18;
     const SHIRO_Y: i16 = 1220;
+    const MAX_HINTED_CONTOURS: usize = 4;
 
-    let mut bot_baseline: Option<(usize, i16)> = None;
-    let mut bot_descender: Option<(usize, i16)> = None;
-    let mut top_cap: Option<(usize, i16)> = None;
-    let mut top_shiro: Option<(usize, i16)> = None;
-    let mut top_xheight: Option<(usize, i16)> = None;
+    let mut anchors: Vec<(usize, u8)> = Vec::with_capacity(MAX_HINTED_CONTOURS * 2);
+    let mut base_idx = 0usize;
 
-    for (idx, p) in points.iter().enumerate() {
-        if !p.on_curve || idx > usize::from(u16::MAX) {
-            continue;
+    for contour in contours.iter().take(MAX_HINTED_CONTOURS) {
+        let mut bot_anchor: Option<(usize, i16, u8)> = None;
+        let mut top_anchor: Option<(usize, i16, u8)> = None;
+
+        for (local_i, p) in contour.0.iter().enumerate() {
+            let idx = base_idx + local_i;
+            if !p.on_curve || idx > usize::from(u16::MAX) {
+                continue;
+            }
+            for (target_y, cvt_idx) in [
+                (0i16, 0u8),
+                (-OVERSHOOT, 9u8),
+                (DESCENDER, 4u8),
+            ] {
+                let d = (p.y - target_y).abs();
+                if d <= TOL && bot_anchor.is_none_or(|(_, best, _)| d < best) {
+                    bot_anchor = Some((idx, d, cvt_idx));
+                }
+            }
+            for (target_y, cvt_idx) in [
+                (CAP_HEIGHT, 2u8),
+                (CAP_HEIGHT + OVERSHOOT, 11u8),
+                (SHIRO_Y, 8u8),
+                (X_HEIGHT, 1u8),
+                (X_HEIGHT + OVERSHOOT, 10u8),
+            ] {
+                let d = (p.y - target_y).abs();
+                if d <= TOL && top_anchor.is_none_or(|(_, best, _)| d < best) {
+                    top_anchor = Some((idx, d, cvt_idx));
+                }
+            }
         }
-        let d_base = (p.y).abs();
-        if d_base <= TOL && bot_baseline.is_none_or(|(_, best)| d_base < best) {
-            bot_baseline = Some((idx, d_base));
+
+        if let Some((pt_idx, _, cvt_idx)) = bot_anchor
+            && anchors.iter().all(|(existing, _)| *existing != pt_idx)
+        {
+            anchors.push((pt_idx, cvt_idx));
         }
-        let d_desc = (p.y - DESCENDER).abs();
-        if d_desc <= TOL && bot_descender.is_none_or(|(_, best)| d_desc < best) {
-            bot_descender = Some((idx, d_desc));
+        if let Some((pt_idx, _, cvt_idx)) = top_anchor
+            && anchors.iter().all(|(existing, _)| *existing != pt_idx)
+        {
+            anchors.push((pt_idx, cvt_idx));
         }
-        let d_cap = (p.y - CAP_HEIGHT).abs();
-        if d_cap <= TOL && top_cap.is_none_or(|(_, best)| d_cap < best) {
-            top_cap = Some((idx, d_cap));
-        }
-        let d_shiro = (p.y - SHIRO_Y).abs();
-        if d_shiro <= TOL && top_shiro.is_none_or(|(_, best)| d_shiro < best) {
-            top_shiro = Some((idx, d_shiro));
-        }
-        let d_xh = (p.y - X_HEIGHT).abs();
-        if d_xh <= TOL && top_xheight.is_none_or(|(_, best)| d_xh < best) {
-            top_xheight = Some((idx, d_xh));
-        }
+        base_idx += contour.0.len();
     }
 
-    let bot_anchor: Option<(usize, u8)> = bot_baseline
-        .map(|(idx, _)| (idx, 0u8))
-        .or_else(|| bot_descender.map(|(idx, _)| (idx, 4u8)));
-    let top_anchor: Option<(usize, u8)> = top_cap
-        .map(|(idx, _)| (idx, 2u8))
-        .or_else(|| top_shiro.map(|(idx, _)| (idx, 8u8)))
-        .or_else(|| top_xheight.map(|(idx, _)| (idx, 1u8)));
-
-    let mut anchors: Vec<(usize, u8)> = Vec::with_capacity(2);
-    if let Some(b) = bot_anchor {
-        anchors.push(b);
-    }
-    if let Some(t) = top_anchor
-        && anchors.iter().all(|(existing, _)| *existing != t.0)
-    {
-        anchors.push(t);
-    }
     if anchors.is_empty() {
         return Vec::new();
     }
 
-    let mut code = Vec::with_capacity(14);
+    let mut code = Vec::with_capacity(anchors.len() * 6 + 2);
     code.push(0x00); // SVTCA[0] (Y-axis)
     for (pt_idx, cvt_idx) in anchors {
         if pt_idx <= 255 {
@@ -619,7 +621,7 @@ fn encode_simple_glyph(
     }
 
     let instructions = if hint_y {
-        generate_glyph_instructions(&all_pts)
+        generate_glyph_instructions(&outline.contours)
     } else {
         Vec::new()
     };
@@ -778,9 +780,20 @@ fn encode_cvt(bold: bool) -> Vec<u8> {
     } else {
         (128i16, 118i16)
     };
-    // Index 8 (1220) pins the Devanagari Shirorekha headline bar.
-    let values: [i16; 9] = [
-        0, X_HEIGHT, CAP_HEIGHT, ASCENDER, DESCENDER, stem, hbar, 24, 1220,
+    // Index 8 (1220) pins the Devanagari Shirorekha bar; 9..=11 hold optical overshoot targets.
+    let values: [i16; 12] = [
+        0,
+        X_HEIGHT,
+        CAP_HEIGHT,
+        ASCENDER,
+        DESCENDER,
+        stem,
+        hbar,
+        OVERSHOOT,
+        1220,
+        -OVERSHOOT,
+        X_HEIGHT + OVERSHOOT,
+        CAP_HEIGHT + OVERSHOOT,
     ];
     let mut buf = Vec::with_capacity(values.len() * 2);
     for v in values {
@@ -812,7 +825,7 @@ fn encode_maxp(num_glyphs: u16, max_points: u16, max_contours: u16, max_instr: u
     buf.extend_from_slice(&8u16.to_be_bytes()); // maxStorage
     buf.extend_from_slice(&1u16.to_be_bytes()); // maxFunctionDefs
     buf.extend_from_slice(&0u16.to_be_bytes()); // maxInstructionDefs
-    buf.extend_from_slice(&16u16.to_be_bytes()); // maxStackElements
+    buf.extend_from_slice(&32u16.to_be_bytes()); // maxStackElements
     buf.extend_from_slice(&max_instr.to_be_bytes()); // maxSizeOfInstructions
     buf.extend_from_slice(&0u16.to_be_bytes()); // maxComponentElements
     buf.extend_from_slice(&0u16.to_be_bytes()); // maxComponentDepth
@@ -2293,6 +2306,39 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         && (cvt.len() < 2 || !cvt.len().is_multiple_of(2))
     {
         return Err(format!("SFNT cvt table length invalid ({}).", cvt.len()));
+    }
+    if strict_cleanroom_license {
+        let head = table_slice(data, &tables, b"head")?;
+        let hhea = table_slice(data, &tables, b"hhea")?;
+        let os2 = table_slice(data, &tables, b"OS/2")?;
+        let head_y_min = i16::from_be_bytes([head[38], head[39]]);
+        let head_y_max = i16::from_be_bytes([head[42], head[43]]);
+        let hhea_asc = i16::from_be_bytes([hhea[4], hhea[5]]);
+        let hhea_desc = i16::from_be_bytes([hhea[6], hhea[7]]);
+        let fs_sel = read_u16(os2, 62)?;
+        let typo_asc = i16::from_be_bytes([os2[68], os2[69]]);
+        let typo_desc = i16::from_be_bytes([os2[70], os2[71]]);
+        let win_asc = read_u16(os2, 74)?;
+        let win_desc = read_u16(os2, 76)?;
+        if (fs_sel & 0x0080) == 0 {
+            return Err("OS/2 fsSelection must set USE_TYPO_METRICS (bit 7).".to_owned());
+        }
+        if hhea_asc != typo_asc || typo_asc != win_asc as i16 {
+            return Err(format!(
+                "Vertical ascender mismatch (hhea={hhea_asc}, sTypo={typo_asc}, usWin={win_asc})."
+            ));
+        }
+        if hhea_desc != typo_desc || typo_desc != -(win_desc as i16) {
+            return Err(format!(
+                "Vertical descender mismatch (hhea={hhea_desc}, sTypo={typo_desc}, usWin={win_desc})."
+            ));
+        }
+        // Allow up to 32 UPEM deliberate sub-cell seam bleed on unhinted Box/Powerline glyphs.
+        if head_y_max > win_asc as i16 + 32 || head_y_min < -(win_desc as i16) - 32 {
+            return Err(format!(
+                "Glyph ink [{head_y_min}, {head_y_max}] exceeds OS/2 usWin clip box [-{win_desc}, {win_asc}]."
+            ));
+        }
     }
     let has_hinting = tables.contains_key(b"gasp")
         && tables.contains_key(b"cvt ")

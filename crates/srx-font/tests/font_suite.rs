@@ -705,12 +705,27 @@ fn stage4_per_glyph_bytecode_hinting_and_devanagari_conjuncts_verify_cleanly() {
         .find(|v| v.spec.filename == "SharbhMonoNerdFontMono-Regular.ttf")
         .unwrap_or_else(|| panic!("missing SharbhMonoNerdFontMono-Regular.ttf"));
 
-    // CVT has 9 entries (18 bytes) with CVT[8] == 1220 (Devanagari Shirorekha bar).
+    // CVT has 12 entries (24 bytes): CVT[8] == 1220 (Shirorekha), CVT[9..=11] == overshoot targets.
     let tables = parse_sfnt_tables(&normal.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
     let cvt = table_slice(&normal.bytes, &tables, b"cvt ").unwrap_or(&[]);
-    assert_eq!(cvt.len(), 18);
+    assert_eq!(cvt.len(), 24);
     let cvt_8 = i16::from_be_bytes([cvt[16], cvt[17]]);
+    let cvt_9 = i16::from_be_bytes([cvt[18], cvt[19]]);
+    let cvt_10 = i16::from_be_bytes([cvt[20], cvt[21]]);
+    let cvt_11 = i16::from_be_bytes([cvt[22], cvt[23]]);
     assert_eq!(cvt_8, 1220);
+    assert_eq!(cvt_9, -22);
+    assert_eq!(cvt_10, 1102);
+    assert_eq!(cvt_11, 1482);
+    let mono_reg = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhMonoNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhMonoNerdFont-Regular.ttf"));
+    assert!(
+        mono_reg.bytes.len() < 450_000,
+        "continuous Bezier ribbon engine should shrink Mono Regular below 450 KiB (got {} B)",
+        mono_reg.bytes.len()
+    );
 
     // Helper to read raw glyph instruction slice via long loca.
     let head = table_slice(&normal.bytes, &tables, b"head").unwrap_or(&[]);

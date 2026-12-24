@@ -2,7 +2,8 @@
 
 use crate::ir::{PaintMode, VectorCmd, VectorIter, decode_len};
 use crate::outline::{
-    ASCENDER, Contour, DESCENDER, GlyphOutline, MONO_ADVANCE, NORMAL_ICON_ADVANCE, Point, round_i16,
+    ASCENDER, CAP_HEIGHT, Contour, DESCENDER, GlyphOutline, MONO_ADVANCE, NORMAL_ICON_ADVANCE,
+    Point, round_i16,
 };
 use std::f64::consts::PI;
 
@@ -31,14 +32,14 @@ pub fn compile_svg_icon(svg: &str, mode: IconWidthMode, stroke_px: f64) -> Glyph
     let advance = f64::from(mode.icon_advance());
     let total_h = f64::from(ASCENDER) - f64::from(DESCENDER);
     let icon_size = match mode {
-        IconWidthMode::Mono => (advance * 0.90).min(total_h * 0.72),
-        IconWidthMode::Normal => (advance * 0.88).min(total_h * 0.82),
+        IconWidthMode::Mono => (advance * 0.92).min(total_h * 0.60),
+        IconWidthMode::Normal => (advance * 0.88).min(total_h * 0.72),
     };
     let scale = icon_size / 24.0;
     let x_off = (advance - icon_size) * 0.5;
-    let y_center = (f64::from(ASCENDER) + f64::from(DESCENDER)) * 0.5;
+    let y_center = f64::from(CAP_HEIGHT) * 0.48;
     let y_top = y_center + icon_size * 0.5;
-    let stroke_w = stroke_px * scale;
+    let stroke_w = (stroke_px * 70.0).clamp(96.0, 170.0);
 
     let map = |x: f64, y: f64| (x_off + x * scale, y_top - y * scale);
 
@@ -109,14 +110,14 @@ pub fn compile_ir_icon(bytecode: &[u8], mode: IconWidthMode, stroke_px: f64) -> 
     let advance = f64::from(mode.icon_advance());
     let total_h = f64::from(ASCENDER) - f64::from(DESCENDER);
     let icon_size = match mode {
-        IconWidthMode::Mono => (advance * 0.90).min(total_h * 0.72),
-        IconWidthMode::Normal => (advance * 0.88).min(total_h * 0.82),
+        IconWidthMode::Mono => (advance * 0.92).min(total_h * 0.60),
+        IconWidthMode::Normal => (advance * 0.88).min(total_h * 0.72),
     };
     let scale = icon_size / 24.0;
     let x_off = (advance - icon_size) * 0.5;
-    let y_center = (f64::from(ASCENDER) + f64::from(DESCENDER)) * 0.5;
+    let y_center = f64::from(CAP_HEIGHT) * 0.48;
     let y_top = y_center + icon_size * 0.5;
-    let stroke_w = stroke_px * scale;
+    let stroke_w = (stroke_px * 70.0).clamp(96.0, 170.0);
     let map = |x: f64, y: f64| (x_off + x * scale, y_top - y * scale);
 
     let mut paint = PaintMode::Stroke;
