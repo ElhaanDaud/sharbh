@@ -1759,6 +1759,21 @@ impl DaemonRuntime {
                     return Err(DaemonError::UnauthorizedPlane(rpc_kind::CMD_MESH_ENABLE));
                 }
                 let now_ns = SystemClock.now_ns();
+                let allowed_peers_hex: Vec<String> = self
+                    .kernel_db
+                    .lock()
+                    .ok()
+                    .and_then(|kdb| kdb.list_active_paired_node_ids().ok())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|id| {
+                        let mut hex = String::with_capacity(64);
+                        for b in id {
+                            hex.push_str(&format!("{b:02x}"));
+                        }
+                        hex
+                    })
+                    .collect();
                 let mut msup = self
                     .mesh_sup
                     .lock()
@@ -1770,6 +1785,21 @@ impl DaemonRuntime {
                 let resp = msup
                     .enable(self.axes.egress, now_ns, Some(&audit))
                     .map_err(DaemonError::BadRequest)?;
+                drop(audit);
+                if self.worker_sock.exists()
+                    && let Some(bin_path) = srx_sys::resolve_helper_bin("srx-mesh")
+                {
+                    let _ = msup.spawn_worker_if_present(
+                        &bin_path,
+                        &self.config.state_dir.join("mesh-store"),
+                        &self.config.state_dir.join("mesh-data"),
+                        &self.config.state_dir.join("mesh-staging"),
+                        &self.worker_sock,
+                        self.axes.egress,
+                        &allowed_peers_hex,
+                        false,
+                    );
+                }
                 encode_json(&resp)
             }
             rpc_kind::CMD_MESH_DISABLE => {

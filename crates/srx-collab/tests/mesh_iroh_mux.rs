@@ -674,4 +674,225 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn daemon_bridge_handler_forwards_try_reserve_heartbeat_and_cancel_over_worker_uds()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use srx_collab::compute::DaemonBridgeMeshFrameHandler;
+        use srx_proto::{
+            FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, ProtoVersion, RpcEnvelope,
+            SocketPlane, StreamSeqTracker, read_wire_frame, rpc_kind, write_wire_frame,
+        };
+        use std::os::unix::net::UnixListener;
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        let root = unique_temp_dir("bridge-uds")?;
+        let donor_dir = root.join("donor");
+        let client_dir = root.join("client");
+        // Keep Unix socket path under macOS SUN_LEN (104 bytes).
+        let short_nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0);
+        let sock_dir =
+            std::path::PathBuf::from(format!("/tmp/srx-mb-{}-{short_nanos}", std::process::id()));
+        fs::create_dir_all(&sock_dir)?;
+        let worker_sock = sock_dir.join("w.sock");
+
+        let listener = UnixListener::bind(&worker_sock)?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_bg = Arc::clone(&stop);
+        let reserve_hits = Arc::new(AtomicUsize::new(0));
+        let hb_hits = Arc::new(AtomicUsize::new(0));
+        let cancel_hits = Arc::new(AtomicUsize::new(0));
+        let r_bg = Arc::clone(&reserve_hits);
+        let h_bg = Arc::clone(&hb_hits);
+        let c_bg = Arc::clone(&cancel_hits);
+
+        let server = std::thread::spawn(move || {
+            for incoming in listener.incoming() {
+                if stop_bg.load(Ordering::Acquire) {
+                    break;
+                }
+                let Ok(mut stream) = incoming else {
+                    break;
+                };
+                let mut rx = StreamSeqTracker::new();
+                let Ok((_, hello)) = read_wire_frame(&mut stream, true, &mut rx) else {
+                    continue;
+                };
+                if hello.kind != KIND_CLIENT_HELLO {
+                    continue;
+                }
+                let mut sh_bytes = Vec::with_capacity(36);
+                sh_bytes.extend_from_slice(&[1u8, 0u8]);
+                sh_bytes.extend_from_slice(&[9u8; 32]);
+                sh_bytes.extend_from_slice(&[0u8, 0u8]);
+                let sh = RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: KIND_SERVER_HELLO,
+                    body_bytes: sh_bytes,
+                    ext_bytes: Vec::new(),
+                };
+                if write_wire_frame(
+                    &mut stream,
+                    SocketPlane::Worker,
+                    FrameFlags::empty(),
+                    0,
+                    &sh,
+                    true,
+                )
+                .is_err()
+                {
+                    continue;
+                }
+                if read_wire_frame(&mut stream, true, &mut rx).is_err() {
+                    continue;
+                }
+                let Ok((_, req)) = read_wire_frame(&mut stream, false, &mut rx) else {
+                    continue;
+                };
+                let body = match req.kind {
+                    rpc_kind::CMD_MESH_TRY_RESERVE => {
+                        let parsed: TryReserveReq = match serde_json::from_slice(&req.body_bytes) {
+                            Ok(v) => v,
+                            Err(_) => continue,
+                        };
+                        r_bg.fetch_add(1, Ordering::AcqRel);
+                        serde_json::to_vec(&TryReserveResp {
+                            lease_id: parsed.lease_id,
+                            granted: true,
+                            hold_reason: None,
+                            cooldown_remaining_ms: 0,
+                        })
+                        .unwrap_or_default()
+                    }
+                    rpc_kind::CMD_MESH_HEARTBEAT => {
+                        h_bg.fetch_add(1, Ordering::AcqRel);
+                        br#"{"acked":true,"ttl_ms":15000}"#.to_vec()
+                    }
+                    rpc_kind::CMD_MESH_CANCEL_LEASE => {
+                        c_bg.fetch_add(1, Ordering::AcqRel);
+                        br#"{"cancelled":true}"#.to_vec()
+                    }
+                    _ => br#"{}"#.to_vec(),
+                };
+                let resp = RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: req.kind,
+                    body_bytes: body,
+                    ext_bytes: Vec::new(),
+                };
+                let _ = write_wire_frame(
+                    &mut stream,
+                    SocketPlane::Worker,
+                    FrameFlags::empty(),
+                    1,
+                    &resp,
+                    false,
+                );
+            }
+        });
+
+        let client = IrohBlobNode::start(&client_dir).await?;
+        let mut allow = BTreeSet::new();
+        allow.insert(*client.endpoint_id().as_bytes());
+        let leases = Arc::new(MeshLeaseTracker::new());
+        let ledger = RelayUsageLedger::with_caps(root.join("relay.json"), 1024, 2048);
+        let bridge = DaemonBridgeMeshFrameHandler::new(worker_sock.clone(), Some(ledger), false);
+        let handler = MeshProtocolHandler::new(leases.clone(), Some(allow), Arc::new(bridge));
+        let donor = IrohBlobNode::start_with_mesh(&donor_dir, handler, RelayMode::Disabled).await?;
+
+        let conn = client.connect_mesh(donor.endpoint_addr()).await?;
+        let lease_id = [0x77u8; 16];
+
+        // 1. TryReserve forwarded over SocketPlane::Worker.
+        let reserve_req = TryReserveReq {
+            lease_id,
+            peer_device_id: [0x88u8; 16],
+            origin: LeaseOrigin::PersonalMesh,
+            cpu_rss_bytes: 4096,
+            gpu_vram_bytes: 0,
+            ttl_ms: 15_000,
+            model_id: None,
+        };
+        let (mut s, mut r) = conn.open_bi().await?;
+        write_mesh_frame(
+            &mut s,
+            &MeshFrame {
+                kind: MeshFrameKind::TryReserve,
+                flags: 0,
+                payload: serde_json::to_vec(&reserve_req)?,
+            },
+        )
+        .await?;
+        let _ = s.finish();
+        let resp_frame = read_mesh_frame(&mut r).await?;
+        let reserve_resp: TryReserveResp = serde_json::from_slice(&resp_frame.payload)?;
+        assert!(reserve_resp.granted);
+        assert!(leases.is_active(lease_id));
+        assert_eq!(reserve_hits.load(Ordering::Acquire), 1);
+
+        // 2. Heartbeat forwarded over SocketPlane::Worker.
+        let (mut s, mut r) = conn.open_bi().await?;
+        write_mesh_frame(
+            &mut s,
+            &MeshFrame {
+                kind: MeshFrameKind::Heartbeat,
+                flags: 0,
+                payload: lease_id.to_vec(),
+            },
+        )
+        .await?;
+        let _ = s.finish();
+        let hb_resp = read_mesh_frame(&mut r).await?;
+        assert_eq!(hb_resp.flags, 1);
+        assert_eq!(hb_hits.load(Ordering::Acquire), 1);
+
+        // 3. Cancel forwarded over SocketPlane::Worker.
+        let (mut s, mut r) = conn.open_bi().await?;
+        write_mesh_frame(
+            &mut s,
+            &MeshFrame {
+                kind: MeshFrameKind::Cancel,
+                flags: 0,
+                payload: lease_id.to_vec(),
+            },
+        )
+        .await?;
+        let _ = s.finish();
+        let cancel_resp = read_mesh_frame(&mut r).await?;
+        assert_eq!(cancel_resp.flags, 1);
+        assert!(!leases.is_active(lease_id));
+        assert_eq!(cancel_hits.load(Ordering::Acquire), 1);
+
+        // 4. Oversized relay frame (> 1024 B) fails closed without hitting UDS.
+        let (mut s, mut r) = conn.open_bi().await?;
+        write_mesh_frame(
+            &mut s,
+            &MeshFrame {
+                kind: MeshFrameKind::JobSubmit,
+                flags: 0,
+                payload: vec![0x42u8; 1025],
+            },
+        )
+        .await?;
+        let _ = s.finish();
+        let cap_resp = read_mesh_frame(&mut r).await?;
+        assert_eq!(cap_resp.kind, MeshFrameKind::TrailerOrAbort);
+        assert!(String::from_utf8_lossy(&cap_resp.payload).contains("RelayCapExceeded"));
+        assert_eq!(reserve_hits.load(Ordering::Acquire), 1);
+        assert_eq!(hb_hits.load(Ordering::Acquire), 1);
+        assert_eq!(cancel_hits.load(Ordering::Acquire), 1);
+
+        stop.store(true, Ordering::Release);
+        let _ = std::os::unix::net::UnixStream::connect(&worker_sock);
+        let _ = server.join();
+        let _ = client.shutdown().await;
+        let _ = donor.shutdown().await;
+        let _ = fs::remove_dir_all(&sock_dir);
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
 }

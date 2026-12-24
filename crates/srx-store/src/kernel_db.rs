@@ -3511,6 +3511,31 @@ impl KernelStore {
         Ok(out)
     }
 
+    /// Lists Ed25519 `node_id` keys of all non-revoked `paired_devices` rows.
+    pub fn list_active_paired_node_ids(&self) -> Result<Vec<[u8; 32]>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT node_id FROM paired_devices WHERE revoked = 0 ORDER BY device_id ASC",
+            )
+            .map_err(|e| {
+                KernelError::Storage(format!("prepare list_active_paired_node_ids: {e}"))
+            })?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, Vec<u8>>(0))
+            .map_err(|e| KernelError::Storage(format!("query list_active_paired_node_ids: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let bytes = row
+                .map_err(|e| KernelError::Storage(format!("row list_active_paired_node_ids: {e}")))?;
+            let node_id: [u8; 32] = bytes.try_into().map_err(|_| {
+                KernelError::Storage("invalid paired_devices node_id length".into())
+            })?;
+            out.push(node_id);
+        }
+        Ok(out)
+    }
+
     /// Releases every active guest (`lease_origin != 0`) row in `resource_grants`.
     pub fn release_active_guest_grants(&self, _now_ns: i64) -> Result<usize, KernelError> {
         let conn = self.lock()?;
