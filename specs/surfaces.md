@@ -1396,3 +1396,4 @@ pub trait ComputerControl: Send + Sync {
 | [`10.1007/bf01840446`](https://doi.org/10.1007/bf01840446) | `baseline` | [editor](../research/editor.md) | Myers `O(ND)` diff sets the deterministic line-diff baseline beside GumTree AST diffs in `srx-vcs`. |
 | [`10.1145/586088.586092`](https://doi.org/10.1145/586088.586092) | `adopt` | [editor](../research/editor.md) | Bounded LR syntax-error repair keeps incremental `srx-editor` recovery below the 16 ms frame budget. |
 | [`2611.34377v1`](https://arxiv.org/abs/2611.34377v1) | `adopt` | [editor](../research/editor.md) | SmartLens grounds pending agent-versus-human attribution, review priority, and hotspot signals in `srx-editor`. |
+| [`2601.20223v1`](https://arxiv.org/abs/2601.20223v1) | `adopt` | [editor](../research/editor.md) | Auxiliary control models gate inline `srx-editor` completion calls to cut waste and raise quality. |

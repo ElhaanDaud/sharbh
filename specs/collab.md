@@ -1011,3 +1011,5 @@ Desktop v1 hosts the persistent `srx-mesh` worker binary inside `crates/srx-coll
 | [`2606.16924v3`](https://arxiv.org/abs/2606.16924v3) | `adopt` | [transport](../research/transport.md) | CATS-over-QUIC maps critical steering frames to datagrams beside bulk streams inside `srx-relay`. |
 | [`10.1145/2957276.2957310`](https://doi.org/10.1145/2957276.2957310) | `adopt` | [crdt](../research/crdt.md) | YATA intention-preserving sequence CRDT ordering informs `CrdtStore` merges beside Fugue and Eg-walker. |
 | [`10.1109/taslp.2021.3129994`](https://doi.org/10.1109/taslp.2021.3129994) | `baseline` | [voice](../research/voice.md) | SoundStream sets a low-bitrate streaming neural codec baseline beside EnCodec for `srx-voice`. |
+| [`2605.31569v2`](https://arxiv.org/abs/2605.31569v2) | `adopt` | [crdt](../research/crdt.md) | Datalog CRDT semantics guide differential property tests for composite `Loro` schemas inside `CrdtStore`. |
+| [`2608.10741v1`](https://arxiv.org/abs/2608.10741v1) | `adopt` | [transport](../research/transport.md) | MoMQ metadata-driven multipath rules inform `srx-relay` routing over disjoint `iroh` paths. |

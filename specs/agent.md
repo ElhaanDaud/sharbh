@@ -1199,3 +1199,4 @@ pub trait ForgeProvider: Send + Sync + 'static {
 | [`2612.37651v1`](https://arxiv.org/abs/2612.37651v1) | `adopt` | [agents](../research/agents.md) | PurpAgent turns repository evidence into explicit security obligations verified before patch approval. |
 | [`10.18653/v1/2021.emnlp-main.779`](https://doi.org/10.18653/v1/2021.emnlp-main.779) | `validate` | [decoding](../research/decoding.md) | PICARD step-wise incremental token rejection validates `llguidance` grammar decoding in `srx-llm`. |
 | [`10.18653/v1/2020.emnlp-main.550`](https://doi.org/10.18653/v1/2020.emnlp-main.550) | `adopt` | [memory](../research/memory.md) | DPR dual-encoder dense retrieval grounds `sqlite-vec` recall beside `FTS5` BM25 and `RRF` in `srx-index`. |
+| [`2609.00006v1`](https://arxiv.org/abs/2609.00006v1) | `adopt` | [agents](../research/agents.md) | Eleven-harness audit backs direct Rust async loops, deterministic retrieval, `SKILL.md` packs, and config policy. |

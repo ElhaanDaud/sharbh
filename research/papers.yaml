@@ -237,6 +237,29 @@
   relation: validate
   sharbh_components: "ADEMark, srx-oracle"
   summary: Trajectory-aware benchmarking selects representative SWE tasks from execution traces instead of pass-fail matrices alone.
+- id: 2609.00006v1
+  canonical_id: arxiv:2609.00006
+  channel: arxiv
+  title: "Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents -- A Source-Code Study of Eleven Systems"
+  authors:
+    - Paul Barbaste
+    - Tristan Darrigol
+    - Germain Vu
+    - Tom Wiltberger
+  published: 2026-07-15
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2609.00006v1
+  pdf_url: https://arxiv.org/pdf/2609.00006v1
+  doi: null
+  domain: agents
+  subdomain: harness-architecture
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-agent, srx-kernel"
+  summary: This source-code audit examines eleven production coding-agent harnesses across seven canonical subsystems and catalogs 29 recurring design patterns. It tracks one quarter of evolution as policy moves from prompt prose into explicit configuration.
 - id: 2602.05892v3
   canonical_id: arxiv:2602.05892
   channel: arxiv
@@ -3487,6 +3510,28 @@
   relation: threat
   sharbh_components: "srx-collab, srx-relay"
   summary: Studies Byzantine CRDTs under post-compromise scenarios where a previously trusted peer turns malicious and retroactive exclusion risks breaking causal dependencies.
+- id: 2605.31569v2
+  canonical_id: arxiv:2605.31569
+  channel: arxiv
+  title: A Datalog Framework for Conflict-Free Replicated Data Types
+  authors:
+    - Elena Yanakieva
+    - Annette Bieniusa
+    - Stefania Dumbrava
+  published: 2026-05-29
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.DC
+  abs_url: https://arxiv.org/abs/2605.31569v2
+  pdf_url: https://arxiv.org/pdf/2605.31569v2
+  doi: 10.1017/S1471068426100556
+  domain: crdt
+  subdomain: formal-specification
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-collab, CrdtStore"
+  summary: This paper models CRDT semantics and compositions as executable Datalog programs over operation contexts. Explicit concurrency rules support automated analysis and property-based differential testing across implementations.
 - id: 2604.23560v1
   canonical_id: arxiv:2604.23560
   channel: arxiv
@@ -4391,6 +4436,34 @@
   relation: validate
   sharbh_components: "srx-editor, srx-agent"
   summary: "This study introduces DECODE with 53.6K real IDE edits of AI-generated code from over 1,000 developers and tests edit inference."
+- id: 2601.20223v1
+  canonical_id: arxiv:2601.20223
+  channel: arxiv
+  title: Control Models for In-IDE Code Completion
+  authors:
+    - Aral de Moor
+    - Yana Hrynevich
+    - Hleb Badzeika
+    - Vladyslav Furda
+    - Marko Kojic
+    - Artem Savelev
+    - Kostadin Cvejoski
+    - Darya Rovdo
+    - Ekaterina Garanina
+  published: 2026-01-28
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2601.20223v1
+  pdf_url: https://arxiv.org/pdf/2601.20223v1
+  doi: 10.1145/3786151.3788608
+  domain: editor
+  subdomain: completion-gating
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-editor, srx-llm"
+  summary: JetBrains researchers deploy auxiliary control models inside IDEs to decide when to invoke LLM code completion and which suggestions to show. The models cut wasted inference requests while they lift suggestion quality.
 - id: 2508.10074v2
   canonical_id: arxiv:2508.10074
   channel: arxiv
@@ -4887,6 +4960,35 @@
   relation: adopt
   sharbh_components: "srx-pty, srx-tui"
   summary: "Surveys 197 real-world TUI apps across Rust `ratatui` and Go `bubbletea`, finding only 12 percent of tests exercise interactive UI behavior."
+- id: 2607.21642v2
+  canonical_id: arxiv:2607.21642
+  channel: arxiv
+  title: "CARE: Pre-Execution Command Verification for Shell-Executing LLM Agents"
+  authors:
+    - Yu Liu
+    - Wenxiao Zhang
+    - Zhiwei Yang
+    - Zhongyi Zhang
+    - Hanqi Feng
+    - Xinyu Wang
+    - Peng Qiu
+    - Yanbing Liu
+    - Barnabas Poczos
+    - Jin B. Hong
+  published: 2026-07-21
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2607.21642v2
+  pdf_url: https://arxiv.org/pdf/2607.21642v2
+  doi: null
+  domain: terminal
+  subdomain: command-mediation
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-pty, srx-sandbox"
+  summary: "CARE performs static-first verification on individual agent shell commands before dispatch by canonicalizing syntax, path context, and risk patterns. It escalates only underdetermined commands to an LLM judge."
 - id: "2606.28480"
   canonical_id: arxiv:2606.28480
   channel: arxiv
@@ -5333,6 +5435,29 @@
   relation: threat
   sharbh_components: "srx-collab, srx-relay"
   summary: This IEEE MILCOM 2026 paper analyzes hub key-swapping risks in cross-provider MIMI messaging and proposes federated key transparency.
+- id: 2608.10741v1
+  canonical_id: arxiv:2608.10741
+  channel: arxiv
+  title: Media-over-Multipath-QUIC for Realtime Video Applications
+  authors:
+    - Tanya Shreedhar
+    - Zuji Zhou
+    - Nitinder Mohan
+    - Fernando Kuipers
+  published: 2026-08-11
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.NI
+  abs_url: https://arxiv.org/abs/2608.10741v1
+  pdf_url: https://arxiv.org/pdf/2608.10741v1
+  doi: null
+  domain: transport
+  subdomain: multipath-quic
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-relay, iroh"
+  summary: MoMQ extends Media over QUIC Transport so edge relays apply declarative path-selection rules to named object metadata over multipath QUIC. Relays stay free of application-specific media logic.
 - id: 2608.02264v2
   canonical_id: arxiv:2608.02264
   channel: arxiv
