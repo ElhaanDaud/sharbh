@@ -3098,10 +3098,38 @@ fn render_thread_hub_html(
         format!("<h3>Pending Device Approvals</h3>{pending_html}")
     };
 
+    let default_settings = srx_proto::AntigravitySettingsDto::default();
+    let live_settings = daemon
+        .antigravity_settings
+        .as_ref()
+        .unwrap_or(&default_settings);
+    let sel = |a: &str, b: &str| if a == b { " selected" } else { "" };
+    let render_provider_opts = |selected: &str| {
+        let mut out = String::new();
+        for p in [
+            "claude",
+            "codex",
+            "cursor",
+            "grok",
+            "opencode",
+            "antigravity",
+            "local",
+        ] {
+            out.push_str(&format!(
+                "<option value=\"{p}\"{}>{p}</option>",
+                sel(selected, p)
+            ));
+        }
+        out
+    };
+    let steer_sel = sel(&live_settings.default_prompt_delivery, "steer");
+    let queue_sel = sel(&live_settings.default_prompt_delivery, "queue");
+
     let mut rows = String::new();
     for t in &daemon.threads {
         let tid = html_escape(&t.id);
         let controls = if is_operator {
+            let swap_opts = render_provider_opts(&t.provider);
             let revert_form = format!(
                 "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/revert\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
@@ -3117,22 +3145,14 @@ fn render_thread_hub_html(
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <input type=\"hidden\" name=\"thread_id\" value=\"{tid}\">\
-<select name=\"provider\">\
-<option value=\"claude\">claude</option>\
-<option value=\"codex\">codex</option>\
-<option value=\"cursor\">cursor</option>\
-<option value=\"grok\">grok</option>\
-<option value=\"opencode\">opencode</option>\
-<option value=\"antigravity\">antigravity</option>\
-<option value=\"local\">local</option>\
-</select>\
+<select name=\"provider\">{swap_opts}</select>\
 <input type=\"text\" name=\"model\" value=\"{}\" placeholder=\"model\">\
 <button class=\"btn\" type=\"submit\">Swap</button></form>\
 <form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/queue\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <input type=\"hidden\" name=\"thread_id\" value=\"{tid}\">\
-<select name=\"mode\"><option value=\"steer\">steer</option><option value=\"queue\">queue</option></select>\
+<select name=\"mode\"><option value=\"steer\"{steer_sel}>steer</option><option value=\"queue\"{queue_sel}>queue</option></select>\
 <input type=\"text\" name=\"prompt\" placeholder=\"Steer or queue prompt\" required>\
 <button class=\"btn\" type=\"submit\">Send</button></form>\
 <form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/handoff\">\
@@ -3220,12 +3240,16 @@ fn render_thread_hub_html(
         rows.push_str("<p class=\"badge\">No threads yet. Use srx thread create or POST /api/v1/daemon/threads.</p>");
     }
     let create_form = if is_operator {
+        let create_prov_opts = render_provider_opts(&live_settings.default_thread_provider);
+        let wt_sel = sel(&live_settings.default_thread_env_mode, "worktree");
+        let local_sel = sel(&live_settings.default_thread_env_mode, "local");
         format!(
             "<form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/thread/create\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <input type=\"text\" name=\"title\" placeholder=\"Thread title\" required>\
-<select name=\"provider\"><option value=\"claude\">claude</option><option value=\"codex\">codex</option><option value=\"opencode\">opencode</option><option value=\"local\">local</option></select>\
+<select name=\"provider\">{create_prov_opts}</select>\
+<select name=\"env_mode\"><option value=\"worktree\"{wt_sel}>worktree</option><option value=\"local\"{local_sel}>local</option></select>\
 <input type=\"text\" name=\"model\" value=\"default\" placeholder=\"model\">\
 <button class=\"btn btn-primary\" type=\"submit\">New Thread</button></form>"
         )
@@ -3254,6 +3278,7 @@ fn render_thread_hub_html(
 <button class=\"btn\" type=\"submit\">Push</button></form>"
             )
         };
+        let default_base = html_escape(&live_settings.default_pr_base_branch);
         format!(
             "<h3>Worktree Git Actions</h3>\
 <div class=\"btn-row\">\
@@ -3268,7 +3293,7 @@ fn render_thread_hub_html(
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <select name=\"worktree_id\">{opts}</select>\
-<input type=\"text\" name=\"base_branch\" value=\"main\" placeholder=\"base\">\
+<input type=\"text\" name=\"base_branch\" value=\"{default_base}\" placeholder=\"base\">\
 <button class=\"btn\" type=\"submit\">Draft PR</button></form>\
 </div>"
         )
@@ -3276,11 +3301,6 @@ fn render_thread_hub_html(
         String::new()
     };
 
-    let default_settings = srx_proto::AntigravitySettingsDto::default();
-    let live_settings = daemon
-        .antigravity_settings
-        .as_ref()
-        .unwrap_or(&default_settings);
     let telemetry_block = if live_settings.show_byo_quota_telemetry {
         match daemon.usage_summary.as_ref() {
             Some(u) => {
@@ -3341,23 +3361,8 @@ fn render_thread_hub_html(
         html_escape(&live_settings.default_pr_base_branch),
     );
     let settings_form = if is_operator {
-        let sel = |a: &str, b: &str| if a == b { " selected" } else { "" };
         let sel_bool = |cur: bool, want: bool| if cur == want { " selected" } else { "" };
-        let mut prov_opts = String::new();
-        for p in [
-            "claude",
-            "codex",
-            "cursor",
-            "grok",
-            "opencode",
-            "antigravity",
-            "local",
-        ] {
-            prov_opts.push_str(&format!(
-                "<option value=\"{p}\"{}>{p}</option>",
-                sel(&live_settings.default_thread_provider, p)
-            ));
-        }
+        let prov_opts = render_provider_opts(&live_settings.default_thread_provider);
         format!(
             "<form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/settings\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\

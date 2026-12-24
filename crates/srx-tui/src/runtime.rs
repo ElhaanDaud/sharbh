@@ -2023,6 +2023,17 @@ pub fn dispatch_submitted_line(
                                 .strip_prefix("queue ")
                                 .map(|p| (srx_proto::ThreadQueueMode::Queue, p.trim()))
                         })
+                        .or_else(|| {
+                            trimmed.strip_prefix("send ").map(|p| {
+                                let mode = if app.settings_model.default_prompt_delivery == "queue"
+                                {
+                                    srx_proto::ThreadQueueMode::Queue
+                                } else {
+                                    srx_proto::ThreadQueueMode::Steer
+                                };
+                                (mode, p.trim())
+                            })
+                        })
                         .filter(|(_, p)| !p.is_empty())
                     {
                         if let Some(tid) = app.active_thread_id.clone() {
@@ -2343,9 +2354,13 @@ pub fn dispatch_submitted_line(
                 }
             }
             SlashCommandResult::ConnectCmd(_) => {
+                let eff_port = app
+                    .settings_model
+                    .control_plane_port
+                    .saturating_add(app.settings_model.control_plane_port_offset);
                 app.push_chat_line(&format!(
-                    "[connect] bind=127.0.0.1:{} pending_devices={} | Run 'srx connect --qr' and approve via 'srx pair approve <id>'.",
-                    app.settings_model.control_plane_port, app.pending_device_approvals
+                    "[connect] bind=127.0.0.1:{eff_port} pending_devices={} | Run 'srx connect --qr' and approve via 'srx pair approve <id>'.",
+                    app.pending_device_approvals
                 ));
             }
             SlashCommandResult::ScheduleCmd(arg) =>

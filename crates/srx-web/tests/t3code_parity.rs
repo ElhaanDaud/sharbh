@@ -353,6 +353,25 @@ fn t3code_web_operator_html_forms_round_trip_live_srxd() {
     assert!(body.contains("Default Env: local"));
     assert!(body.contains("Prompt Mode: queue"));
     assert!(body.contains("PR Base: develop"));
+    assert!(body.contains("<option value=\"codex\" selected>codex</option>"));
+    assert!(body.contains("<option value=\"local\" selected>local</option>"));
+    assert!(body.contains("<option value=\"queue\" selected>queue</option>"));
+
+    // 6b. Create a thread using env_mode=local via HTML POST form.
+    let h = spawn_one_shot(Arc::clone(&server));
+    let (st, body) = send_http(
+        addr,
+        "POST",
+        "/workspace/daemon/thread/create",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &format!(
+            "session_token={tok_enc}&title=Local+Env+Thread&provider=codex&model=default&env_mode=local"
+        ),
+    );
+    let _ = h.join();
+    assert_eq!(st, 200);
+    assert!(body.contains("Local Env Thread"));
+    assert!(body.contains("env=Local"));
 
     // 7. Archive thread.
     let h = spawn_one_shot(Arc::clone(&server));

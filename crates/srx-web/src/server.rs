@@ -5507,6 +5507,10 @@ fn dispatch(
                 .get("model")
                 .cloned()
                 .unwrap_or_else(|| "default".to_owned());
+            let env_mode = form
+                .get("env_mode")
+                .and_then(|raw| ThreadEnvMode::parse_slug(raw))
+                .unwrap_or(ThreadEnvMode::Worktree);
             let notice = match cfg.state_dir.as_deref() {
                 Some(sd) => match create_daemon_thread(
                     sd,
@@ -5514,7 +5518,7 @@ fn dispatch(
                         title,
                         provider,
                         model,
-                        env_mode: ThreadEnvMode::Worktree,
+                        env_mode,
                         worktree_id: None,
                         branch: None,
                     },
