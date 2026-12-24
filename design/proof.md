@@ -410,6 +410,7 @@ All outcomes below are required post-implementation acceptance criteria (`< 5,00
    * `srx audit verify-bundle /tmp/srx-proof-check/audit.dsse.json --verifying-key-hex <pk>` — exits `0` intact and exits non-zero after flipping `1` byte inside the base64 payload.
 3. **Workspace gates and three-OS matrix:**
    * `cargo xtask docs check && cargo xtask track check && cargo xtask validate` — exits `0`.
+   * `cargo xtask release readiness --version 0.1.0-alpha.1` runs `cargo xtask bench proof --json` after workspace tests and blocks release preparation on any containment failure.
    * `build-linux-x64` reports `Strict` (Landlock ABI `>= 4`) or `BestEffort` (`< 4`); `build-macos` reports `seatbelt` / `BestEffort`; `build-windows-x64` reports `job_object` / `BestEffort`; `release assemble` succeeds if macOS or Windows skip.
 
 ---

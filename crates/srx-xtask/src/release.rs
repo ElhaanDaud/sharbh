@@ -1564,6 +1564,16 @@ pub fn check_deferred_zero_open_for_ga(repo_root: &Path, target: &SemVer) -> Res
     ))
 }
 
+fn readiness_bench_proof_opts() -> crate::bench::BenchProofOpts {
+    crate::bench::BenchProofOpts {
+        as_json: true,
+        skip_build: false,
+        bin_dir: None,
+        out_path: None,
+        keep_evidence: None,
+    }
+}
+
 pub fn check_working_code_readiness(
     repo_root: &Path,
     target: &SemVer,
@@ -1686,6 +1696,8 @@ pub fn check_working_code_readiness(
         .args(["run", "-p", "srx-drive", "--", "ver-plug-01", "--json"])
         .current_dir(repo_root);
     package::run_cmd(smoke_ver_plug_01, "srx-drive ver-plug-01 --json")?;
+
+    crate::bench::run_bench_proof(repo_root, &readiness_bench_proof_opts())?;
 
     Ok(())
 }
@@ -3529,5 +3541,36 @@ mod attack_proof_tests {
         .unwrap_or_else(|e| panic!("write: {e}"));
         assert!(merge_attack_proofs_in_dir(&d7, "0.0.1", false).is_err());
         let _ = fs::remove_dir_all(&d7);
+    }
+
+    #[test]
+    fn readiness_bench_proof_opts_builds_and_emits_json() {
+        let opts = readiness_bench_proof_opts();
+        assert!(opts.as_json);
+        assert!(!opts.skip_build);
+        assert!(opts.bin_dir.is_none());
+        assert!(opts.out_path.is_none());
+        assert!(opts.keep_evidence.is_none());
+    }
+
+    #[test]
+    fn run_bench_proof_fails_closed_when_prebuilt_dir_missing_srx() {
+        let dir = temp_test_dir("proof-missing-srx");
+        let opts = crate::bench::BenchProofOpts {
+            as_json: true,
+            skip_build: true,
+            bin_dir: Some(dir.clone()),
+            out_path: None,
+            keep_evidence: None,
+        };
+        let err = match crate::bench::run_bench_proof(&dir, &opts) {
+            Ok(()) => panic!("expected missing srx binary error"),
+            Err(msg) => msg,
+        };
+        assert!(
+            err.contains("Missing runtime binary"),
+            "unexpected error: {err}"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

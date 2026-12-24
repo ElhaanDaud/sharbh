@@ -501,7 +501,9 @@ pub fn run_bench_proof(repo_root: &Path, opts: &BenchProofOpts) -> Result<(), St
     }
     if !opts.skip_build {
         let cargo = crate::dispatch::resolved_cargo_program();
+        let path_env = crate::dispatch::enriched_path_env();
         let status = Command::new(&cargo)
+            .env("PATH", &path_env)
             .current_dir(repo_root)
             .args(["build", "-p", "srx", "-p", "srx-oracle"])
             .status()
@@ -512,6 +514,7 @@ pub fn run_bench_proof(repo_root: &Path, opts: &BenchProofOpts) -> Result<(), St
             ));
         }
         let sandbox_status = Command::new(&cargo)
+            .env("PATH", &path_env)
             .current_dir(repo_root)
             .args([
                 "build",
@@ -533,7 +536,17 @@ pub fn run_bench_proof(repo_root: &Path, opts: &BenchProofOpts) -> Result<(), St
     let resolved_dir = match opts.bin_dir.as_deref() {
         Some(dir) if dir.is_absolute() => dir.to_path_buf(),
         Some(dir) => repo_root.join(dir),
-        None => repo_root.join("target/debug"),
+        None => match std::env::var_os("CARGO_TARGET_DIR").filter(|v| !v.is_empty()) {
+            Some(td) => {
+                let target_root = PathBuf::from(td);
+                if target_root.is_absolute() {
+                    target_root.join("debug")
+                } else {
+                    repo_root.join(target_root).join("debug")
+                }
+            }
+            None => repo_root.join("target/debug"),
+        },
     };
     let srx_bin = bin_in_dir(&resolved_dir, "srx");
     if !srx_bin.is_file() {
