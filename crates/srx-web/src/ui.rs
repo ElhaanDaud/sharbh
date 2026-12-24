@@ -3792,6 +3792,24 @@ pub fn render_opencode_hub_live(
         if items.is_empty() {
             items.push_str("<p class=\"badge\">No matching timeline messages.</p>");
         }
+        let mut inbox_html = String::new();
+        for pending in detail.inbox.iter().filter(|i| !i.consumed) {
+            let cancel_btn = if is_operator {
+                format!(
+                    "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/inbox/cancel\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{}\"><input type=\"hidden\" name=\"inbox_id\" value=\"{}\"><button class=\"btn\" type=\"submit\">Cancel</button></form>",
+                    html_escape(&detail.session.session_id),
+                    pending.inbox_id,
+                )
+            } else {
+                String::new()
+            };
+            inbox_html.push_str(&format!(
+                "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">pending #{} [{}]</span><span class=\"plan-title\">{}</span></span>{cancel_btn}</div>",
+                pending.inbox_id,
+                html_escape(&pending.mode),
+                html_escape(&pending.payload_json),
+            ));
+        }
         format!(
             "<div class=\"card card-spacer\"><h3>Active Timeline: <code>{}</code></h3>\
 <form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/chat/select\">\
@@ -3799,7 +3817,7 @@ pub fn render_opencode_hub_live(
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <input type=\"hidden\" name=\"session_id\" value=\"{}\">\
 <input type=\"text\" name=\"q\" value=\"{}\" placeholder=\"Find in timeline...\">\
-<button class=\"btn\" type=\"submit\">Filter</button></form>{items}</div>",
+<button class=\"btn\" type=\"submit\">Filter</button></form>{inbox_html}{items}</div>",
             html_escape(&detail.session.session_id),
             html_escape(&detail.session.session_id),
             html_escape(timeline_query),
@@ -3884,6 +3902,22 @@ pub fn render_opencode_hub_live(
 <input type=\"text\" name=\"prompt\" placeholder=\"Read-only /btw question\" required>\
 <button class=\"btn\" type=\"submit\">Ask /btw</button>\
 </div>\
+</form>\
+<form method=\"post\" action=\"/workspace/daemon/chat/move\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"btn-row\">\
+<input type=\"text\" name=\"session_id\" value=\"{default_sid_esc}\" placeholder=\"session-id\" required>\
+<input type=\"text\" name=\"target_repo_id\" placeholder=\"Target repo ID\" required>\
+<button class=\"btn\" type=\"submit\">Move Session</button>\
+</div>\
+</form>\
+<form method=\"post\" action=\"/workspace/daemon/chat/import\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<label class=\"field-lbl\" for=\"oc_import\">Import Sanitized Snapshot (JSON)</label>\
+<input id=\"oc_import\" type=\"text\" name=\"snapshot_json\" placeholder=\"Sanitized export JSON (&lt;= 256 KiB)\" required>\
+<div class=\"btn-row\"><button class=\"btn\" type=\"submit\">Import Sanitized Snapshot</button></div>\
 </form>\
 </div>\
 <div class=\"card\">\

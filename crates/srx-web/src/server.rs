@@ -5,19 +5,20 @@ use crate::daemon::{
     apply_daemon_learn, approve_daemon_pair, approve_daemon_plugin, archive_daemon_thread,
     auth_daemon_provider, browser_daemon_act, browser_daemon_add_to_chat, browser_daemon_logs,
     browser_daemon_navigate, browser_daemon_open, browser_daemon_snapshot, call_daemon_mcp_tool,
-    commit_daemon_worktree, compact_daemon_chat, create_daemon_chat_session, create_daemon_pair,
-    create_daemon_run, create_daemon_schedule, create_daemon_thread,
-    create_daemon_thread_checkpoint, create_daemon_worktree, decide_daemon_approval,
-    delete_daemon_chat, delete_daemon_schedule, disable_daemon_plugin, dispatch_daemon_work,
-    draft_daemon_learn, draft_daemon_worktree_pr, enable_daemon_plugin, explain_daemon_plugin,
-    export_daemon_chat, fetch_daemon_usage, fetch_daemon_worktree_diff, fork_daemon_session,
-    get_daemon_chat_session, get_daemon_plan_item, get_daemon_settings, grant_daemon_mcp_tool,
-    handoff_daemon_thread, interrupt_daemon_chat, kill_daemon_session, kill_daemon_subagent,
-    list_daemon_chat_sessions, list_daemon_customizations, list_daemon_diff_comments,
-    list_daemon_gates, list_daemon_machines, list_daemon_marketplace_shards, list_daemon_pairs,
-    list_daemon_plan_items, list_daemon_plugin_slots, list_daemon_plugins, list_daemon_schedules,
-    list_daemon_subagents, list_daemon_thread_checkpoints, list_daemon_thread_queue,
-    list_daemon_threads, manage_daemon_machine, message_daemon_subagent, mutate_daemon_plan,
+    cancel_daemon_chat_inbox, commit_daemon_worktree, compact_daemon_chat,
+    create_daemon_chat_session, create_daemon_pair, create_daemon_run, create_daemon_schedule,
+    create_daemon_thread, create_daemon_thread_checkpoint, create_daemon_worktree,
+    decide_daemon_approval, delete_daemon_chat, delete_daemon_schedule, disable_daemon_plugin,
+    dispatch_daemon_work, draft_daemon_learn, draft_daemon_worktree_pr, enable_daemon_plugin,
+    explain_daemon_plugin, export_daemon_chat, fetch_daemon_usage, fetch_daemon_worktree_diff,
+    fork_daemon_session, get_daemon_chat_session, get_daemon_plan_item, get_daemon_settings,
+    grant_daemon_mcp_tool, handoff_daemon_thread, import_daemon_chat, interrupt_daemon_chat,
+    kill_daemon_session, kill_daemon_subagent, list_daemon_chat_sessions,
+    list_daemon_customizations, list_daemon_diff_comments, list_daemon_gates, list_daemon_machines,
+    list_daemon_marketplace_shards, list_daemon_pairs, list_daemon_plan_items,
+    list_daemon_plugin_slots, list_daemon_plugins, list_daemon_schedules, list_daemon_subagents,
+    list_daemon_thread_checkpoints, list_daemon_thread_queue, list_daemon_threads,
+    manage_daemon_machine, message_daemon_subagent, move_daemon_chat, mutate_daemon_plan,
     push_daemon_thread_queue, push_daemon_worktree, query_daemon_mcp_grants,
     query_daemon_mcp_status, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
     remove_daemon_plugin, remove_daemon_worktree, resolve_daemon_gate, revert_daemon_chat,
@@ -59,21 +60,21 @@ use srx_policy::{
 use srx_proto::{
     ActionRisk, AgentMode, AntigravitySettingsUpdateReq, ApprovalDecideReq, AutonomyMode,
     BrowserActReq, BrowserAddToChatReq, BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq,
-    BrowserSnapshotReq, ChatCompactReq, ChatPromptReq, ChatRevertReq, ChatSessionCreateReq,
-    ChatSessionIdReq, DiffCommentAddReq, DiffCommentListReq, EgressTier, GateResolveReq,
-    InboxDeliveryMode, LearnApplyReq, LearnDraftReq, LoopConfigDto, LoopStartRequest,
-    MachineManageReq, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq,
-    PairApproveReq, PairCreateReq, PairRevokeReq, PairingTicket, PeerRole, PinSyncAction,
-    PinSyncReq, PlanMutationOp, RevertPhaseDto, RunCreateReq, RunUpdateReq, SandboxTier,
-    ScheduleCreateReq, ScheduleIdReq, ScheduleToggleReq, SessionForkReq, SessionId, SessionKillReq,
-    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentKillReq,
-    SubagentMessageReq, SubagentSpawnReq, SurfaceKind, SwarmEventSubscribeRequest,
-    ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq,
-    ThreadCheckpointRevertReq, ThreadCreateReq, ThreadEnvMode, ThreadHandoffReq,
-    ThreadQueueListReq, ThreadQueuePushReq, ThreadSwitchModelReq, TrustRank, WorkDispatchManifest,
-    WorkDispatchRequest, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCommitReq,
-    WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreePrDraftReq, WorktreePushReq,
-    WorktreeRemoveReq,
+    BrowserSnapshotReq, ChatCompactReq, ChatInboxCancelReq, ChatPromptReq, ChatRevertReq,
+    ChatSessionCreateReq, ChatSessionExportResp, ChatSessionIdReq, ChatSessionMoveReq,
+    DiffCommentAddReq, DiffCommentListReq, EgressTier, GateResolveReq, InboxDeliveryMode,
+    LearnApplyReq, LearnDraftReq, LoopConfigDto, LoopStartRequest, MachineManageReq, McpCallReq,
+    McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq, PairApproveReq, PairCreateReq,
+    PairRevokeReq, PairingTicket, PeerRole, PinSyncAction, PinSyncReq, PlanMutationOp,
+    RevertPhaseDto, RunCreateReq, RunUpdateReq, SandboxTier, ScheduleCreateReq, ScheduleIdReq,
+    ScheduleToggleReq, SessionForkReq, SessionId, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionSpawnReq, SessionWriteReq, SubagentKillReq, SubagentMessageReq, SubagentSpawnReq,
+    SurfaceKind, SwarmEventSubscribeRequest, ThreadArchiveReq, ThreadCheckpointCreateReq,
+    ThreadCheckpointListReq, ThreadCheckpointRevertReq, ThreadCreateReq, ThreadEnvMode,
+    ThreadHandoffReq, ThreadQueueListReq, ThreadQueuePushReq, ThreadSwitchModelReq, TrustRank,
+    WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec, WorktreeCardState,
+    WorktreeCardUpdateReq, WorktreeCommitReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
+    WorktreePrDraftReq, WorktreePushReq, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -9214,6 +9215,9 @@ fn dispatch(
         | ("POST", "/workspace/daemon/chat/interrupt")
         | ("POST", "/workspace/daemon/chat/delete")
         | ("POST", "/workspace/daemon/chat/export")
+        | ("POST", "/workspace/daemon/chat/move")
+        | ("POST", "/workspace/daemon/chat/import")
+        | ("POST", "/workspace/daemon/chat/inbox/cancel")
         | ("POST", "/workspace/daemon/pins/sync")
         | ("POST", "/workspace/daemon/diff-comments/add")
         | ("POST", "/workspace/daemon/machines/manage")
@@ -9448,6 +9452,80 @@ fn dispatch(
                                 ),
                             ),
                             Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/chat/move" => {
+                        let session_id = form.get("session_id").cloned().unwrap_or_default();
+                        let target_repo_id = form
+                            .get("target_repo_id")
+                            .cloned()
+                            .unwrap_or_default()
+                            .trim()
+                            .to_owned();
+                        if target_repo_id.is_empty() {
+                            ("alert-bad", "target_repo_id cannot be empty.".to_owned())
+                        } else {
+                            match move_daemon_chat(
+                                sd,
+                                &ChatSessionMoveReq {
+                                    session_id: session_id.clone(),
+                                    target_repo_id: target_repo_id.clone(),
+                                },
+                            ) {
+                                Ok(moved) => (
+                                    "alert-ok",
+                                    format!(
+                                        "Moved session {session_id} to {target_repo_id} (moved={moved})."
+                                    ),
+                                ),
+                                Err(e) => ("alert-bad", e.to_string()),
+                            }
+                        }
+                    }
+                    "/workspace/daemon/chat/import" => {
+                        const MAX_WEB_IMPORT_BYTES: usize = 256 * 1024;
+                        let raw_json = form.get("snapshot_json").cloned().unwrap_or_default();
+                        if raw_json.len() > MAX_WEB_IMPORT_BYTES {
+                            (
+                                "alert-bad",
+                                "Snapshot exceeds 256 KiB import limit.".to_owned(),
+                            )
+                        } else {
+                            match serde_json::from_str::<ChatSessionExportResp>(&raw_json) {
+                                Ok(snapshot) => match import_daemon_chat(sd, &snapshot) {
+                                    Ok(rec) => (
+                                        "alert-ok",
+                                        format!(
+                                            "Imported session {} (repo={}).",
+                                            rec.session_id, rec.repo_id
+                                        ),
+                                    ),
+                                    Err(e) => ("alert-bad", e.to_string()),
+                                },
+                                Err(e) => ("alert-bad", format!("Invalid snapshot JSON: {e}")),
+                            }
+                        }
+                    }
+                    "/workspace/daemon/chat/inbox/cancel" => {
+                        let session_id = form.get("session_id").cloned().unwrap_or_default();
+                        let inbox_id_raw = form.get("inbox_id").cloned().unwrap_or_default();
+                        match inbox_id_raw.trim().parse::<i64>() {
+                            Ok(inbox_id) => match cancel_daemon_chat_inbox(
+                                sd,
+                                &ChatInboxCancelReq {
+                                    session_id: session_id.clone(),
+                                    inbox_id,
+                                },
+                            ) {
+                                Ok(cancelled) => (
+                                    "alert-ok",
+                                    format!(
+                                        "Cancelled inbox item {inbox_id} for {session_id} (cancelled={cancelled})."
+                                    ),
+                                ),
+                                Err(e) => ("alert-bad", e.to_string()),
+                            },
+                            Err(_) => ("alert-bad", "inbox_id must be an integer.".to_owned()),
                         }
                     }
                     "/workspace/daemon/subagents/spawn" => {

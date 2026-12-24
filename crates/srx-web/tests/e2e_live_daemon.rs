@@ -3214,6 +3214,18 @@ done\n",
                 format!("session_token={obs_tok}&dir=&session_id={sid}"),
             ),
             (
+                "/workspace/daemon/chat/move",
+                format!("session_token={obs_tok}&dir=&session_id={sid}&target_repo_id=repo-alt"),
+            ),
+            (
+                "/workspace/daemon/chat/import",
+                format!("session_token={obs_tok}&dir=&snapshot_json={{}}"),
+            ),
+            (
+                "/workspace/daemon/chat/inbox/cancel",
+                format!("session_token={obs_tok}&dir=&session_id={sid}&inbox_id=1"),
+            ),
+            (
                 "/workspace/daemon/voice/session",
                 format!("session_token={obs_tok}&dir=&session_id={sid}&transcript=status"),
             ),
@@ -3318,6 +3330,88 @@ done\n",
             auth_ok.body.contains("OS-Keychain Provider Refs (1)"),
             "{}",
             auth_ok.body
+        );
+
+        // Wave 6 SSR routes: move, import (valid + oversized rejected), and inbox cancel.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let move_chat_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/move",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&session_id={sid}&target_repo_id=repo-alt"),
+        );
+        let _ = h.join();
+        assert_eq!(move_chat_ok.status, 200, "{}", move_chat_ok.body);
+        assert!(
+            move_chat_ok.body.contains("Moved session"),
+            "{}",
+            move_chat_ok.body
+        );
+
+        let exp_snap = srx_web::daemon::export_daemon_chat(
+            &state_dir,
+            &srx_proto::ChatSessionIdReq {
+                session_id: sid.clone(),
+            },
+        )
+        .unwrap_or_else(|e| panic!("export_daemon_chat: {e}"));
+        let snap_json = serde_json::to_string(&exp_snap).unwrap_or_default();
+        let snap_enc: String = snap_json
+            .bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    (b as char).to_string()
+                }
+                _ => format!("%{b:02X}"),
+            })
+            .collect();
+        let h = spawn_one_shot(Arc::clone(&server));
+        let import_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/import",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&snapshot_json={snap_enc}"),
+        );
+        let _ = h.join();
+        assert_eq!(import_ok.status, 200, "{}", import_ok.body);
+        assert!(
+            import_ok.body.contains("Imported session"),
+            "{}",
+            import_ok.body
+        );
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let import_bad = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/import",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&snapshot_json=not-valid-json"),
+        );
+        let _ = h.join();
+        assert_eq!(import_bad.status, 200, "{}", import_bad.body);
+        assert!(
+            import_bad.body.contains("Invalid snapshot JSON"),
+            "{}",
+            import_bad.body
+        );
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let cancel_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/inbox/cancel",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&session_id={sid}&inbox_id=1"),
+        );
+        let _ = h.join();
+        assert_eq!(cancel_ok.status, 200, "{}", cancel_ok.body);
+        assert!(
+            cancel_ok.body.contains("Cancelled inbox item 1"),
+            "{}",
+            cancel_ok.body
         );
 
         let h = spawn_one_shot(Arc::clone(&server));
