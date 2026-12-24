@@ -3221,23 +3221,32 @@ pub fn update_root_cargo_toml(text: &str, new_version: &str) -> Result<String, S
 
 pub fn update_standalone_cargo_toml(text: &str, new_version: &str) -> Result<String, String> {
     let mut out = Vec::new();
-    let mut in_package = false;
+    let mut section = "";
     let mut updated = false;
 
     for line in text.lines() {
         let trimmed = line.trim();
         if trimmed.starts_with('[') && trimmed.ends_with(']') {
-            in_package = trimmed == "[package]";
+            section = trimmed;
             out.push(line.to_owned());
             continue;
         }
-        if in_package
+        if section == "[package]"
             && !updated
             && let Some((k, _)) = trimmed.split_once('=')
             && k.trim() == "version"
         {
             out.push(format!("version = \"{new_version}\""));
             updated = true;
+            continue;
+        }
+        if matches!(
+            section,
+            "[dependencies]" | "[dev-dependencies]" | "[build-dependencies]"
+        ) && trimmed.contains("path = \"../srx-")
+            && trimmed.contains("version = \"")
+        {
+            out.push(replace_inline_version(line, new_version));
             continue;
         }
         out.push(line.to_owned());
