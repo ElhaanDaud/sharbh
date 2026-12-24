@@ -280,3 +280,56 @@ fn srx_mobile_cdylib_exports_only_the_eight_frozen_symbols() {
         "srx-mobile C-ABI exports drifted from the frozen 8-symbol contract"
     );
 }
+
+#[test]
+fn native_ui_wires_plugin_lifecycle_and_tv_kiosk_guard() {
+    let root = repo_root();
+    let store_swift =
+        std::fs::read_to_string(root.join("app/apple/Sources/SrxMobileKit/Store.swift"))
+            .unwrap_or_else(|e| panic!("read Store.swift: {e}"));
+    let screens_swift =
+        std::fs::read_to_string(root.join("app/apple/Sources/SrxMobileUI/Screens.swift"))
+            .unwrap_or_else(|e| panic!("read Screens.swift: {e}"));
+    let sharbh_kt = std::fs::read_to_string(
+        root.join("app/android/app/src/main/kotlin/dev/sharbh/app/ui/SharbhApp.kt"),
+    )
+    .unwrap_or_else(|e| panic!("read SharbhApp.kt: {e}"));
+
+    for token in [
+        "listPlugins",
+        "listPluginSlots",
+        "enablePlugin",
+        "disablePlugin",
+        "revokePlugin",
+        "removePlugin",
+    ] {
+        assert!(
+            store_swift.contains(token),
+            "Store.swift missing plugin symbol {token}"
+        );
+    }
+    for token in [
+        "store.plugins",
+        "store.pluginsSafeMode",
+        "!store.client.tvKiosk",
+    ] {
+        assert!(
+            screens_swift.contains(token),
+            "Screens.swift missing plugin UI guard/symbol {token}"
+        );
+    }
+    for token in [
+        "client.listPlugins()",
+        "client.listPluginSlots()",
+        "client.enablePlugin",
+        "client.disablePlugin",
+        "client.revokePlugin",
+        "client.removePlugin",
+        "!client.tvKiosk",
+    ] {
+        assert!(
+            sharbh_kt.contains(token),
+            "SharbhApp.kt missing plugin UI guard/symbol {token}"
+        );
+    }
+}

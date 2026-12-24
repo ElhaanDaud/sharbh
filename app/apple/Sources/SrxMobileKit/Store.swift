@@ -50,6 +50,9 @@ public final class SharbhStore: ObservableObject {
     @Published public var subagents: [SubagentItem] = []
     @Published public var schedules: [ScheduleItem] = []
     @Published public var customizations: CustomizationList = CustomizationList()
+    @Published public var pluginsSafeMode: Bool = false
+    @Published public var plugins: [PluginSummary] = []
+    @Published public var pluginSlots: [PluginUiSlotSummary] = []
     @Published public var lastLearnDraft: LearnDraft?
     @Published public var browserSnapshot: BrowserSnapshot?
     @Published public var usageSummary: UsageSummary?
@@ -602,9 +605,50 @@ public final class SharbhStore: ObservableObject {
         if let sa = try? await client.listSubagents() { subagents = sa }
         if let sc = try? await client.listSchedules() { schedules = sc }
         if let c = try? await client.listCustomizations() { customizations = c }
+        if let pl = try? await client.listPlugins() {
+            pluginsSafeMode = pl.safeMode
+            plugins = pl.plugins
+        }
+        if let sl = try? await client.listPluginSlots() { pluginSlots = sl.slots }
         if let s = try? await client.getAntigravitySettings() {
             antigravitySettings = s
             syncT3Settings(from: s)
+        }
+    }
+
+    public func enablePlugin(id: String) async {
+        do {
+            _ = try await client.enablePlugin(id: id)
+            await refreshAde()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func disablePlugin(id: String) async {
+        do {
+            _ = try await client.disablePlugin(id: id)
+            await refreshAde()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func revokePlugin(id: String, reason: String = "mobile-revoke") async {
+        do {
+            _ = try await client.revokePlugin(id: id, reason: reason)
+            await refreshAde()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func removePlugin(id: String) async {
+        do {
+            _ = try await client.removePlugin(id: id)
+            await refreshAde()
+        } catch {
+            lastErrorMessage = error.localizedDescription
         }
     }
 

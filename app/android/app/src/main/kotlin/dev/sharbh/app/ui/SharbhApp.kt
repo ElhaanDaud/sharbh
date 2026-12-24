@@ -56,6 +56,8 @@ import dev.sharbh.app.net.PendingApprovalRecord
 import dev.sharbh.app.net.PlanDetailResp
 import dev.sharbh.app.net.PlanGraphResp
 import dev.sharbh.app.net.PlanListItem
+import dev.sharbh.app.net.PluginSummary
+import dev.sharbh.app.net.PluginUiSlotSummary
 import dev.sharbh.app.net.RunRecord
 import dev.sharbh.app.net.SwarmEventRecord
 import dev.sharbh.app.net.WorktreeDiffResp
@@ -2235,6 +2237,15 @@ private fun AdeScreen(
     var urlInput by remember { mutableStateOf("https://example.com") }
     var subagents by remember { mutableStateOf(emptyList<SubagentItem>()) }
     var schedules by remember { mutableStateOf(emptyList<ScheduleItem>()) }
+    var pluginsSafeMode by remember { mutableStateOf(false) }
+    var plugins by remember { mutableStateOf(emptyList<PluginSummary>()) }
+    var pluginSlots by remember { mutableStateOf(emptyList<PluginUiSlotSummary>()) }
+    fun refreshPlugins() {
+        val pl = client.listPlugins()
+        pluginsSafeMode = pl.safeMode
+        plugins = pl.plugins
+        pluginSlots = client.listPluginSlots().slots
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2248,7 +2259,8 @@ private fun AdeScreen(
                         runCatching {
                             subagents = client.listSubagents()
                             schedules = client.listSchedules()
-                            "Loaded ${subagents.size} subagent(s), ${schedules.size} schedule(s)."
+                            refreshPlugins()
+                            "Loaded ${subagents.size} subagent(s), ${schedules.size} schedule(s), ${plugins.size} plugin(s)."
                         }.onSuccess { status = it }.onFailure { status = it.message ?: "sync failed" }
                     }) { Text("Refresh ADE") }
                 }
@@ -2274,6 +2286,89 @@ private fun AdeScreen(
                     subagents.forEach { Text("${it.role} [${it.typeName}] (${it.state})", style = MaterialTheme.typography.bodySmall) }
                     Text("Schedules (${schedules.size})", style = MaterialTheme.typography.titleMedium)
                     schedules.forEach { Text("${it.cronExpr}: ${it.promptText}", style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val heading = if (pluginsSafeMode) {
+                        "Plugins (${plugins.size}) · SAFE MODE"
+                    } else {
+                        "Plugins (${plugins.size})"
+                    }
+                    Text(heading, style = MaterialTheme.typography.titleMedium)
+                    if (plugins.isEmpty()) {
+                        Text("No plugins installed.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        plugins.forEach { plugin ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "${plugin.pluginId} [${plugin.state}] (${plugin.licenseSpdx}, CRL: ${plugin.crlState})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                if (!client.tvKiosk) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (plugin.state == "Active") {
+                                            OutlinedButton(onClick = {
+                                                runCatching {
+                                                    client.disablePlugin(plugin.pluginId)
+                                                    refreshPlugins()
+                                                }.onFailure { status = it.message ?: "disable failed" }
+                                            }) { Text("Disable") }
+                                            OutlinedButton(onClick = {
+                                                runCatching {
+                                                    client.revokePlugin(plugin.pluginId, "android-revoke")
+                                                    refreshPlugins()
+                                                }.onFailure { status = it.message ?: "revoke failed" }
+                                            }) { Text("Revoke") }
+                                            OutlinedButton(onClick = {
+                                                runCatching {
+                                                    client.removePlugin(plugin.pluginId)
+                                                    refreshPlugins()
+                                                }.onFailure { status = it.message ?: "remove failed" }
+                                            }) { Text("Remove") }
+                                        } else if (plugin.state == "Revoked" || plugin.state == "Quarantined") {
+                                            OutlinedButton(onClick = {
+                                                runCatching {
+                                                    client.removePlugin(plugin.pluginId)
+                                                    refreshPlugins()
+                                                }.onFailure { status = it.message ?: "remove failed" }
+                                            }) { Text("Remove") }
+                                        } else {
+                                            if (!pluginsSafeMode) {
+                                                OutlinedButton(onClick = {
+                                                    runCatching {
+                                                        client.enablePlugin(plugin.pluginId)
+                                                        refreshPlugins()
+                                                    }.onFailure { status = it.message ?: "enable failed" }
+                                                }) { Text("Enable") }
+                                            }
+                                            OutlinedButton(onClick = {
+                                                runCatching {
+                                                    client.revokePlugin(plugin.pluginId, "android-revoke")
+                                                    refreshPlugins()
+                                                }.onFailure { status = it.message ?: "revoke failed" }
+                                            }) { Text("Revoke") }
+                                            OutlinedButton(onClick = {
+                                                runCatching {
+                                                    client.removePlugin(plugin.pluginId)
+                                                    refreshPlugins()
+                                                }.onFailure { status = it.message ?: "remove failed" }
+                                            }) { Text("Remove") }
+                                        }
+                                    }
+                                } else {
+                                    Text("TV kiosk mode is read-only.", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    if (pluginSlots.isNotEmpty()) {
+                        pluginSlots.forEach { slot ->
+                            Text("${slot.pluginId}: ${slot.title}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }

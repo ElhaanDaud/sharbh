@@ -1460,6 +1460,58 @@ struct AdeScreen: View {
                         Text("Rules: \(store.customizations.rules.count) · Skills: \(store.customizations.skills.count) · Plugins: \(store.customizations.plugins.count)")
                         Text("Hooks: \(store.customizations.hooks.count) · Sidecars: \(store.customizations.sidecars.count) · MCP: \(store.customizations.mcpServers.count)")
                     }
+                    Section(store.pluginsSafeMode ? "Plugins (\(store.plugins.count)) · SAFE MODE" : "Plugins (\(store.plugins.count))") {
+                        if store.plugins.isEmpty {
+                            Text("No plugins installed.").font(.caption)
+                        } else {
+                            ForEach(store.plugins) { plugin in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(plugin.pluginId).font(.subheadline.monospaced())
+                                    Text("\(plugin.state) · \(plugin.licenseSpdx) · CRL: \(plugin.crlState)")
+                                        .font(.caption)
+                                    if !store.client.tvKiosk {
+                                        HStack(spacing: 8) {
+                                            if plugin.state == "Active" {
+                                                Button("Disable") {
+                                                    Task { await store.disablePlugin(id: plugin.pluginId) }
+                                                }
+                                                Button("Revoke") {
+                                                    Task { await store.revokePlugin(id: plugin.pluginId) }
+                                                }
+                                                Button("Remove") {
+                                                    Task { await store.removePlugin(id: plugin.pluginId) }
+                                                }
+                                            } else if plugin.state == "Revoked" || plugin.state == "Quarantined" {
+                                                Button("Remove") {
+                                                    Task { await store.removePlugin(id: plugin.pluginId) }
+                                                }
+                                            } else {
+                                                if !store.pluginsSafeMode {
+                                                    Button("Enable") {
+                                                        Task { await store.enablePlugin(id: plugin.pluginId) }
+                                                    }
+                                                }
+                                                Button("Revoke") {
+                                                    Task { await store.revokePlugin(id: plugin.pluginId) }
+                                                }
+                                                Button("Remove") {
+                                                    Task { await store.removePlugin(id: plugin.pluginId) }
+                                                }
+                                            }
+                                        }
+                                        .buttonStyle(.bordered)
+                                    } else {
+                                        Text("TV kiosk mode is read-only").font(.caption2)
+                                    }
+                                }
+                            }
+                        }
+                        if !store.pluginSlots.isEmpty {
+                            ForEach(store.pluginSlots) { slot in
+                                Text("\(slot.pluginId): \(slot.title)").font(.caption.monospaced())
+                            }
+                        }
+                    }
                     if !store.client.tvKiosk {
                         Section("/learn Draft") {
                             TextField("Slug", text: $learnSlug)
