@@ -713,6 +713,51 @@ pub fn cmd_learn(action: LearnAction) -> Result<(), String> {
     }
 }
 
+/// Arguments for `srx settings set`.
+#[derive(Debug, clap::Args)]
+pub struct SettingsSetArgs {
+    #[arg(long)]
+    state_dir: Option<PathBuf>,
+    #[arg(long)]
+    preset: Option<String>,
+    #[arg(long)]
+    sandbox: Option<bool>,
+    #[arg(long)]
+    file_access: Option<String>,
+    #[arg(long)]
+    internet_access: Option<String>,
+    #[arg(long)]
+    model: Option<String>,
+    #[arg(long)]
+    thinking: Option<String>,
+    #[arg(long = "browser-allow")]
+    browser_allow: Vec<String>,
+    #[arg(long)]
+    thread_provider: Option<String>,
+    #[arg(long)]
+    thread_env: Option<String>,
+    #[arg(long)]
+    prompt_delivery: Option<String>,
+    #[arg(long)]
+    auto_checkpoint: Option<bool>,
+    #[arg(long)]
+    pr_base: Option<String>,
+    #[arg(long)]
+    control_plane_port: Option<u16>,
+    #[arg(long)]
+    control_plane_port_offset: Option<u16>,
+    #[arg(long)]
+    t3_untrusted_hooks_blocked: Option<bool>,
+    #[arg(long)]
+    require_device_approval: Option<bool>,
+    #[arg(long)]
+    byo_quota_telemetry: Option<bool>,
+    #[arg(long)]
+    project_scoped: bool,
+    #[arg(long)]
+    json: bool,
+}
+
 /// Subcommands for `srx settings`.
 #[derive(Debug, Subcommand)]
 pub enum SettingsAction {
@@ -724,28 +769,7 @@ pub enum SettingsAction {
         json: bool,
     },
     /// Update persisted Antigravity ADE settings in srxd.
-    Set {
-        #[arg(long)]
-        state_dir: Option<PathBuf>,
-        #[arg(long)]
-        preset: Option<String>,
-        #[arg(long)]
-        sandbox: Option<bool>,
-        #[arg(long)]
-        file_access: Option<String>,
-        #[arg(long)]
-        internet_access: Option<String>,
-        #[arg(long)]
-        model: Option<String>,
-        #[arg(long)]
-        thinking: Option<String>,
-        #[arg(long = "browser-allow")]
-        browser_allow: Vec<String>,
-        #[arg(long)]
-        project_scoped: bool,
-        #[arg(long)]
-        json: bool,
-    },
+    Set(Box<SettingsSetArgs>),
     /// Show the 14-category OpenCode settings and 16 slash-command parity catalog.
     Catalog {
         #[arg(long)]
@@ -767,30 +791,48 @@ pub fn cmd_settings(action: SettingsAction) -> Result<(), String> {
                 );
             } else {
                 println!(
-                    "model={} thinking={} preset={} sandbox={} files={} internet={} browser_allow={}",
+                    "model={} thinking={} preset={} sandbox={} files={} internet={} browser_allow={} provider={} env={} delivery={} port={} hooks_blocked={} device_approval={}",
                     s.active_model,
                     s.thinking_level,
                     s.preset,
                     s.sandbox_enabled,
                     s.non_workspace_file_access,
                     s.internet_access,
-                    s.browser_allowlist.len()
+                    s.browser_allowlist.len(),
+                    s.default_thread_provider,
+                    s.default_thread_env_mode,
+                    s.default_prompt_delivery,
+                    s.control_plane_port
+                        .saturating_add(s.control_plane_port_offset),
+                    s.t3_untrusted_hooks_blocked,
+                    s.require_approval_for_new_devices
                 );
             }
             Ok(())
         }
-        SettingsAction::Set {
-            state_dir,
-            preset,
-            sandbox,
-            file_access,
-            internet_access,
-            model,
-            thinking,
-            browser_allow,
-            project_scoped,
-            json,
-        } => {
+        SettingsAction::Set(args) => {
+            let SettingsSetArgs {
+                state_dir,
+                preset,
+                sandbox,
+                file_access,
+                internet_access,
+                model,
+                thinking,
+                browser_allow,
+                thread_provider,
+                thread_env,
+                prompt_delivery,
+                auto_checkpoint,
+                pr_base,
+                control_plane_port,
+                control_plane_port_offset,
+                t3_untrusted_hooks_blocked,
+                require_device_approval,
+                byo_quota_telemetry,
+                project_scoped,
+                json,
+            } = *args;
             let dir = resolve_state_dir(state_dir);
             let req = AntigravitySettingsUpdateReq {
                 active_model: model,
@@ -800,6 +842,16 @@ pub fn cmd_settings(action: SettingsAction) -> Result<(), String> {
                 non_workspace_file_access: file_access,
                 internet_access,
                 browser_allowlist: (!browser_allow.is_empty()).then_some(browser_allow),
+                default_thread_provider: thread_provider,
+                default_thread_env_mode: thread_env,
+                default_prompt_delivery: prompt_delivery,
+                auto_checkpoint_per_turn: auto_checkpoint,
+                default_pr_base_branch: pr_base,
+                control_plane_port,
+                control_plane_port_offset,
+                t3_untrusted_hooks_blocked,
+                require_approval_for_new_devices: require_device_approval,
+                show_byo_quota_telemetry: byo_quota_telemetry,
                 project_scoped,
                 trusted_workspace: !project_scoped,
                 ..AntigravitySettingsUpdateReq::default()
@@ -813,13 +865,20 @@ pub fn cmd_settings(action: SettingsAction) -> Result<(), String> {
                 );
             } else {
                 println!(
-                    "Updated settings: model={} thinking={} preset={} sandbox={} files={} internet={}",
+                    "Updated settings: model={} thinking={} preset={} sandbox={} files={} internet={} provider={} env={} delivery={} port={} hooks_blocked={} device_approval={}",
                     s.active_model,
                     s.thinking_level,
                     s.preset,
                     s.sandbox_enabled,
                     s.non_workspace_file_access,
-                    s.internet_access
+                    s.internet_access,
+                    s.default_thread_provider,
+                    s.default_thread_env_mode,
+                    s.default_prompt_delivery,
+                    s.control_plane_port
+                        .saturating_add(s.control_plane_port_offset),
+                    s.t3_untrusted_hooks_blocked,
+                    s.require_approval_for_new_devices
                 );
             }
             Ok(())

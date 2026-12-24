@@ -1272,6 +1272,12 @@ struct SettingsScreen: View {
                     Text("Pending device approvals: \(store.pendingDeviceApprovalCount)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if !store.client.tvKiosk {
+                        Button("Save T3 Settings") {
+                            Task { await store.saveT3Settings() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
                 }
 
                 Section("Security, Push & Voice") {

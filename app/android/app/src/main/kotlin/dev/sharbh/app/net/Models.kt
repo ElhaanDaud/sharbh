@@ -1088,6 +1088,16 @@ data class AntigravitySettings(
     val notificationsEnabled: Boolean = true,
     val keepAwake: Boolean = false,
     val browserAllowlist: List<String> = emptyList(),
+    val defaultThreadProvider: String = "claude",
+    val defaultThreadEnvMode: String = "worktree",
+    val defaultPromptDelivery: String = "steer",
+    val autoCheckpointPerTurn: Boolean = true,
+    val defaultPrBaseBranch: String = "main",
+    val controlPlanePort: Int = 3773,
+    val controlPlanePortOffset: Int = 0,
+    val t3UntrustedHooksBlocked: Boolean = true,
+    val requireApprovalForNewDevices: Boolean = true,
+    val showByoQuotaTelemetry: Boolean = true,
 ) {
     companion object {
         private fun presetRank(p: String): Int = when (p) {
@@ -1117,6 +1127,16 @@ data class AntigravitySettings(
                 notificationsEnabled = json.optBoolean("notifications_enabled", true),
                 keepAwake = json.optBoolean("keep_awake", false),
                 browserAllowlist = allow,
+                defaultThreadProvider = json.optString("default_thread_provider", "claude"),
+                defaultThreadEnvMode = json.optString("default_thread_env_mode", "worktree"),
+                defaultPromptDelivery = json.optString("default_prompt_delivery", "steer"),
+                autoCheckpointPerTurn = json.optBoolean("auto_checkpoint_per_turn", true),
+                defaultPrBaseBranch = json.optString("default_pr_base_branch", "main"),
+                controlPlanePort = json.optInt("control_plane_port", 3773),
+                controlPlanePortOffset = json.optInt("control_plane_port_offset", 0),
+                t3UntrustedHooksBlocked = json.optBoolean("t3_untrusted_hooks_blocked", true),
+                requireApprovalForNewDevices = json.optBoolean("require_approval_for_new_devices", true),
+                showByoQuotaTelemetry = json.optBoolean("show_byo_quota_telemetry", true),
             )
         }
     }
@@ -1132,6 +1152,13 @@ data class AntigravitySettings(
             internetAccess = if (accessRank(incoming.internetAccess) >= accessRank(internetAccess)) incoming.internetAccess else internetAccess,
             notificationsEnabled = incoming.notificationsEnabled,
             keepAwake = incoming.keepAwake,
+            defaultThreadProvider = incoming.defaultThreadProvider,
+            defaultThreadEnvMode = incoming.defaultThreadEnvMode,
+            defaultPromptDelivery = incoming.defaultPromptDelivery,
+            autoCheckpointPerTurn = incoming.autoCheckpointPerTurn,
+            defaultPrBaseBranch = incoming.defaultPrBaseBranch,
+            t3UntrustedHooksBlocked = t3UntrustedHooksBlocked || incoming.t3UntrustedHooksBlocked,
+            requireApprovalForNewDevices = requireApprovalForNewDevices || incoming.requireApprovalForNewDevices,
         )
     }
 }

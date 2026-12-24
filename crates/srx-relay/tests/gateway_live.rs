@@ -1123,6 +1123,18 @@ mod unix_gateway_tests {
                                 expires_ns: i64::MAX / 2,
                             })
                             .unwrap_or_default(),
+                            srx_proto::CMD_SETTINGS_GET | srx_proto::CMD_SETTINGS_UPDATE => {
+                                serde_json::to_vec(&srx_proto::AntigravitySettingsDto {
+                                    default_thread_provider: "codex".to_owned(),
+                                    default_thread_env_mode: "local".to_owned(),
+                                    default_prompt_delivery: "queue".to_owned(),
+                                    control_plane_port: 3773,
+                                    require_approval_for_new_devices: true,
+                                    t3_untrusted_hooks_blocked: true,
+                                    ..srx_proto::AntigravitySettingsDto::default()
+                                })
+                                .unwrap_or_default()
+                            }
                             _ => b"[]".to_vec(),
                         };
                         let resp_env = RpcEnvelope {
@@ -1213,6 +1225,12 @@ mod unix_gateway_tests {
                 "/api/v1/pairs/approve",
                 r#"{"device_id":"dev-2","approve":true,"actor":"test"}"#,
             ),
+            ("GET", "/api/v1/settings/antigravity", ""),
+            (
+                "POST",
+                "/api/v1/settings/antigravity",
+                r#"{"default_thread_provider":"codex","default_thread_env_mode":"local","default_prompt_delivery":"queue","require_approval_for_new_devices":true}"#,
+            ),
         ];
 
         for (method, path, body) in calls {
@@ -1231,6 +1249,17 @@ mod unix_gateway_tests {
                 resp.starts_with("HTTP/1.1 200 OK"),
                 "expected 200 OK for {method} {path}, got: {resp}"
             );
+            if path == "/api/v1/settings/antigravity" {
+                assert!(
+                    resp.contains(r#""default_thread_provider":"codex""#),
+                    "{resp}"
+                );
+                assert!(
+                    resp.contains(r#""require_approval_for_new_devices":true"#),
+                    "{resp}"
+                );
+                assert!(resp.contains(r#""control_plane_port":3773"#), "{resp}");
+            }
         }
 
         shutdown.notify_waiters();

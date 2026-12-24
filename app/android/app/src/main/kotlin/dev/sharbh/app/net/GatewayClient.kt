@@ -775,6 +775,16 @@ class GatewayClient(
                         .put("internet_access", settings.internetAccess)
                         .put("notifications_enabled", settings.notificationsEnabled)
                         .put("keep_awake", settings.keepAwake)
+                        .put("default_thread_provider", settings.defaultThreadProvider)
+                        .put("default_thread_env_mode", settings.defaultThreadEnvMode)
+                        .put("default_prompt_delivery", settings.defaultPromptDelivery)
+                        .put("auto_checkpoint_per_turn", settings.autoCheckpointPerTurn)
+                        .put("default_pr_base_branch", settings.defaultPrBaseBranch)
+                        .put("control_plane_port", settings.controlPlanePort)
+                        .put("control_plane_port_offset", settings.controlPlanePortOffset)
+                        .put("t3_untrusted_hooks_blocked", settings.t3UntrustedHooksBlocked)
+                        .put("require_approval_for_new_devices", settings.requireApprovalForNewDevices)
+                        .put("show_byo_quota_telemetry", settings.showByoQuotaTelemetry)
                         .put("project_scoped", projectScoped)
                         .put("trusted_workspace", !projectScoped),
                 ),

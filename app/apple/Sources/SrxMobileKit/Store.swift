@@ -550,15 +550,39 @@ public final class SharbhStore: ObservableObject {
         if let sa = try? await client.listSubagents() { subagents = sa }
         if let sc = try? await client.listSchedules() { schedules = sc }
         if let c = try? await client.listCustomizations() { customizations = c }
-        if let s = try? await client.getAntigravitySettings() { antigravitySettings = s }
+        if let s = try? await client.getAntigravitySettings() {
+            antigravitySettings = s
+            syncT3Settings(from: s)
+        }
+    }
+
+    public func syncT3Settings(from s: AntigravitySettings) {
+        settings.defaultThreadProvider = s.defaultThreadProvider
+        settings.defaultThreadEnvMode = s.defaultThreadEnvMode
+        settings.defaultPromptDelivery = s.defaultPromptDelivery
+        settings.t3UntrustedHooksBlocked = s.t3UntrustedHooksBlocked
+        settings.requireApprovalForNewDevices = s.requireApprovalForNewDevices
+        settings.controlPlanePort = s.controlPlanePort
+    }
+
+    public func saveT3Settings() async {
+        antigravitySettings.defaultThreadProvider = settings.defaultThreadProvider
+        antigravitySettings.defaultThreadEnvMode = settings.defaultThreadEnvMode
+        antigravitySettings.defaultPromptDelivery = settings.defaultPromptDelivery
+        antigravitySettings.t3UntrustedHooksBlocked = settings.t3UntrustedHooksBlocked
+        antigravitySettings.requireApprovalForNewDevices = settings.requireApprovalForNewDevices
+        antigravitySettings.controlPlanePort = settings.controlPlanePort
+        await saveAntigravitySettings()
     }
 
     public func saveAntigravitySettings() async {
         do {
-            antigravitySettings = try await client.updateAntigravitySettings(
+            let updated = try await client.updateAntigravitySettings(
                 antigravitySettings,
                 projectScoped: antigravityProjectScoped
             )
+            antigravitySettings = updated
+            syncT3Settings(from: updated)
         } catch {
             lastErrorMessage = error.localizedDescription
         }

@@ -570,7 +570,41 @@ pub fn cmd_status(state_dir: Option<PathBuf>, json: bool) -> Result<(), String> 
         human.push('\n');
         human.push_str(&hint);
     }
+    if let Some(env_hint) = detect_legacy_t3code_env_hints() {
+        human.push('\n');
+        human.push_str(&env_hint);
+    }
     print_or_json(&val, json, &human)
+}
+
+fn detect_legacy_t3code_env_hints_from(
+    host: Option<&str>,
+    port: Option<&str>,
+    offset: Option<&str>,
+    instance: Option<&str>,
+) -> Option<String> {
+    let mut lines = Vec::new();
+    if host.is_some_and(|v| !v.trim().is_empty()) {
+        lines.push("Hint: T3CODE_HOST is ignored — set SRX_HOST (non-loopback requires --lan).");
+    }
+    if port.is_some_and(|v| !v.trim().is_empty()) {
+        lines.push("Hint: T3CODE_PORT is ignored — set SRX_PORT (default 3773).");
+    }
+    if offset.is_some_and(|v| !v.trim().is_empty()) {
+        lines.push("Hint: T3CODE_PORT_OFFSET is ignored — set SRX_PORT_OFFSET (0..=1000).");
+    }
+    if instance.is_some_and(|v| !v.trim().is_empty()) {
+        lines.push("Hint: T3CODE_DEV_INSTANCE is ignored — set SRX_INSTANCE.");
+    }
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+fn detect_legacy_t3code_env_hints() -> Option<String> {
+    let h = std::env::var("T3CODE_HOST").ok();
+    let p = std::env::var("T3CODE_PORT").ok();
+    let o = std::env::var("T3CODE_PORT_OFFSET").ok();
+    let i = std::env::var("T3CODE_DEV_INSTANCE").ok();
+    detect_legacy_t3code_env_hints_from(h.as_deref(), p.as_deref(), o.as_deref(), i.as_deref())
 }
 
 fn status_dx_hints(pending_approvals: usize, t3_json_detected: bool) -> Option<String> {
@@ -1226,6 +1260,19 @@ mod tests {
         let card = render_pairing_qr_card("dev-1", "123456");
         assert!(card.contains("+----------------+"));
         assert!(card.contains("sharbh://pair?id=dev-1&code=123456"));
+
+        assert!(detect_legacy_t3code_env_hints_from(None, None, None, None).is_none());
+        let env_hints = detect_legacy_t3code_env_hints_from(
+            Some("0.0.0.0"),
+            Some("3773"),
+            Some("10"),
+            Some("dev"),
+        )
+        .unwrap_or_default();
+        assert!(env_hints.contains("SRX_HOST"));
+        assert!(env_hints.contains("SRX_PORT"));
+        assert!(env_hints.contains("SRX_PORT_OFFSET"));
+        assert!(env_hints.contains("SRX_INSTANCE"));
     }
 
     #[test]

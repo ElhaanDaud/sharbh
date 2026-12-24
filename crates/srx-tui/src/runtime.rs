@@ -1379,17 +1379,25 @@ pub fn dispatch_submitted_line(
                 let mut parts = arg.splitn(2, ' ');
                 let (Some(key), Some(val)) = (parts.next(), parts.next().map(str::trim)) else {
                     app.push_chat_line(
-                        "[settings] usage: /settings set <preset|sandbox|files|internet|model|thinking> <value>",
+                        "[settings] usage: /settings set <preset|sandbox|files|internet|model|thinking|thread_provider|thread_env|prompt_delivery|auto_checkpoint|pr_base|port|port_offset|hooks_blocked|device_approval|byo_quota> <value>",
                     );
                     return TuiLoopAction::Continue;
                 };
                 let mut req = srx_proto::AntigravitySettingsUpdateReq::default();
+                let parse_bool = |name: &str, v: &str| {
+                    v.parse::<bool>()
+                        .map_err(|_| format!("[settings] {name} must be true or false."))
+                };
+                let parse_u16 = |name: &str, v: &str| {
+                    v.parse::<u16>()
+                        .map_err(|_| format!("[settings] {name} must be an integer."))
+                };
                 match key {
                     "preset" => req.preset = Some(val.to_owned()),
-                    "sandbox" => match val.parse::<bool>() {
+                    "sandbox" => match parse_bool("sandbox", val) {
                         Ok(b) => req.sandbox_enabled = Some(b),
-                        Err(_) => {
-                            app.push_chat_line("[settings] sandbox must be true or false.");
+                        Err(msg) => {
+                            app.push_chat_line(&msg);
                             return TuiLoopAction::Continue;
                         }
                     },
@@ -1397,6 +1405,52 @@ pub fn dispatch_submitted_line(
                     "internet" => req.internet_access = Some(val.to_owned()),
                     "model" => req.active_model = Some(val.to_owned()),
                     "thinking" => req.thinking_level = Some(val.to_owned()),
+                    "thread_provider" => req.default_thread_provider = Some(val.to_owned()),
+                    "thread_env" => req.default_thread_env_mode = Some(val.to_owned()),
+                    "prompt_delivery" => req.default_prompt_delivery = Some(val.to_owned()),
+                    "auto_checkpoint" => match parse_bool("auto_checkpoint", val) {
+                        Ok(b) => req.auto_checkpoint_per_turn = Some(b),
+                        Err(msg) => {
+                            app.push_chat_line(&msg);
+                            return TuiLoopAction::Continue;
+                        }
+                    },
+                    "pr_base" => req.default_pr_base_branch = Some(val.to_owned()),
+                    "port" => match parse_u16("port", val) {
+                        Ok(p) => req.control_plane_port = Some(p),
+                        Err(msg) => {
+                            app.push_chat_line(&msg);
+                            return TuiLoopAction::Continue;
+                        }
+                    },
+                    "port_offset" => match parse_u16("port_offset", val) {
+                        Ok(p) => req.control_plane_port_offset = Some(p),
+                        Err(msg) => {
+                            app.push_chat_line(&msg);
+                            return TuiLoopAction::Continue;
+                        }
+                    },
+                    "hooks_blocked" => match parse_bool("hooks_blocked", val) {
+                        Ok(b) => req.t3_untrusted_hooks_blocked = Some(b),
+                        Err(msg) => {
+                            app.push_chat_line(&msg);
+                            return TuiLoopAction::Continue;
+                        }
+                    },
+                    "device_approval" => match parse_bool("device_approval", val) {
+                        Ok(b) => req.require_approval_for_new_devices = Some(b),
+                        Err(msg) => {
+                            app.push_chat_line(&msg);
+                            return TuiLoopAction::Continue;
+                        }
+                    },
+                    "byo_quota" => match parse_bool("byo_quota", val) {
+                        Ok(b) => req.show_byo_quota_telemetry = Some(b),
+                        Err(msg) => {
+                            app.push_chat_line(&msg);
+                            return TuiLoopAction::Continue;
+                        }
+                    },
                     other => {
                         app.push_chat_line(&format!("[settings] unknown key '{other}'."));
                         return TuiLoopAction::Continue;
@@ -1405,10 +1459,37 @@ pub fn dispatch_submitted_line(
                 #[cfg(unix)]
                 if let Some(b) = bridge {
                     match b.settings_update(&req) {
-                        Ok(s) => app.push_chat_line(&format!(
-                            "[settings] saved model={} thinking={} preset={} sandbox={}",
-                            s.active_model, s.thinking_level, s.preset, s.sandbox_enabled
-                        )),
+                        Ok(s) => {
+                            app.settings_model.default_thread_provider =
+                                s.default_thread_provider.clone();
+                            app.settings_model.default_thread_env_mode =
+                                s.default_thread_env_mode.clone();
+                            app.settings_model.default_prompt_delivery =
+                                s.default_prompt_delivery.clone();
+                            app.settings_model.auto_checkpoint_per_turn =
+                                s.auto_checkpoint_per_turn;
+                            app.settings_model.default_pr_base_branch =
+                                s.default_pr_base_branch.clone();
+                            app.settings_model.control_plane_port = s.control_plane_port;
+                            app.settings_model.control_plane_port_offset =
+                                s.control_plane_port_offset;
+                            app.settings_model.t3_untrusted_hooks_blocked =
+                                s.t3_untrusted_hooks_blocked;
+                            app.settings_model.require_approval_for_new_devices =
+                                s.require_approval_for_new_devices;
+                            app.settings_model.show_byo_quota_telemetry =
+                                s.show_byo_quota_telemetry;
+                            app.push_chat_line(&format!(
+                                "[settings] saved model={} thinking={} preset={} sandbox={} provider={} env={} delivery={}",
+                                s.active_model,
+                                s.thinking_level,
+                                s.preset,
+                                s.sandbox_enabled,
+                                s.default_thread_provider,
+                                s.default_thread_env_mode,
+                                s.default_prompt_delivery
+                            ));
+                        }
                         Err(e) => app.push_chat_line(&format!("[settings] {e}")),
                     }
                 } else {

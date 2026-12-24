@@ -1741,6 +1741,14 @@ fn t3code_slash_commands_and_settings_overlay_render_cleanly() {
         SlashCommandResult::ConnectCmd(String::new())
     );
     assert_eq!(
+        app.handle_slash_command("/settings set thread_provider codex", ctx.clone()),
+        SlashCommandResult::SettingsSetCmd("thread_provider codex".to_owned())
+    );
+    assert_eq!(
+        app.handle_slash_command("/settings set device_approval true", ctx.clone()),
+        SlashCommandResult::SettingsSetCmd("device_approval true".to_owned())
+    );
+    assert_eq!(
         app.handle_slash_command("/help", ctx),
         SlashCommandResult::ShowHelp
     );

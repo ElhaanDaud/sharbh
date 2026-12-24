@@ -1170,6 +1170,16 @@ public struct AntigravitySettings: Codable, Equatable, Sendable {
     public var notificationsEnabled: Bool
     public var keepAwake: Bool
     public var browserAllowlist: [String]
+    public var defaultThreadProvider: String
+    public var defaultThreadEnvMode: String
+    public var defaultPromptDelivery: String
+    public var autoCheckpointPerTurn: Bool
+    public var defaultPrBaseBranch: String
+    public var controlPlanePort: Int
+    public var controlPlanePortOffset: Int
+    public var t3UntrustedHooksBlocked: Bool
+    public var requireApprovalForNewDevices: Bool
+    public var showByoQuotaTelemetry: Bool
 
     enum CodingKeys: String, CodingKey {
         case preset
@@ -1181,6 +1191,16 @@ public struct AntigravitySettings: Codable, Equatable, Sendable {
         case notificationsEnabled = "notifications_enabled"
         case keepAwake = "keep_awake"
         case browserAllowlist = "browser_allowlist"
+        case defaultThreadProvider = "default_thread_provider"
+        case defaultThreadEnvMode = "default_thread_env_mode"
+        case defaultPromptDelivery = "default_prompt_delivery"
+        case autoCheckpointPerTurn = "auto_checkpoint_per_turn"
+        case defaultPrBaseBranch = "default_pr_base_branch"
+        case controlPlanePort = "control_plane_port"
+        case controlPlanePortOffset = "control_plane_port_offset"
+        case t3UntrustedHooksBlocked = "t3_untrusted_hooks_blocked"
+        case requireApprovalForNewDevices = "require_approval_for_new_devices"
+        case showByoQuotaTelemetry = "show_byo_quota_telemetry"
     }
 
     public init(
@@ -1192,7 +1212,17 @@ public struct AntigravitySettings: Codable, Equatable, Sendable {
         internetAccess: String = "ask",
         notificationsEnabled: Bool = true,
         keepAwake: Bool = false,
-        browserAllowlist: [String] = []
+        browserAllowlist: [String] = [],
+        defaultThreadProvider: String = "claude",
+        defaultThreadEnvMode: String = "worktree",
+        defaultPromptDelivery: String = "steer",
+        autoCheckpointPerTurn: Bool = true,
+        defaultPrBaseBranch: String = "main",
+        controlPlanePort: Int = 3773,
+        controlPlanePortOffset: Int = 0,
+        t3UntrustedHooksBlocked: Bool = true,
+        requireApprovalForNewDevices: Bool = true,
+        showByoQuotaTelemetry: Bool = true
     ) {
         self.activeModel = activeModel
         self.thinkingLevel = thinkingLevel
@@ -1203,6 +1233,39 @@ public struct AntigravitySettings: Codable, Equatable, Sendable {
         self.notificationsEnabled = notificationsEnabled
         self.keepAwake = keepAwake
         self.browserAllowlist = browserAllowlist
+        self.defaultThreadProvider = defaultThreadProvider
+        self.defaultThreadEnvMode = defaultThreadEnvMode
+        self.defaultPromptDelivery = defaultPromptDelivery
+        self.autoCheckpointPerTurn = autoCheckpointPerTurn
+        self.defaultPrBaseBranch = defaultPrBaseBranch
+        self.controlPlanePort = controlPlanePort
+        self.controlPlanePortOffset = controlPlanePortOffset
+        self.t3UntrustedHooksBlocked = t3UntrustedHooksBlocked
+        self.requireApprovalForNewDevices = requireApprovalForNewDevices
+        self.showByoQuotaTelemetry = showByoQuotaTelemetry
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        activeModel = try c.decodeIfPresent(String.self, forKey: .activeModel) ?? "local-default"
+        thinkingLevel = try c.decodeIfPresent(String.self, forKey: .thinkingLevel) ?? "high"
+        preset = try c.decodeIfPresent(String.self, forKey: .preset) ?? "request_review"
+        sandboxEnabled = try c.decodeIfPresent(Bool.self, forKey: .sandboxEnabled) ?? true
+        nonWorkspaceFileAccess = try c.decodeIfPresent(String.self, forKey: .nonWorkspaceFileAccess) ?? "ask"
+        internetAccess = try c.decodeIfPresent(String.self, forKey: .internetAccess) ?? "ask"
+        notificationsEnabled = try c.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? true
+        keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? false
+        browserAllowlist = try c.decodeIfPresent([String].self, forKey: .browserAllowlist) ?? []
+        defaultThreadProvider = try c.decodeIfPresent(String.self, forKey: .defaultThreadProvider) ?? "claude"
+        defaultThreadEnvMode = try c.decodeIfPresent(String.self, forKey: .defaultThreadEnvMode) ?? "worktree"
+        defaultPromptDelivery = try c.decodeIfPresent(String.self, forKey: .defaultPromptDelivery) ?? "steer"
+        autoCheckpointPerTurn = try c.decodeIfPresent(Bool.self, forKey: .autoCheckpointPerTurn) ?? true
+        defaultPrBaseBranch = try c.decodeIfPresent(String.self, forKey: .defaultPrBaseBranch) ?? "main"
+        controlPlanePort = try c.decodeIfPresent(Int.self, forKey: .controlPlanePort) ?? 3773
+        controlPlanePortOffset = try c.decodeIfPresent(Int.self, forKey: .controlPlanePortOffset) ?? 0
+        t3UntrustedHooksBlocked = try c.decodeIfPresent(Bool.self, forKey: .t3UntrustedHooksBlocked) ?? true
+        requireApprovalForNewDevices = try c.decodeIfPresent(Bool.self, forKey: .requireApprovalForNewDevices) ?? true
+        showByoQuotaTelemetry = try c.decodeIfPresent(Bool.self, forKey: .showByoQuotaTelemetry) ?? true
     }
 }
 

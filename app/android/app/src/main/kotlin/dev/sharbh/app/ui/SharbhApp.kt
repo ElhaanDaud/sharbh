@@ -2062,6 +2062,35 @@ private fun SettingsScreen(
                             onCheckedChange = { onSettingsChange(settings.copy(t3UntrustedHooksBlocked = it)) },
                         )
                     }
+                    if (!client.tvKiosk) {
+                        Button(onClick = {
+                            val req = AntigravitySettings(
+                                defaultThreadProvider = settings.defaultThreadProvider,
+                                defaultThreadEnvMode = settings.defaultThreadEnvMode,
+                                defaultPromptDelivery = settings.defaultPromptDelivery,
+                                controlPlanePort = settings.controlPlanePort,
+                                t3UntrustedHooksBlocked = settings.t3UntrustedHooksBlocked,
+                                requireApprovalForNewDevices = settings.requireApprovalForNewDevices,
+                            )
+                            Thread {
+                                val res = runCatching { client.updateAntigravitySettings(req) }
+                                mainHandler.post {
+                                    res.onSuccess { saved ->
+                                        onSettingsChange(
+                                            settings.copy(
+                                                defaultThreadProvider = saved.defaultThreadProvider,
+                                                defaultThreadEnvMode = saved.defaultThreadEnvMode,
+                                                defaultPromptDelivery = saved.defaultPromptDelivery,
+                                                controlPlanePort = saved.controlPlanePort,
+                                                t3UntrustedHooksBlocked = saved.t3UntrustedHooksBlocked,
+                                                requireApprovalForNewDevices = saved.requireApprovalForNewDevices,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }.start()
+                        }) { Text("Save T3 Settings") }
+                    }
                 }
             }
         }
