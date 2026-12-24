@@ -14,8 +14,8 @@ use srx_proto::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::fs::{self, File};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -38,6 +38,15 @@ pub const MESH_HEARTBEAT_TTL_MS: u64 = 15_000;
 
 /// Modeled `SelfHostedIrohRelay` egress cost in USD per GiB for user warnings.
 pub const RELAY_EGRESS_COST_USD_PER_GB: f64 = 0.09;
+
+/// Incremental read chunk cap so untrusted frame headers cannot trigger immediate OOM allocation.
+const FRAME_READ_CHUNK_BYTES: usize = 64 * 1024;
+
+/// Maximum serialized `PipelineStagePlan` JSON accepted in `StageInit`.
+const MAX_TENSOR_STAGE_INIT_BYTES: usize = MAX_SPEC_DRAFT_FRAME_BYTES;
+
+/// Maximum size of persisted `<data_dir>/mesh-relay-usage.json`.
+const MAX_RELAY_USAGE_FILE_BYTES: u64 = 64 * 1024;
 
 /// Single framed message on the `sharbh/mesh/1` ALPN.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,21 +171,37 @@ pub async fn write_mesh_frame(send: &mut SendStream, frame: &MeshFrame) -> Resul
         .map_err(|e| CollabError::Transport(format!("write mesh frame: {e}")))
 }
 
+async fn read_exact_chunked(
+    recv: &mut RecvStream,
+    payload_len: usize,
+    label: &str,
+) -> Result<Vec<u8>, CollabError> {
+    if payload_len == 0 {
+        return Ok(Vec::new());
+    }
+    let first_cap = payload_len.min(FRAME_READ_CHUNK_BYTES);
+    let mut payload = Vec::with_capacity(first_cap);
+    let mut chunk = vec![0u8; first_cap];
+    while payload.len() < payload_len {
+        let need = (payload_len - payload.len()).min(chunk.len());
+        recv.read_exact(&mut chunk[..need])
+            .await
+            .map_err(|e| CollabError::Transport(format!("read {label} payload: {e}")))?;
+        payload.extend_from_slice(&chunk[..need]);
+    }
+    Ok(payload)
+}
+
 /// Reads one framed `sharbh/mesh/1` message from an `iroh` QUIC [`RecvStream`].
 ///
-/// Validates header magic, version, kind, and payload cap before allocating payload memory.
+/// Validates header magic, version, kind, and payload cap and reads incrementally in bounded chunks.
 pub async fn read_mesh_frame(recv: &mut RecvStream) -> Result<MeshFrame, CollabError> {
     let mut header = [0u8; MESH_HEADER_LEN];
     recv.read_exact(&mut header)
         .await
         .map_err(|e| CollabError::Transport(format!("read mesh header: {e}")))?;
     let (kind, flags, payload_len) = decode_header(&header)?;
-    let mut payload = vec![0u8; payload_len];
-    if payload_len > 0 {
-        recv.read_exact(&mut payload)
-            .await
-            .map_err(|e| CollabError::Transport(format!("read mesh payload: {e}")))?;
-    }
+    let payload = read_exact_chunked(recv, payload_len, "mesh").await?;
     Ok(MeshFrame {
         kind,
         flags,
@@ -295,14 +320,47 @@ impl RelayUsageLedger {
     pub fn load(&self, utc_day: &str) -> Result<RelayUsageRecord, CollabError> {
         validate_utc_day(utc_day)?;
         validate_clean_usage_path(&self.path)?;
-        if !self.path.exists() {
-            return Ok(RelayUsageRecord {
-                utc_day: utc_day.to_owned(),
-                bytes: 0,
-            });
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
         }
-        let raw = fs::read_to_string(&self.path)
+        let file = match opts.open(&self.path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(RelayUsageRecord {
+                    utc_day: utc_day.to_owned(),
+                    bytes: 0,
+                });
+            }
+            Err(e) => return Err(CollabError::Io(format!("open relay usage ledger: {e}"))),
+        };
+        let meta = file
+            .metadata()
+            .map_err(|e| CollabError::Io(format!("stat relay usage ledger: {e}")))?;
+        if !meta.file_type().is_file() {
+            return Err(CollabError::Io(
+                "relay usage ledger must be a regular non-symlink file".to_owned(),
+            ));
+        }
+        if meta.len() > MAX_RELAY_USAGE_FILE_BYTES {
+            return Err(CollabError::Io(format!(
+                "relay usage ledger exceeds {MAX_RELAY_USAGE_FILE_BYTES} bytes"
+            )));
+        }
+        let mut buf = Vec::new();
+        file.take(MAX_RELAY_USAGE_FILE_BYTES.saturating_add(1))
+            .read_to_end(&mut buf)
             .map_err(|e| CollabError::Io(format!("read relay usage ledger: {e}")))?;
+        if (buf.len() as u64) > MAX_RELAY_USAGE_FILE_BYTES {
+            return Err(CollabError::Io(format!(
+                "relay usage ledger exceeds {MAX_RELAY_USAGE_FILE_BYTES} bytes"
+            )));
+        }
+        let raw = String::from_utf8(buf)
+            .map_err(|e| CollabError::Storage(format!("relay usage ledger UTF-8: {e}")))?;
         let record: RelayUsageRecord = serde_json::from_str(&raw)
             .map_err(|e| CollabError::Storage(format!("parse relay usage ledger: {e}")))?;
         validate_utc_day(&record.utc_day)?;
@@ -314,22 +372,85 @@ impl RelayUsageLedger {
         if let Some(parent) = self.path.parent()
             && !parent.as_os_str().is_empty()
         {
+            if let Ok(pmeta) = fs::symlink_metadata(parent)
+                && (pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir())
+            {
+                return Err(CollabError::Io(
+                    "relay usage parent must be a regular non-symlink directory".to_owned(),
+                ));
+            }
             fs::create_dir_all(parent)
                 .map_err(|e| CollabError::Io(format!("create relay usage dir: {e}")))?;
         }
         let encoded = serde_json::to_vec(record)
             .map_err(|e| CollabError::Storage(format!("encode relay usage ledger: {e}")))?;
-        let tmp_path = self.path.with_extension("json.tmp");
-        validate_clean_usage_path(&tmp_path)?;
-        {
-            let mut file = File::create(&tmp_path)
-                .map_err(|e| CollabError::Io(format!("create temp relay usage file: {e}")))?;
-            file.write_all(&encoded)
-                .and_then(|()| file.sync_all())
-                .map_err(|e| CollabError::Io(format!("write temp relay usage file: {e}")))?;
+        let fname = self
+            .path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("mesh-relay-usage.json");
+        let pid = std::process::id();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let mut created = None;
+        for attempt in 0u32..16 {
+            let candidate = self
+                .path
+                .with_file_name(format!(".{fname}.{pid}.{nanos}.{attempt}.tmp"));
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600)
+                    .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+            }
+            match opts.open(&candidate) {
+                Ok(file) => {
+                    created = Some((candidate, file));
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => {
+                    return Err(CollabError::Io(format!(
+                        "create temp relay usage file: {e}"
+                    )));
+                }
+            }
         }
-        fs::rename(&tmp_path, &self.path)
-            .map_err(|e| CollabError::Io(format!("commit relay usage ledger: {e}")))?;
+        let Some((tmp_path, mut file)) = created else {
+            return Err(CollabError::Io(
+                "failed to allocate unique temp relay usage file".to_owned(),
+            ));
+        };
+        let meta = match file.metadata() {
+            Ok(m) => m,
+            Err(e) => {
+                let _ = fs::remove_file(&tmp_path);
+                return Err(CollabError::Io(format!("stat temp relay usage file: {e}")));
+            }
+        };
+        if !meta.file_type().is_file() {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(CollabError::Io(
+                "temp relay usage file must be a regular file".to_owned(),
+            ));
+        }
+        if let Err(e) = file.write_all(&encoded).and_then(|()| file.sync_all()) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(CollabError::Io(format!("write temp relay usage file: {e}")));
+        }
+        drop(file);
+        if let Err(e) = validate_clean_usage_path(&self.path) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(e);
+        }
+        if let Err(e) = fs::rename(&tmp_path, &self.path) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(CollabError::Io(format!("commit relay usage ledger: {e}")));
+        }
         Ok(())
     }
 
@@ -995,19 +1116,14 @@ pub async fn write_tensor_frame(
 
 /// Reads one framed `sharbh/tensor/1` message from an `iroh` QUIC [`RecvStream`].
 ///
-/// Validates header magic, version, kind, and payload cap before allocating payload memory.
+/// Validates header magic, version, kind, and payload cap and reads incrementally in bounded chunks.
 pub async fn read_tensor_frame(recv: &mut RecvStream) -> Result<TensorFrame, CollabError> {
     let mut header = [0u8; TENSOR_HEADER_LEN];
     recv.read_exact(&mut header)
         .await
         .map_err(|e| CollabError::Transport(format!("read tensor header: {e}")))?;
     let (kind, flags, payload_len) = decode_tensor_header(&header)?;
-    let mut payload = vec![0u8; payload_len];
-    if payload_len > 0 {
-        recv.read_exact(&mut payload)
-            .await
-            .map_err(|e| CollabError::Transport(format!("read tensor payload: {e}")))?;
-    }
+    let payload = read_exact_chunked(recv, payload_len, "tensor").await?;
     Ok(TensorFrame {
         kind,
         flags,
@@ -1028,15 +1144,32 @@ impl TensorFrameHandler for DefaultTensorFrameHandler {
     fn handle_frame(&self, _peer_id: [u8; 32], frame: TensorFrame) -> TensorFrame {
         match frame.kind {
             TensorFrameKind::StageInit => {
+                if frame.payload.len() > MAX_TENSOR_STAGE_INIT_BYTES {
+                    return TensorFrame {
+                        kind: TensorFrameKind::Abort,
+                        flags: 1,
+                        payload: br#"{"hold":"PolicyDenied"}"#.to_vec(),
+                    };
+                }
                 match serde_json::from_slice::<PipelineStagePlan>(&frame.payload) {
                     Ok(plan)
-                        if plan.start_layer < plan.end_layer
-                            && plan.stage_index < plan.stage_count =>
+                        if plan.stage_count > 0
+                            && plan.stage_index < plan.stage_count
+                            && plan.start_layer < plan.end_layer
+                            && plan.owns_embedding == (plan.stage_index == 0)
+                            && plan.owns_lm_head == (plan.stage_index + 1 == plan.stage_count) =>
                     {
-                        TensorFrame {
-                            kind: TensorFrameKind::StageInit,
-                            flags: 1,
-                            payload: frame.payload,
+                        match serde_json::to_vec(&plan) {
+                            Ok(canonical) => TensorFrame {
+                                kind: TensorFrameKind::StageInit,
+                                flags: 1,
+                                payload: canonical,
+                            },
+                            Err(_) => TensorFrame {
+                                kind: TensorFrameKind::Abort,
+                                flags: 1,
+                                payload: br#"{"hold":"PolicyDenied"}"#.to_vec(),
+                            },
                         }
                     }
                     _ => TensorFrame {
@@ -1118,6 +1251,107 @@ impl ProtocolHandler for TensorProtocolHandler {
             }
             let _ = send.finish();
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_tensor_handler_validates_stage_init_strictly() -> Result<(), String> {
+        let handler = DefaultTensorFrameHandler;
+        let peer = [0u8; 32];
+
+        // Oversize StageInit rejected.
+        let big = handler.handle_frame(
+            peer,
+            TensorFrame {
+                kind: TensorFrameKind::StageInit,
+                flags: 0,
+                payload: vec![b' '; MAX_TENSOR_STAGE_INIT_BYTES + 1],
+            },
+        );
+        assert_eq!(big.kind, TensorFrameKind::Abort);
+
+        // Invalid owns_embedding / owns_lm_head rejected.
+        let bad_plan = PipelineStagePlan {
+            stage_index: 0,
+            stage_count: 2,
+            start_layer: 0,
+            end_layer: 8,
+            owns_embedding: false,
+            owns_lm_head: true,
+        };
+        let bad_resp = handler.handle_frame(
+            peer,
+            TensorFrame {
+                kind: TensorFrameKind::StageInit,
+                flags: 0,
+                payload: serde_json::to_vec(&bad_plan).map_err(|e| e.to_string())?,
+            },
+        );
+        assert_eq!(bad_resp.kind, TensorFrameKind::Abort);
+
+        // Valid plan accepted and canonically re-serialized (whitespace stripped).
+        let good_raw = br#" { "stage_index": 0, "stage_count": 2, "start_layer": 0, "end_layer": 8, "owns_embedding": true, "owns_lm_head": false } "#;
+        let good_resp = handler.handle_frame(
+            peer,
+            TensorFrame {
+                kind: TensorFrameKind::StageInit,
+                flags: 0,
+                payload: good_raw.to_vec(),
+            },
+        );
+        assert_eq!(good_resp.kind, TensorFrameKind::StageInit);
+        assert_eq!(good_resp.flags, 1);
+        assert!(!good_resp.payload.starts_with(b" "));
+        Ok(())
+    }
+
+    #[test]
+    fn relay_usage_ledger_enforces_bounds_mode_and_symlink_guards()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let base = std::env::temp_dir().join(format!("srx-relay-ledger-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base)?;
+
+        let ledger = RelayUsageLedger::new(&base);
+        let rec = ledger.check_and_record(1024, "2026-12-24", false)?;
+        assert_eq!(rec.bytes, 1024);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(ledger.path())?.permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
+        let temps: Vec<_> = fs::read_dir(&base)?
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(temps.is_empty(), "leftover tmp files: {temps:?}");
+
+        // Oversize file rejected.
+        fs::write(
+            ledger.path(),
+            vec![b' '; (MAX_RELAY_USAGE_FILE_BYTES as usize) + 1],
+        )?;
+        assert!(ledger.load("2026-12-24").is_err());
+
+        #[cfg(unix)]
+        {
+            let target = base.join("outside.json");
+            fs::write(&target, r#"{"utc_day":"2026-12-24","bytes":1}"#)?;
+            let link = base.join("link.json");
+            std::os::unix::fs::symlink(&target, &link)?;
+            let sym_ledger = RelayUsageLedger::with_caps(link, 4096, 8192);
+            assert!(sym_ledger.load("2026-12-24").is_err());
+        }
+
+        let _ = fs::remove_dir_all(&base);
         Ok(())
     }
 }
