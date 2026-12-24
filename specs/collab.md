@@ -1013,3 +1013,5 @@ Desktop v1 hosts the persistent `srx-mesh` worker binary inside `crates/srx-coll
 | [`10.1109/taslp.2021.3129994`](https://doi.org/10.1109/taslp.2021.3129994) | `baseline` | [voice](../research/voice.md) | SoundStream sets a low-bitrate streaming neural codec baseline beside EnCodec for `srx-voice`. |
 | [`2605.31569v2`](https://arxiv.org/abs/2605.31569v2) | `adopt` | [crdt](../research/crdt.md) | Datalog CRDT semantics guide differential property tests for composite `Loro` schemas inside `CrdtStore`. |
 | [`2608.10741v1`](https://arxiv.org/abs/2608.10741v1) | `adopt` | [transport](../research/transport.md) | MoMQ metadata-driven multipath rules inform `srx-relay` routing over disjoint `iroh` paths. |
+| [`2109.10554v2`](https://arxiv.org/abs/2109.10554v2) | `threat` | [crdt](../research/crdt.md) | Bare CRDT convergence fails under Byzantine equivocation; enforce signed hash chains inside `CrdtStore`. |
+| [`10.14722/ndss.2019.23362`](https://doi.org/10.14722/ndss.2019.23362) | `threat` | [voice](../research/voice.md) | Black-box hidden voice attacks block using raw `srx-voice` transcripts for privileged approvals. |

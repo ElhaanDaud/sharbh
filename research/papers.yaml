@@ -25,6 +25,27 @@
   relation: adopt
   sharbh_components: "srx-agent, srx-sandbox"
   summary: PurpAgent Harness turns repository evidence into explicit security obligations that guide checks and repair inside the coding trajectory. Mutual supervised fine-tuning trains one 27B model for both builder and review roles.
+- id: 2612.26127v1
+  canonical_id: arxiv:2612.26127
+  channel: arxiv
+  title: "Delegation Is the Attack Surface: Indirect Prompt Injection as Forgery in Coding Agents"
+  authors:
+    - Yang Gao
+    - Wei Li
+  published: 2026-12-16
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2612.26127v1
+  pdf_url: https://arxiv.org/pdf/2612.26127v1
+  doi: null
+  domain: agents
+  subdomain: prompt-injection
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: "srx-agent, srx-policy, AgentPolicyGate"
+  summary: "This study holds injected text fixed and varies only user delegation scope in coding agents. Once users hand over an artifact such as a failing test or issue, indirect injection acts as a forgery that evades content-based checks."
 - id: 10.1145/3796507
   canonical_id: doi:10.1145/3796507
   channel: doi
@@ -2228,6 +2249,28 @@
   relation: validate
   sharbh_components: "srx-verify, Verus"
   summary: VeruSteer learns dynamic repair ordering across Verus compiler and solver diagnostics during Rust proof repair.
+- id: 2610.12649v1
+  canonical_id: arxiv:2610.12649
+  channel: arxiv
+  title: Quantifying SMT Solver Instability for Formal Verification
+  authors:
+    - Daniel Evans
+    - Rylie Hansen
+    - John Shorter
+  published: 2026-10-08
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2610.12649v1
+  pdf_url: https://arxiv.org/pdf/2610.12649v1
+  doi: null
+  domain: verification
+  subdomain: smt-instability
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: "srx-verify, srx-policy"
+  summary: This study measures SMT solver instability where semantically equivalent program permutations cause unpredictable timeouts. It models abnormal runtime variance with the coefficient of variation across three software domains.
 - id: 10.1145/3832239
   canonical_id: doi:10.1145/3832239
   channel: doi
@@ -3100,6 +3143,30 @@
   relation: adopt
   sharbh_components: srx-llm
   summary: This ACM GetMobile 2025 article presents activation-aware weight quantization to protect salient weights during on-device 4-bit LLM compression.
+- id: 2411.01076v4
+  canonical_id: arxiv:2411.01076
+  channel: arxiv
+  title: "When Speculation Spills Secrets: Side Channels via Speculative Decoding In LLMs"
+  authors:
+    - Jiankun Wei
+    - Abdulrahman Abdulrazzag
+    - Tianchen Zhang
+    - Adel Muursepp
+    - Gururaj Saileshwar
+  published: 2024-11-01
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CL
+  abs_url: https://arxiv.org/abs/2411.01076v4
+  pdf_url: https://arxiv.org/pdf/2411.01076v4
+  doi: null
+  domain: decoding
+  subdomain: side-channel
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: "srx-llm, srx-relay"
+  summary: This paper demonstrates a network and timing side channel in speculative LLM decoding. Per-iteration accepted token counts and packet sizes reveal user prompts and confidential datastore contents.
 - id: 2410.13344v1
   canonical_id: arxiv:2410.13344
   channel: arxiv
@@ -3663,6 +3730,28 @@
   relation: validate
   sharbh_components: "srx-collab, DeltaDB"
   summary: This PaPoC 2022 paper analyzes invariant-preserving merges and controlled forking for local-first applications.
+- id: 2109.10554v2
+  canonical_id: arxiv:2109.10554
+  channel: arxiv
+  title: On Conflict-Free Replicated Data Types and Equivocation in Byzantine Setups
+  authors:
+    - Florian Jacob
+    - Saskia Bayreuther
+    - Hannes Hartenstein
+  published: 2021-09-22
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.DC
+  abs_url: https://arxiv.org/abs/2109.10554v2
+  pdf_url: https://arxiv.org/pdf/2109.10554v2
+  doi: null
+  domain: crdt
+  subdomain: byzantine-equivocation
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: "srx-collab, DeltaDB, loro"
+  summary: This paper analyzes equivocation tolerance in CRDTs under Byzantine faults. Only a narrow subclass preserves strong eventual consistency without explicit equivocation detection or remediation.
 - id: 2006.10494v1
   canonical_id: arxiv:2006.10494
   channel: arxiv
@@ -4115,6 +4204,29 @@
   relation: counterpoint
   sharbh_components: srx-verify
   summary: Statistical maximum-coverage estimators for fuzz campaigns lack reliable ground-truth benchmarks and need invariance checks across sample sizes.
+- id: 2505.06177v2
+  canonical_id: arxiv:2505.06177
+  channel: arxiv
+  title: An Empirical Study of Fuzz Harness Degradation
+  authors:
+    - Philipp Görz
+    - Joschua Schilling
+    - Nicolai Bissantz
+    - Thorsten Holz
+  published: 2025-05-09
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2505.06177v2
+  pdf_url: https://arxiv.org/pdf/2505.06177v2
+  doi: 10.1145/3808172
+  domain: fuzzing
+  subdomain: harness-degradation
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: srx-verify
+  summary: "This empirical study examines continuous fuzzing harnesses across 510 OSS-Fuzz projects over time. Although aggregate coverage stays stable, individual unmaintained harnesses degrade and hide regression risks."
 - id: 10.1109/sp54263.2024.00137
   canonical_id: doi:10.1109/sp54263.2024.00137
   channel: doi
@@ -4464,6 +4576,27 @@
   relation: adopt
   sharbh_components: "srx-editor, srx-llm"
   summary: JetBrains researchers deploy auxiliary control models inside IDEs to decide when to invoke LLM code completion and which suggestions to show. The models cut wasted inference requests while they lift suggestion quality.
+- id: 2601.17548v1
+  canonical_id: arxiv:2601.17548
+  channel: arxiv
+  title: "Prompt Injection Attacks on Agentic Coding Assistants: A Systematic Analysis of Vulnerabilities in Skills, Tools, and Protocol Ecosystems"
+  authors:
+    - Narek Maloyan
+    - Dmitry Namiot
+  published: 2026-01-24
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2601.17548v1
+  pdf_url: https://arxiv.org/pdf/2601.17548v1
+  doi: null
+  domain: editor
+  subdomain: coding-assistant-security
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: "srx-ui, srx-mcp, srx-flow"
+  summary: "This Systematization of Knowledge analyzes prompt injection across IDE coding assistants, skill files, tools, and MCP ecosystems. It classifies 42 attack techniques and shows ad-hoc filters fail against adaptive attacks."
 - id: 2508.10074v2
   canonical_id: arxiv:2508.10074
   channel: arxiv
@@ -6296,6 +6429,31 @@
   relation: adopt
   sharbh_components: "srx-voice, srx-speech"
   summary: Quantized on-device RNN-transducer models deliver low-latency streaming speech recognition within mobile memory and compute budgets.
+- id: 10.14722/ndss.2019.23362
+  canonical_id: doi:10.14722/ndss.2019.23362
+  channel: doi
+  title: Practical Hidden Voice Attacks against Speech and Speaker Recognition Systems
+  authors:
+    - Hadi Abdullah
+    - Washington Garcia
+    - Christian Peeters
+    - Patrick Traynor
+    - Kevin R. B. Butler
+    - Joseph Wilson
+  published: 2019-01-01
+  venue: Proceedings 2019 Network and Distributed System Security Symposium
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.14722/ndss.2019.23362
+  pdf_url: https://arxiv.org/pdf/1904.05734v1
+  doi: 10.14722/ndss.2019.23362
+  domain: voice
+  subdomain: audio-adversarial
+  trust_tier: T1
+  grade_confidence: high
+  relation: threat
+  sharbh_components: "srx-voice, srx-vad"
+  summary: This NDSS 2019 paper constructs black-box hidden voice commands using audio signal-processing perturbations. Perturbed unintelligible audio tricks speech and speaker recognition models across different microphones and speakers.
 - id: 10.1109/mmsp.2018.8547084
   canonical_id: doi:10.1109/mmsp.2018.8547084
   channel: doi

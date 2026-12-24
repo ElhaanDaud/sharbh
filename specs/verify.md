@@ -952,3 +952,5 @@ Every invariant below is mandatory and fail-closed.
 | [`2507.17093v1`](https://arxiv.org/abs/2507.17093v1) | `counterpoint` | [fuzzing](../research/fuzzing.md) | Unreliable reachability estimators bar stopping `VerifyLane 2` fuzz runs without fixed caps. |
 | [`10.1145/3763181`](https://doi.org/10.1145/3763181) | `counterpoint` | [verification](../research/verification.md) | Proof maintenance costs keep formal verification in `VerifyLane 2` kernels while `Lane 0` stays fast. |
 | [`10.1145/2976749.2978428`](https://doi.org/10.1145/2976749.2978428) | `adopt` | [fuzzing](../research/fuzzing.md) | AFLFast Markov-chain power schedules guide rare-path prioritization inside `VerifyLane 2` `LibAFL` runs. |
+| [`2505.06177v2`](https://arxiv.org/abs/2505.06177v2) | `threat` | [fuzzing](../research/fuzzing.md) | Unmonitored fuzz harnesses lose coverage silently; track per-harness drift metrics inside `srx-verify`. |
+| [`2610.12649v1`](https://arxiv.org/abs/2610.12649v1) | `threat` | [verification](../research/verification.md) | SMT solver instability stalls equivalent proofs; enforce query budgets and dual-solver fallback inside `srx-verify`. |

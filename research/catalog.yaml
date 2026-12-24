@@ -531,6 +531,22 @@ swept:
     admitted: 5
     rejected: 0
     notes: Targeted 2026 sweep raising all 12 domains to >=7 recent papers and >=6 adopt papers.
+  - from: 2025-01-01
+    to: 2026-12-24
+    run: 2026-12-24
+    battery: targeted
+    domains:
+      - agents
+      - crdt
+      - decoding
+      - editor
+      - fuzzing
+      - verification
+      - voice
+    hits_evaluated: 127
+    admitted: 7
+    rejected: 0
+    notes: "Batch 20: threat-floor sweep across 7 domains to reach >=3 threat papers per domain"
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -12257,6 +12273,300 @@ papers:
         sharbh_implication: "Tag srx-relay frames with class metadata so iroh multipath relays steer steering, voice, and bulk streams onto disjoint paths."
         target_artifact: specs/collab.md
     limitations: Benefits depend on disjoint underlying paths; shared bottlenecks erase multipath scheduling gains.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-24
+  - canonical_id: arxiv:2612.26127
+    pinned_id: 2612.26127v1
+    channel: arxiv
+    title: "Delegation Is the Attack Surface: Indirect Prompt Injection as Forgery in Coding Agents"
+    authors:
+      - Yang Gao
+      - Wei Li
+    published: 2026-12-16
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2612.26127v1
+    pdf_url: https://arxiv.org/pdf/2612.26127v1
+    doi: null
+    code_url: null
+    domain: agents
+    subdomain: prompt-injection
+    sharbh_components:
+      - srx-agent
+      - srx-policy
+      - AgentPolicyGate
+    target_artifacts:
+      - specs/agent.md
+      - specs/sandbox.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - tier-default
+    summary: "This study holds injected text fixed and varies only user delegation scope in coding agents. Once users hand over an artifact such as a failing test or issue, indirect injection acts as a forgery that evades content-based checks."
+    claims:
+      - id: C1
+        claim: Artifact delegation turns indirect prompt injection into an authorization forgery that bypasses attacker-visible pre-write checks.
+        evidence: "On 36 real repositories, the planted change succeeded in 171 of 286 delegated runs versus 9 of 285 scoped runs; an attacker evaded a readable pre-write check on its first try."
+        sharbh_implication: "Require out-of-band human confirmation inside AgentPolicyGate for sensitive writes, and hide policy check prompts from untrusted repository content."
+        target_artifact: specs/agent.md
+    limitations: Controlled experiments focus on selected models and coding harnesses; mitigation rates vary across vendors and repositories.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-24
+  - canonical_id: arxiv:2109.10554
+    pinned_id: 2109.10554v2
+    channel: arxiv
+    title: On Conflict-Free Replicated Data Types and Equivocation in Byzantine Setups
+    authors:
+      - Florian Jacob
+      - Saskia Bayreuther
+      - Hannes Hartenstein
+    published: 2021-09-22
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.DC
+    abs_url: https://arxiv.org/abs/2109.10554v2
+    pdf_url: https://arxiv.org/pdf/2109.10554v2
+    doi: null
+    code_url: null
+    domain: crdt
+    subdomain: byzantine-equivocation
+    sharbh_components:
+      - srx-collab
+      - DeltaDB
+      - loro
+    target_artifacts:
+      - specs/collab.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - tier-default
+    summary: This paper analyzes equivocation tolerance in CRDTs under Byzantine faults. Only a narrow subclass preserves strong eventual consistency without explicit equivocation detection or remediation.
+    claims:
+      - id: C1
+        claim: General non-commutative CRDT designs do not automatically tolerate Byzantine equivocation while keeping strong eventual consistency.
+        evidence: "The authors show only a subclass of CRDTs tolerates arbitrary Byzantine faults without equivocation controls, and conjecture only one op-based non-commutative design satisfies SEC."
+        sharbh_implication: Do not rely on bare CRDT convergence against malicious peers; enforce signed hash chains and equivocation checks inside srx-collab and DeltaDB.
+        target_artifact: specs/collab.md
+    limitations: Theoretical classification leaves concrete protocol performance and storage overheads outside the scope.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-24
+  - canonical_id: arxiv:2411.01076
+    pinned_id: 2411.01076v4
+    channel: arxiv
+    title: "When Speculation Spills Secrets: Side Channels via Speculative Decoding In LLMs"
+    authors:
+      - Jiankun Wei
+      - Abdulrahman Abdulrazzag
+      - Tianchen Zhang
+      - Adel Muursepp
+      - Gururaj Saileshwar
+    published: 2024-11-01
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CL
+    abs_url: https://arxiv.org/abs/2411.01076v4
+    pdf_url: https://arxiv.org/pdf/2411.01076v4
+    doi: null
+    code_url: null
+    domain: decoding
+    subdomain: side-channel
+    sharbh_components:
+      - srx-llm
+      - srx-relay
+    target_artifacts:
+      - specs/agent.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - tier-default
+    summary: This paper demonstrates a network and timing side channel in speculative LLM decoding. Per-iteration accepted token counts and packet sizes reveal user prompts and confidential datastore contents.
+    claims:
+      - id: C1
+        claim: Unpadded speculative decoding leaks prompt identity and private retrieval data through per-iteration token counts and packet sizes.
+        evidence: "Across four schemes at temperature 0.3, query fingerprinting exceeded 75% accuracy over 50 prompts (REST 100%, BiLD 95.2%, LADE 91.6%, EAGLE 77.6%), with datastore leakage above 25 tokens/sec."
+        sharbh_implication: Pad streaming frames and aggregate token counts across fixed windows inside srx-relay and srx-llm whenever speculative decoding serves remote clients.
+        target_artifact: specs/agent.md
+    limitations: Packet padding and token aggregation reduce side-channel leakage at the cost of extra bandwidth and small streaming latency.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-24
+  - canonical_id: arxiv:2601.17548
+    pinned_id: 2601.17548v1
+    channel: arxiv
+    title: "Prompt Injection Attacks on Agentic Coding Assistants: A Systematic Analysis of Vulnerabilities in Skills, Tools, and Protocol Ecosystems"
+    authors:
+      - Narek Maloyan
+      - Dmitry Namiot
+    published: 2026-01-24
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2601.17548v1
+    pdf_url: https://arxiv.org/pdf/2601.17548v1
+    doi: null
+    code_url: null
+    domain: editor
+    subdomain: coding-assistant-security
+    sharbh_components:
+      - srx-ui
+      - srx-mcp
+      - srx-flow
+    target_artifacts:
+      - specs/surfaces.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - tier-default
+    summary: "This Systematization of Knowledge analyzes prompt injection across IDE coding assistants, skill files, tools, and MCP ecosystems. It classifies 42 attack techniques and shows ad-hoc filters fail against adaptive attacks."
+    claims:
+      - id: C1
+        claim: Adaptive prompt injection defeats most prompt-level defenses in IDE coding assistants and skill ecosystems.
+        evidence: "A synthesis of 78 studies (2021-2026) and 18 defenses reports adaptive attack success rates above 85%, while most prior defenses block under 50%."
+        sharbh_implication: "Enforce capability isolation, declarative-only repo rules, and signed skill leases across srx-ui, srx-mcp, and srx-flow instead of text filters."
+        target_artifact: specs/surfaces.md
+    limitations: Meta-analysis aggregates heterogeneous threat models and benchmark definitions across 78 primary studies.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-24
+  - canonical_id: arxiv:2505.06177
+    pinned_id: 2505.06177v2
+    channel: arxiv
+    title: An Empirical Study of Fuzz Harness Degradation
+    authors:
+      - Philipp Görz
+      - Joschua Schilling
+      - Nicolai Bissantz
+      - Thorsten Holz
+    published: 2025-05-09
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2505.06177v2
+    pdf_url: https://arxiv.org/pdf/2505.06177v2
+    doi: 10.1145/3808172
+    code_url: null
+    domain: fuzzing
+    subdomain: harness-degradation
+    sharbh_components:
+      - srx-verify
+    target_artifacts:
+      - specs/verify.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - tier-default
+    summary: "This empirical study examines continuous fuzzing harnesses across 510 OSS-Fuzz projects over time. Although aggregate coverage stays stable, individual unmaintained harnesses degrade and hide regression risks."
+    claims:
+      - id: C1
+        claim: "Unmonitored fuzz harnesses can silently lose code coverage as target repositories evolve, creating false confidence in continuous fuzzing."
+        evidence: "Analyzing 510 OSS-Fuzz projects, the authors document concrete coverage-degradation cases and root causes, and add degradation-detection metrics to OSS-Fuzz and Fuzz Introspector."
+        sharbh_implication: Track per-harness coverage drift and staleness metrics inside srx-verify so degraded fuzz targets trigger maintenance alerts.
+        target_artifact: specs/verify.md
+    limitations: Dataset covers C and C++ OSS-Fuzz projects; degradation patterns in pure-Rust crates may differ.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-24
+  - canonical_id: arxiv:2610.12649
+    pinned_id: 2610.12649v1
+    channel: arxiv
+    title: Quantifying SMT Solver Instability for Formal Verification
+    authors:
+      - Daniel Evans
+      - Rylie Hansen
+      - John Shorter
+    published: 2026-10-08
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2610.12649v1
+    pdf_url: https://arxiv.org/pdf/2610.12649v1
+    doi: null
+    code_url: null
+    domain: verification
+    subdomain: smt-instability
+    sharbh_components:
+      - srx-verify
+      - srx-policy
+    target_artifacts:
+      - specs/verify.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - tier-default
+    summary: This study measures SMT solver instability where semantically equivalent program permutations cause unpredictable timeouts. It models abnormal runtime variance with the coefficient of variation across three software domains.
+    claims:
+      - id: C1
+        claim: SMT solver instability grows with average query runtime and causes timeouts on semantically equivalent verification obligations.
+        evidence: "Coefficient-of-variation analysis over SMT queries from three software domains shows significant instability across all domains, rising on slower queries."
+        sharbh_implication: "Enforce strict query budgets, canonical encoding, and dual-solver fallback inside srx-verify and Cedar symcc checks so solver variance cannot stall CI."
+        target_artifact: specs/verify.md
+    limitations: Focuses on runtime instability rather than solver soundness bugs or proof-certificate checking.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-24
+  - canonical_id: doi:10.14722/ndss.2019.23362
+    pinned_id: 10.14722/ndss.2019.23362
+    channel: doi
+    title: Practical Hidden Voice Attacks against Speech and Speaker Recognition Systems
+    authors:
+      - Hadi Abdullah
+      - Washington Garcia
+      - Christian Peeters
+      - Patrick Traynor
+      - Kevin R. B. Butler
+      - Joseph Wilson
+    published: 2019-01-01
+    venue: Proceedings 2019 Network and Distributed System Security Symposium
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.14722/ndss.2019.23362
+    pdf_url: https://arxiv.org/pdf/1904.05734v1
+    doi: 10.14722/ndss.2019.23362
+    code_url: null
+    domain: voice
+    subdomain: audio-adversarial
+    sharbh_components:
+      - srx-voice
+      - srx-vad
+    target_artifacts:
+      - specs/collab.md
+    relation: threat
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: This NDSS 2019 paper constructs black-box hidden voice commands using audio signal-processing perturbations. Perturbed unintelligible audio tricks speech and speaker recognition models across different microphones and speakers.
+    claims:
+      - id: C1
+        claim: Model-agnostic signal-processing perturbations allow hidden voice commands that bypass human listeners and succeed across speech and speaker models.
+        evidence: "Four perturbation classes fooled all 12 tested speech and speaker recognition models, including 7 proprietary APIs, across multiple hardware configurations."
+        sharbh_implication: Never treat raw srx-voice transcripts as sole authorization for privileged actions; require visual confirmation or hardware key approval.
+        target_artifact: specs/collab.md
+    limitations: Evaluated 2019-era acoustic pipelines; modern end-to-end neural encoders alter specific FFT artifacts while leaving acoustic hijacking relevant.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-24
