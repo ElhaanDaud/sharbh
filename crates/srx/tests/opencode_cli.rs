@@ -356,7 +356,7 @@ mod unix_opencode_cli_tests {
         assert_eq!(sc_json["secret_storage"], "os_keyring_only");
         assert_eq!(sc_json["ct_log_leaks"], false);
 
-        // `srx pins replace` / `list`.
+        // `srx pins replace` / `list` / `up` / `down`.
         let pin_set = run_srx(&["pins", "replace", &sid, "--state-dir", &state_str, "--json"]);
         assert!(
             pin_set.status.success(),
@@ -366,6 +366,78 @@ mod unix_opencode_cli_tests {
         let pin_list = run_srx(&["pins", "list", "--state-dir", &state_str, "--json"]);
         assert!(pin_list.status.success());
         assert!(String::from_utf8_lossy(&pin_list.stdout).contains(&sid));
+
+        // Wave 8: `srx sessions list --query` and `srx pins up/down`.
+        let q_hit = run_srx(&[
+            "sessions",
+            "list",
+            "--query",
+            &sid,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            q_hit.status.success(),
+            "sessions list --query failed: {}",
+            String::from_utf8_lossy(&q_hit.stderr)
+        );
+        let q_hit_json: Value =
+            serde_json::from_slice(&q_hit.stdout).unwrap_or_else(|e| panic!("parse q_hit: {e}"));
+        assert_eq!(q_hit_json.as_array().map_or(0, Vec::len), 1);
+
+        let q_miss = run_srx(&[
+            "sessions",
+            "list",
+            "--query",
+            "definitely-no-match-xyz",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(q_miss.status.success());
+        let q_miss_json: Value =
+            serde_json::from_slice(&q_miss.stdout).unwrap_or_else(|e| panic!("parse q_miss: {e}"));
+        assert_eq!(q_miss_json.as_array().map_or(0, Vec::len), 0);
+
+        let pin_two = run_srx(&[
+            "pins",
+            "replace",
+            &sid,
+            &fork_id,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(pin_two.status.success());
+        let pin_up = run_srx(&["pins", "up", &fork_id, "--state-dir", &state_str, "--json"]);
+        assert!(
+            pin_up.status.success(),
+            "pins up failed: {}",
+            String::from_utf8_lossy(&pin_up.stderr)
+        );
+        let pin_up_json: Value =
+            serde_json::from_slice(&pin_up.stdout).unwrap_or_else(|e| panic!("parse pin_up: {e}"));
+        assert_eq!(
+            pin_up_json["pinned_ids"][0].as_str(),
+            Some(fork_id.as_str())
+        );
+        let pin_down = run_srx(&[
+            "pins",
+            "down",
+            &fork_id,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            pin_down.status.success(),
+            "pins down failed: {}",
+            String::from_utf8_lossy(&pin_down.stderr)
+        );
+        let pin_down_json: Value = serde_json::from_slice(&pin_down.stdout)
+            .unwrap_or_else(|e| panic!("parse pin_down: {e}"));
+        assert_eq!(pin_down_json["pinned_ids"][0].as_str(), Some(sid.as_str()));
 
         // `srx diff-comments add` / `list`.
         let dc_add = run_srx(&[

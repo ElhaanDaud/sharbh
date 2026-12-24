@@ -285,6 +285,102 @@ mod unix_tui_opencode_tests {
                 .any(|s| s.parent_session_id.as_deref() == Some(sid.as_str())),
             "expected forked session linked to {sid}"
         );
+        // Wave 8 live slash commands: /auth login/switch/logout, /machines add/remove,
+        // /pins toggle/up/down, and /sessions <query>.
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/auth login openai bad sk-1234567890abcdefghijklmnop",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/auth login openai work keychain://openai/work",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/auth switch openai work",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/auth logout openai work",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/machines add devbox ssh devbox.local",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/machines remove devbox ssh devbox.local",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            &format!("/pins toggle {sid}"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            &format!("/pins up {sid}"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            &format!("/pins down {sid}"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            &format!("/sessions {sid}"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let w8_log = app.chat_lines.join("\n");
+        assert!(
+            w8_log.contains("[auth] Refused: credentials must use keychain:// references only."),
+            "{w8_log}"
+        );
+        assert!(
+            w8_log.contains("[auth] status=stored_ref refs=1"),
+            "{w8_log}"
+        );
+        assert!(w8_log.contains("[auth] status=switched refs=1"), "{w8_log}");
+        assert!(w8_log.contains("[auth] status=removed refs=0"), "{w8_log}");
+        assert!(
+            w8_log.contains("[machines] add 'devbox' ok (1 configured)."),
+            "{w8_log}"
+        );
+        assert!(
+            w8_log.contains("[machines] remove 'devbox' ok (0 configured)."),
+            "{w8_log}"
+        );
+        assert!(
+            w8_log.contains(&format!("[sessions] 1 matching session(s) for '{sid}':")),
+            "{w8_log}"
+        );
+
         let _ = dispatch_submitted_line(
             &mut app,
             &format!("/delete {sid}"),

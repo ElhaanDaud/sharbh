@@ -25,6 +25,8 @@ pub enum SessionsAction {
     /// List durable chat sessions.
     List {
         #[arg(long)]
+        query: Option<String>,
+        #[arg(long)]
         state_dir: Option<PathBuf>,
         #[arg(long)]
         json: bool,
@@ -275,10 +277,26 @@ pub fn run_chat_prompt(
 /// Dispatches `srx sessions`.
 pub fn run_sessions(action: SessionsAction) -> Result<(), String> {
     match action {
-        SessionsAction::List { state_dir, json } => {
+        SessionsAction::List {
+            query,
+            state_dir,
+            json,
+        } => {
             let dir = default_state_dir(state_dir);
-            let rows: Vec<ChatSessionRecord> =
+            let mut rows: Vec<ChatSessionRecord> =
                 client::rpc_call(&dir, SocketPlane::Client, CMD_CHAT_SESSION_LIST, &())?;
+            if let Some(q) = query
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_ascii_lowercase)
+            {
+                rows.retain(|r| {
+                    r.session_id.to_ascii_lowercase().contains(&q)
+                        || r.agent_mode.to_ascii_lowercase().contains(&q)
+                        || r.repo_id.to_ascii_lowercase().contains(&q)
+                });
+            }
             if json {
                 println!(
                     "{}",
@@ -957,6 +975,22 @@ pub enum PinsAction {
         #[arg(long)]
         json: bool,
     },
+    /// Move one pinned session up one slot.
+    Up {
+        session_id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Move one pinned session down one slot.
+    Down {
+        session_id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Subcommands for `srx diff-comments` (hash-anchored inline review comments).
@@ -1023,6 +1057,60 @@ pub fn run_pins(action: PinsAction) -> Result<(), String> {
             },
             json,
         ),
+        PinsAction::Up {
+            session_id,
+            state_dir,
+            json,
+        } => {
+            let dir = default_state_dir(state_dir.clone());
+            let mut ids = client::rpc_call::<_, PinSyncResp>(
+                &dir,
+                SocketPlane::Client,
+                CMD_PIN_SYNC,
+                &PinSyncReq::default(),
+            )?
+            .pinned_ids;
+            if let Some(pos) = ids.iter().position(|id| id == &session_id)
+                && pos > 0
+            {
+                ids.swap(pos - 1, pos);
+            }
+            (
+                state_dir,
+                PinSyncReq {
+                    action: PinSyncAction::Replace,
+                    session_ids: ids,
+                },
+                json,
+            )
+        }
+        PinsAction::Down {
+            session_id,
+            state_dir,
+            json,
+        } => {
+            let dir = default_state_dir(state_dir.clone());
+            let mut ids = client::rpc_call::<_, PinSyncResp>(
+                &dir,
+                SocketPlane::Client,
+                CMD_PIN_SYNC,
+                &PinSyncReq::default(),
+            )?
+            .pinned_ids;
+            if let Some(pos) = ids.iter().position(|id| id == &session_id)
+                && pos + 1 < ids.len()
+            {
+                ids.swap(pos, pos + 1);
+            }
+            (
+                state_dir,
+                PinSyncReq {
+                    action: PinSyncAction::Replace,
+                    session_ids: ids,
+                },
+                json,
+            )
+        }
     };
     let dir = default_state_dir(state_dir);
     let resp: PinSyncResp = client::rpc_call(&dir, SocketPlane::Client, CMD_PIN_SYNC, &req)?;

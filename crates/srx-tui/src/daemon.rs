@@ -434,6 +434,32 @@ impl DaemonBridge {
         Err("UDS daemon bridge is only available on Unix".to_owned())
     }
 
+    /// Adds or removes a remote SSH/WSL/relay machine (`CMD_MACHINE_MANAGE`).
+    #[cfg(unix)]
+    pub fn manage_machine(
+        &self,
+        req: &srx_proto::MachineManageReq,
+    ) -> Result<Vec<srx_proto::MachineRecord>, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(
+                srx_proto::CMD_MACHINE_MANAGE,
+                serde_json::to_vec(req).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn manage_machine(
+        &self,
+        _req: &srx_proto::MachineManageReq,
+    ) -> Result<Vec<srx_proto::MachineRecord>, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
     /// Lists hash-anchored inline diff comments (`CMD_DIFF_COMMENT_LIST`).
     #[cfg(unix)]
     pub fn list_diff_comments(

@@ -1021,8 +1021,30 @@ pub fn dispatch_submitted_line(
                     app.push_chat_line("[sessions] No durable chat sessions yet.");
                 }
                 Ok(rows) => {
-                    app.push_chat_line(&format!("[sessions] {} durable session(s):", rows.len()));
-                    for row in rows.iter().take(16) {
+                    let q = rest.trim().to_ascii_lowercase();
+                    let filtered: Vec<_> = if q.is_empty() {
+                        rows.iter().collect()
+                    } else {
+                        rows.iter()
+                            .filter(|r| {
+                                r.session_id.to_ascii_lowercase().contains(&q)
+                                    || r.agent_mode.to_ascii_lowercase().contains(&q)
+                                    || r.repo_id.to_ascii_lowercase().contains(&q)
+                            })
+                            .collect()
+                    };
+                    if q.is_empty() {
+                        app.push_chat_line(&format!(
+                            "[sessions] {} durable session(s):",
+                            filtered.len()
+                        ));
+                    } else {
+                        app.push_chat_line(&format!(
+                            "[sessions] {} matching session(s) for '{rest}':",
+                            filtered.len()
+                        ));
+                    }
+                    for row in filtered.into_iter().take(16) {
                         app.push_chat_line(&format!(
                             "  {} ({})",
                             app.scrub_text(&row.session_id),
@@ -1098,12 +1120,38 @@ pub fn dispatch_submitted_line(
                 app.push_chat_line("[pins] Offline: connect with `--state-dir <path>`.");
                 return TuiLoopAction::Continue;
             };
-            let req = if rest.is_empty() {
+            let parts: Vec<&str> = rest.split_whitespace().collect();
+            let req = if parts.is_empty() {
                 srx_proto::PinSyncReq::default()
+            } else if parts[0] == "toggle" && parts.len() == 2 {
+                srx_proto::PinSyncReq {
+                    action: srx_proto::PinSyncAction::Toggle,
+                    session_ids: vec![parts[1].to_owned()],
+                }
+            } else if (parts[0] == "up" || parts[0] == "down") && parts.len() == 2 {
+                let target = parts[1];
+                let mut ids = match b.sync_pins(&srx_proto::PinSyncReq::default()) {
+                    Ok(r) => r.pinned_ids,
+                    Err(e) => {
+                        app.push_chat_line(&format!("[pins] {e}"));
+                        return TuiLoopAction::Continue;
+                    }
+                };
+                if let Some(pos) = ids.iter().position(|id| id == target) {
+                    if parts[0] == "up" && pos > 0 {
+                        ids.swap(pos - 1, pos);
+                    } else if parts[0] == "down" && pos + 1 < ids.len() {
+                        ids.swap(pos, pos + 1);
+                    }
+                }
+                srx_proto::PinSyncReq {
+                    action: srx_proto::PinSyncAction::Replace,
+                    session_ids: ids,
+                }
             } else {
                 srx_proto::PinSyncReq {
                     action: srx_proto::PinSyncAction::Replace,
-                    session_ids: rest.split_whitespace().map(str::to_owned).collect(),
+                    session_ids: parts.into_iter().map(str::to_owned).collect(),
                 }
             };
             match b.sync_pins(&req) {
@@ -1121,22 +1169,48 @@ pub fn dispatch_submitted_line(
                 app.push_chat_line("[machines] Offline: connect with `--state-dir <path>`.");
                 return TuiLoopAction::Continue;
             };
-            match b.list_machines() {
-                Ok(rows) if rows.is_empty() => {
-                    app.push_chat_line("[machines] No remote machines configured.");
-                }
-                Ok(rows) => {
-                    app.push_chat_line(&format!("[machines] {} configured:", rows.len()));
-                    for m in rows.iter().take(16) {
-                        app.push_chat_line(&format!(
-                            "  {} ({}) {}",
-                            app.scrub_text(&m.label),
-                            app.scrub_text(&m.transport),
-                            app.scrub_text(&m.host)
-                        ));
+            if rest.is_empty() {
+                match b.list_machines() {
+                    Ok(rows) if rows.is_empty() => {
+                        app.push_chat_line("[machines] No remote machines configured.");
                     }
+                    Ok(rows) => {
+                        app.push_chat_line(&format!("[machines] {} configured:", rows.len()));
+                        for m in rows.iter().take(16) {
+                            app.push_chat_line(&format!(
+                                "  {} ({}) {}",
+                                app.scrub_text(&m.label),
+                                app.scrub_text(&m.transport),
+                                app.scrub_text(&m.host)
+                            ));
+                        }
+                    }
+                    Err(e) => app.push_chat_line(&format!("[machines] {e}")),
                 }
-                Err(e) => app.push_chat_line(&format!("[machines] {e}")),
+            } else {
+                let parts: Vec<&str> = rest.split_whitespace().collect();
+                if parts.len() == 4 && (parts[0] == "add" || parts[0] == "remove") {
+                    match b.manage_machine(&srx_proto::MachineManageReq {
+                        action: parts[0].to_owned(),
+                        machine_id: None,
+                        label: parts[1].to_owned(),
+                        transport: parts[2].to_owned(),
+                        host: parts[3].to_owned(),
+                        user: None,
+                    }) {
+                        Ok(rows) => app.push_chat_line(&format!(
+                            "[machines] {} '{}' ok ({} configured).",
+                            parts[0],
+                            app.scrub_text(parts[1]),
+                            rows.len()
+                        )),
+                        Err(e) => app.push_chat_line(&format!("[machines] {e}")),
+                    }
+                } else {
+                    app.push_chat_line(
+                        "[machines] Usage: /machines [add|remove <label> <transport> <host>]",
+                    );
+                }
             }
             return TuiLoopAction::Continue;
         }
@@ -1280,12 +1354,51 @@ pub fn dispatch_submitted_line(
                 app.push_chat_line("[auth] Offline: connect with `--state-dir <path>`.");
                 return TuiLoopAction::Continue;
             };
-            match b.auth_provider(&srx_proto::AuthProviderReq {
-                action: "list".to_owned(),
-                provider_id: None,
-                account_label: None,
-                keyring_ref: None,
-            }) {
+            let req = if rest.is_empty() {
+                srx_proto::AuthProviderReq {
+                    action: "list".to_owned(),
+                    provider_id: None,
+                    account_label: None,
+                    keyring_ref: None,
+                }
+            } else {
+                let parts: Vec<&str> = rest.split_whitespace().collect();
+                match parts.as_slice() {
+                    ["login", provider, label, keyring_ref] => {
+                        if !keyring_ref.starts_with("keychain://") {
+                            app.push_chat_line(
+                                "[auth] Refused: credentials must use keychain:// references only.",
+                            );
+                            return TuiLoopAction::Continue;
+                        }
+                        srx_proto::AuthProviderReq {
+                            action: "login".to_owned(),
+                            provider_id: Some((*provider).to_owned()),
+                            account_label: Some((*label).to_owned()),
+                            keyring_ref: Some((*keyring_ref).to_owned()),
+                        }
+                    }
+                    ["switch", provider, label] => srx_proto::AuthProviderReq {
+                        action: "switch".to_owned(),
+                        provider_id: Some((*provider).to_owned()),
+                        account_label: Some((*label).to_owned()),
+                        keyring_ref: None,
+                    },
+                    ["logout", provider, label] => srx_proto::AuthProviderReq {
+                        action: "logout".to_owned(),
+                        provider_id: Some((*provider).to_owned()),
+                        account_label: Some((*label).to_owned()),
+                        keyring_ref: None,
+                    },
+                    _ => {
+                        app.push_chat_line(
+                            "[auth] Usage: /auth [login <provider> <label> <keychain://...> | switch <provider> <label> | logout <provider> <label>]",
+                        );
+                        return TuiLoopAction::Continue;
+                    }
+                }
+            };
+            match b.auth_provider(&req) {
                 Ok(resp) => app.push_chat_line(&format!(
                     "[auth] status={} refs={}",
                     app.scrub_text(&resp.status),
