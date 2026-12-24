@@ -22,6 +22,8 @@
 
 <p align="center">
   <a href="https://sharbh.dev/"><strong>Website</strong></a> &nbsp;·&nbsp;
+  <a href="https://sharbh.dev/contain/"><strong>Attack vs. Contain</strong></a> &nbsp;·&nbsp;
+  <a href="https://sharbh.dev/contain/replay/">Receipt Verifier</a> &nbsp;·&nbsp;
   <a href="#see-it-in-action">Preview</a> &nbsp;·&nbsp;
   <a href="#problem-statement">Problem</a> &nbsp;·&nbsp;
   <a href="#six-native-surfaces">Surfaces</a> &nbsp;·&nbsp;
@@ -322,6 +324,8 @@ Clone the repository and use the live research catalog, normative specs, fonts, 
 | Resource | What You Get Today |
 | :--- | :--- |
 | [sharbh.dev](https://sharbh.dev/) | Dedicated pure-Rust documentation portal, architecture guides, and verified literature browser. |
+| [Attack vs. Contain](https://sharbh.dev/contain/) | Zero-JS 10-second comparison of `Normal AI Agent` beside `Inside Sharbh` with build-time `Cedar` policy parity and `1200x630` Result Cards. |
+| [Offline Receipt Verifier](https://sharbh.dev/contain/replay/) | Local-only `WebCrypto Ed25519` and `SHA-256` verifier for `audit.dsse.json` bundles and `sharbh.attack-proof/v1` receipts under `connect-src 'none'`. |
 | [ADE Tool Audit](./dossiers/README.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
 | [Feature & Token Matrix](./features/matrix.md) | Side-by-side capability, prompt-overhead, and auth-flow comparisons across tools. |
 | [Verified Academic Papers](./research/README.md) | `catalog.yaml`, PRISMA-S receipts, BibTeX, and Sharbh domain briefs. |
@@ -336,6 +340,8 @@ git clone https://github.com/SharbhDev/sharbh.git && cd sharbh
 cargo xtask docs check                                     # Verify links, counts, and style rules
 cargo xtask validate                                       # Check pure-Rust layout, TOML, SVGs, and hooks
 cargo test --manifest-path crates/srx-docgen/Cargo.toml    # Run zero-dependency pure-Rust doc tests
+cargo build -p srx -p srx-oracle && cargo build -p srx-sandbox --bins --features proxy,jail
+./target/debug/srx demo --bin-dir ./target/debug --keep-evidence ./proof --card ./proof/card.png
 cargo xtask package --target all --dry-run                 # Preview cross-platform package steps
 ```
 
