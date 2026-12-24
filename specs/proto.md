@@ -1729,9 +1729,9 @@ Partitioned `RpcEnvelope::kind: u16` ranges:
 
 | Range | Domain / Owner | Reserved Notable IDs |
 | :--- | :--- | :--- |
-| `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER`; `0x0010..=0x005F` `daemon_rpc.rs`; `0x0076` `CMD_AUDIT_EXPORT`; `0x0077` `CMD_DIAG_BUNDLE` |
+| `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER`; `0x0010..=0x005F` `daemon_rpc.rs`; `0x0076` `CMD_AUDIT_EXPORT`; `0x0077` `CMD_DIAG_BUNDLE`; `0x00B0..=0x00B2` `CMD_EDITOR_*`; `0x00B3..=0x00B6` reserved `H2` planned (`SEAM-03`, §3.3.2); `0x00B7..=0x00CF` free |
 | `0x0100..=0x01FF` | Kernel, Task DAG, leases, inbox, plan | `0x0110..=0x0113` `PROJECT_*` / `ACTIVITY_*`; `0x0120` `TAB_REF_RESOLVE`; `0x0130..=0x013F` `PLAN_*` (`LIST`, `GET`, `MUTATE`, `PROPOSE`, `DISPATCH`, `SYNC`, `DELTA`) |
-| `0x0200..=0x02FF` | Policy, receipts, sandbox, proxy | `0x0210..=0x0217` `PreviewProxy` and `SessionGrant`; `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride` |
+| `0x0200..=0x02FF` | Policy, receipts, sandbox, proxy | `0x0210..=0x0217` `PreviewProxy` and `SessionGrant`; `0x0220..=0x022F` reserved `H2` planned (`SEAM-03` receipt types); `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride` |
 | `0x0300..=0x03FF` | Agent loop, turns, `CAS`, LLM, MCP | `/context` and `read_cas_span`; `0x0310..=0x0313` `CMD_LEASE_*` / `CMD_PRESSURE_UPDATE`; `0x0314..=0x031E` `CMD_LLM_POOL_SYNC` / `CMD_AUDIT_ENVELOPE` / `CMD_BUILD_STATE` / `CMD_LLM_*`; `0x031F..=0x0323` `CMD_WORKER_*`; `0x0324..=0x0328` `CMD_SUP_*` / `CMD_LLM_CANCEL` |
 | `0x0400..=0x04FF` | VCS, worktrees, provenance | `0x0410..=0x0411` `PROVENANCE_*`; `0x0412..=0x0414` `VCS_TIMELINE_*`; `0x0420..=0x0421` `VCS_STACK_*`; `0x0430..=0x0431` `REFINERY_*` |
 | `0x0500..=0x05FF` | Editor, diff review, annotations | `0x0501..=0x0505` `DIFF_*` |
@@ -1760,6 +1760,35 @@ Two `Apache-2.0` control-plane RPCs expose tamper-evident audit exports and zero
 * **`CMD_AUDIT_EXPORT` (`0x0076`):** Accepts `AuditExportReq` (`tables`, `since_seq` default `0`, `until_seq`, `change_id_hex`, `max_rows` default `1000`). Returns `AuditExportResp` (`schema_version`, `tables: Vec<AuditTableSummaryDto>`, `rows: Vec<AuditExportRowDto>`, `truncated`). Each `AuditTableSummaryDto` carries `table`, `row_count`, `head_seq`, and `head_hash_hex`. Each `AuditExportRowDto` carries `table`, `seq`, `created_ns`, `prev_row_hash_hex`, `row_hash_hex`, and secret-scrubbed `record_json`.
 * **`CMD_DIAG_BUNDLE` (`0x0077`):** Returns strict-allowlist `DiagBundleDto` (`#[serde(deny_unknown_fields)]`) containing only numeric counters, enum codes, booleans, versions, and SHA-256 digests (`schema_version`, `srx_version`, `os`, `arch`, `autonomy_mode`, `sandbox_tier`, `egress_tier`, `org_mdm_active`, `org_mdm_sha256`, `policy_bundle_sha256`, `advisory_db_sha256`, `audit_db_present`, `audit_chain_ok`, `audit_table_counts`, `audit_head_hashes`, `sandbox_backend`, `recommended_tier`, `egress_enforcement`, `can_enforce_airgap_alone`, `same_uid_ptrace_isolated`, `has_kvm`, `landlock_abi`, `has_bwrap`, `has_seatbelt`, `has_apple_container`, `windows_job_objects`, `cedar_schema_valid`, `kdf_min_memory_kib`).
 * **`DaemonStatus` active digests (`crates/srxd/src/lib.rs`):** Exposes `org_mdm_sha256: Option<String>`, `policy_bundle_version: String`, `policy_bundle_sha256: String`, and `advisory_db_sha256: Option<String>` with `#[serde(default)]` for backward compatibility.
+
+### 3.3.2 Enterprise Overlay, Freeze, and FinOps Wire Extensions (`H2` Planned — `SEAM-03`, `SEAM-04`)
+
+This subsection reserves `H2` wire contracts from [design/enterprise.md](../design/enterprise.md). These opcodes and DTOs are **planned only** and do not exist in `crates/srx-proto` yet.
+
+#### Reserved `SEAM-03` Opcodes (`0x00B3..=0x00B6`)
+
+All four opcodes sit inside the free `0x00B3..=0x00CF` slot (`crates/srx-proto/src/daemon_rpc.rs:101`). Range `0x00B7..=0x00CF` stays free.
+
+| Opcode | Name (Planned `H2`) | Quorum | Purpose |
+| :--- | :--- | :---: | :--- |
+| `0x00B3` | `CMD_ORG_MDM_RELOAD` | `2-of-3` Ed25519 | Deliver signed `OrgMdmEnvelopeV2` with dual-anchor lease and tighten-only `Cedar` payload (`<= 256 KiB`). |
+| `0x00B4` | `CMD_ORG_FREEZE` | `1-of-3` Ed25519 | Deliver `EmergencyFreezeFrameV1` with scoped selector cap and sticky freeze precedence. |
+| `0x00B5` | `CMD_ORG_FREEZE_CLEAR` | `2-of-3` Ed25519 | Clear an active freeze whose `policy_epoch` does not exceed the signed clear epoch. |
+| `0x00B6` | `CMD_ORG_QUORUM_ROTATE` | `2-of-3` (`3-of-3` immediate) | Replace one compromised signer per `signer_set_epoch` step (`48 h` cool-down unless `3-of-3`). |
+
+* **`OrgMdmEnvelopeV2` (`#[serde(deny_unknown_fields)]`):** Carries `schema_ver: u32` (`2`), `org_scope: String`, `signer_set_epoch: u64`, `policy_epoch: u64`, `not_after_ns: i64`, `max_wall_ns: u64`, `cedar_payload: String` (`<= 256 KiB`), and `signatures: Vec<OrgKeySig>` (`>= 2` distinct pinned keys).
+* **`EmergencyFreezeFrameV1` (`#[serde(deny_unknown_fields)]`):** Carries `schema_ver: u32` (`1`), `org_scope: String`, `signer_set_epoch: u64`, `policy_epoch: u64`, `selector_scope: String` (`"global" | "enclave" | "team" | "principal" | "repo"`), `selector_value: String`, `reason_code: u16`, `issued_ns: i64`, `expires_ns: i64`, and `signature: OrgKeySig`.
+* **`OrgQuorumRotateReq` (`#[serde(deny_unknown_fields)]`):** Carries `signer_set_epoch: u64`, `remove_key_id: String`, `add_verifying_key_hex: String`, `effective_after_ns: i64`, and `signatures: Vec<OrgKeySig>`.
+* **`OrgFreezeStatusResp` (`#[serde(deny_unknown_fields)]`):** Returns `frozen: bool`, `active_policy_epoch: u64`, `signer_set_epoch: u64`, `not_after_ns: Option<i64>`, `remaining_wall_ns: Option<u64>`, and `grace_mode: String`.
+* Keep `ProtoVersion { major: 1, minor: 0 }`. `srxd` stays `rustls`-free and verifies Ed25519 quorum signatures directly without license checks.
+* Freeze frames never carry prompt content, source code, or credential material. Reject unknown fields and duplicate signer key IDs fail-closed.
+
+#### `SEAM-04` W3C Trace Context and Route-Attestation Mapping
+
+* Existing non-critical TLV `EXT_TAG_TRACE_CTX` (`0x0001`, `24 B`: `TraceId([u8; 16])` then `SpanId([u8; 8])`) maps losslessly to W3C `traceparent`.
+* Format: `00-<32-char lowercase trace_id hex>-<16-char lowercase span_id hex>-<2-char lowercase trace_flags hex>`.
+* Default `trace_flags` to `00` when the sender omits sampling state. Never write prompts, paths, or secret bytes into trace fields.
+* Carry `X-Srx-Route-Attestation` digests (`srx-policy::gateway`) inside `compute_receipts.ext_jcs` only (see [kernel.md](./kernel.md) §3.2.5). Do not place attestation payloads inside inline `srxd` control frames.
 
 ### 3.4 FD Passing and `SCM_RIGHTS` Ring Buffers
 

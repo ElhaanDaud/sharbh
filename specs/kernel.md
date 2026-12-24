@@ -1558,6 +1558,50 @@ Hash-chain computation rule (all seven append-only tables in `srx-audit.db`):
 
 `srx-oracle.db` resides inside a separate OS mount namespace on Linux (`0600`, unreachable by `srx-agent`). The canonical 3-table DDL (`probe_budgets`, `probe_executions`, `detector_liveness`) is owned by [pty.md](./pty.md) Section 3.5. `srx-oracle` decrements probe budgets and commits a `reserved` row before probe execution so crashes never grant free retries.
 
+#### 3.2.5 Enterprise Lease, Freeze, and FinOps `ext_jcs` Extensions (`H2` Planned — `SEAM-03`, `SEAM-04`)
+
+This subsection reserves `H2` storage contracts from [design/enterprise.md](../design/enterprise.md). These rules are **planned only** and do not modify `srx-kernel.db` `user_version = 7` or `srx-audit.db` today.
+
+* **`srx-audit.db` stays frozen:** Keep `srx-audit.db` at `7` append-only tables (`14` triggers). Do not add columns or tables for FinOps or enterprise leases.
+* **`srx-kernel.db` rollback-anchor rule (`SEAM-03`, `SEAM-04`):** `spend_reservations` stays non-rewindable across `HolisticCheckpoint` reverts. Planned `KERNEL_V8_USER_VERSION = 8` adds one non-rewindable `STRICT` table `org_policy_state` (keyed by `org_scope`, `BEFORE DELETE` abort trigger).
+
+Planned `org_policy_state` columns (`srx-kernel.db` `v8`, not yet in `crates/srx-store/src/ddl.rs`):
+
+| Column | Type | Constraint | Purpose |
+| :--- | :--- | :--- | :--- |
+| `org_scope` | `TEXT` | `PRIMARY KEY` | Scoped organization identifier (`<= 128` bytes). |
+| `signer_set_epoch` | `INTEGER` | `NOT NULL CHECK (>= 0)` | Monotonic signer-set epoch for `2-of-3` rotation. |
+| `policy_epoch` | `INTEGER` | `NOT NULL CHECK (>= 0)` | Monotonic overlay and freeze epoch (`anti-rollback`). |
+| `not_after_ns` | `INTEGER` | `NOT NULL` | Wall-clock UTC lease expiry anchor (`i64`). |
+| `max_wall_ns` | `INTEGER` | `NOT NULL CHECK (>= 0)` | Monotonic elapsed-time lease ceiling so reboots never reset leases. |
+| `elapsed_wall_ns` | `INTEGER` | `NOT NULL DEFAULT 0 CHECK (>= 0)` | Accumulated elapsed nanoseconds persisted on tick and shutdown. |
+| `freeze_active` | `INTEGER` | `NOT NULL DEFAULT 0 CHECK (IN (0, 1))` | Sticky freeze flag cleared only by `2-of-3` `CMD_ORG_FREEZE_CLEAR`. |
+| `freeze_epoch` | `INTEGER` | `NOT NULL DEFAULT 0 CHECK (>= 0)` | Epoch of the active sticky freeze frame. |
+| `updated_ns` | `INTEGER` | `NOT NULL` | Last verified state update timestamp. |
+
+Dual-anchor offline lease and capability-segmented grace defaults (`SEAM-03`):
+
+* Expire an offline lease when **either** `wall_now_ns > not_after_ns` **or** `elapsed_wall_ns > max_wall_ns`.
+* Detect backwards wall-clock jumps (`wall_now_ns < last_seen_wall_ns - skew_budget_ns`). On jump, tighten immediately to grace-expired mode and append an audit event.
+* During offline grace after expiry, keep local read and edit operations active. Tighten cloud egress, `InjectSecret`, and `InstallPlugin` to deny or manual approval.
+* Keep `freeze_active = 1` sticky across daemon restarts, reboots, and `CMD_ORG_MDM_RELOAD` frames until a valid `2-of-3` `CMD_ORG_FREEZE_CLEAR` matches or exceeds `freeze_epoch`.
+
+`compute_receipts.ext_jcs` `v1` FinOps namespace (`SEAM-04`):
+
+* Reuse the existing `compute_receipts.ext_jcs` column (`MAX_AUDIT_EXT_JCS_BYTES = 65_536` in `crates/srx-store/src/audit_db.rs:28`). Place FinOps metadata under JSON key `"srx_finops_v1"` so it coexists with `MeshHopTrailer`.
+* Validate with `#[serde(deny_unknown_fields)]` and canonicalize with RFC 8785 JCS before `prev_row_hash` computation:
+  * `schema_ver`: integer literal `1` (required).
+  * `bucket`: `"llm"`, `"compute"`, or `"oracle"` (required).
+  * `estimated`: boolean (required).
+  * `cost_center`: optional string (`<= 64` bytes).
+  * `pricing_rev`: optional 64-char lowercase `SHA-256` hex digest of `srx-pricing.yaml`.
+  * `route_attestation_sha256`: optional 64-char lowercase `SHA-256` hex digest of `X-Srx-Route-Attestation`.
+  * `spend_lease_id`: optional UUIDv7 hex string.
+  * `traceparent`: optional W3C Trace Context string derived from `EXT_TAG_TRACE_CTX` (see [proto.md](./proto.md) §3.3.2).
+  * `billing_tags`: optional sorted string map (max `8` entries, key `<= 32` bytes, value `<= 64` bytes).
+* **Fail-closed overflow:** Reject any serialized `ext_jcs` payload above `65_536` bytes before SQLite insert. Never silently truncate `ext_jcs` or skip `row_hash` chaining.
+* **Daemon boundary:** Keep pricing tables and budget math out of `srxd` (`<50 MiB` idle RSS). Run FinOps logic inside `srx-llm` or `srx-control`.
+
 ### 3.3 Transactional Outbox and Cross-DB Mirror
 
 SQLite WAL `ATTACH` does NOT commit atomically across two separate database files. A crash between file syncs splits state. Sharbh solves this with a single-writer transactional outbox inside `srx-kernel.db`:
