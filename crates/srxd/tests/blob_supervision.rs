@@ -1195,3 +1195,61 @@ fn hex_to_32(s: &str) -> [u8; 32] {
     }
     out
 }
+
+#[test]
+fn export_torrent_emits_spec_accurate_bep52_pieces_root_and_piece_layers() {
+    use srx_collab::bencode::{compute_bep52_file_piece_hashes, parse_bep52_torrent};
+
+    let dir = unique_temp_dir("export-bep52-spec");
+    let runtime = match BlobRuntime::open(dir.clone(), BlobConfig::default()) {
+        Ok(r) => r,
+        Err(e) => panic!("BlobRuntime::open: {e:?}"),
+    };
+    let payload: Vec<u8> = (0..(MIN_BLOB_PIECE_LENGTH as usize * 3))
+        .map(|i| (i % 251) as u8)
+        .collect();
+    let src = dir.join("model.bin");
+    assert!(fs::write(&src, &payload).is_ok());
+
+    let manifest = match runtime.import_local_artifact(&BlobImportRequest {
+        source_path: src.to_string_lossy().into_owned(),
+        name: "model.bin".to_owned(),
+        private: true,
+        artifact_kind: BlobArtifactKind::Dataset,
+        sign_sshsig: false,
+    }) {
+        Ok(m) => m,
+        Err(e) => panic!("import_local_artifact: {e}"),
+    };
+
+    let out_path = dir.join("model.torrent");
+    let exp = match runtime.export_torrent(&BlobExportRequest {
+        name: manifest.digests.btmh_sha256.clone(),
+        out_path: out_path.to_string_lossy().into_owned(),
+    }) {
+        Ok(r) => r,
+        Err(e) => panic!("export_torrent: {e}"),
+    };
+
+    let raw = fs::read(&out_path).unwrap_or_else(|e| panic!("read torrent: {e}"));
+    let parsed = parse_bep52_torrent(&raw).unwrap_or_else(|e| panic!("parse_bep52_torrent: {e}"));
+    let (expected_root, expected_layers) =
+        compute_bep52_file_piece_hashes(&payload, MIN_BLOB_PIECE_LENGTH)
+            .unwrap_or_else(|e| panic!("compute_bep52_file_piece_hashes: {e}"));
+    let expected_root = expected_root.unwrap_or_else(|| panic!("missing expected root"));
+    assert_eq!(parsed.files.len(), 1);
+    assert_eq!(parsed.files[0].pieces_root, Some(expected_root));
+    assert_eq!(
+        parsed.piece_layers.get(&expected_root),
+        Some(&expected_layers)
+    );
+    assert_eq!(exp.btmh_sha256, {
+        let mut s = String::with_capacity(64);
+        for b in parsed.btmh_sha256 {
+            use std::fmt::Write;
+            let _ = write!(&mut s, "{b:02x}");
+        }
+        s
+    });
+    let _ = fs::remove_dir_all(&dir);
+}

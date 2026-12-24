@@ -19,7 +19,96 @@ pub const MAX_BENCODE_DEPTH: usize = 32;
 pub const MAX_BENCODE_ITEMS: usize = 65_536;
 /// Maximum directory depth allowed for any `BEP 52` torrent path (`32`).
 pub const MAX_TORRENT_PATH_DEPTH: usize = 32;
+/// Standard `BEP 52` Merkle block size (`16 KiB`).
+pub const BEP52_BLOCK_BYTES: usize = 16 * 1024;
 const MAX_REL_PATH_BYTES: usize = 4096;
+
+/// Combines two 32-byte `BEP 52` Merkle tree nodes with `SHA-256(left || right)`.
+pub fn bep52_sha256_pair(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(left);
+    h.update(right);
+    h.finalize().into()
+}
+
+/// Computes the `BEP 52` piece-layer `SHA-256` Merkle hash over `16 KiB` blocks.
+pub fn compute_bep52_piece_hash(piece_bytes: &[u8]) -> [u8; 32] {
+    if piece_bytes.is_empty() {
+        return [0u8; 32];
+    }
+    let mut level: Vec<[u8; 32]> = piece_bytes
+        .chunks(BEP52_BLOCK_BYTES)
+        .map(|chunk| Sha256::digest(chunk).into())
+        .collect();
+    if level.len() == 1 {
+        return level[0];
+    }
+    let target_len = level.len().next_power_of_two();
+    level.resize(target_len, [0u8; 32]);
+    while level.len() > 1 {
+        let mut next = Vec::with_capacity(level.len() / 2);
+        for pair in level.as_chunks::<2>().0 {
+            next.push(bep52_sha256_pair(&pair[0], &pair[1]));
+        }
+        level = next;
+    }
+    level[0]
+}
+
+/// Reduces piece-layer `SHA-256` hashes into the full-file `BEP 52` Merkle root.
+pub fn compute_bep52_merkle_root_from_pieces(piece_hashes: &[[u8; 32]]) -> [u8; 32] {
+    if piece_hashes.is_empty() {
+        return [0u8; 32];
+    }
+    if piece_hashes.len() == 1 {
+        return piece_hashes[0];
+    }
+    let mut level = piece_hashes.to_vec();
+    let target_len = level.len().next_power_of_two();
+    level.resize(target_len, [0u8; 32]);
+    while level.len() > 1 {
+        let mut next = Vec::with_capacity(level.len() / 2);
+        for pair in level.as_chunks::<2>().0 {
+            next.push(bep52_sha256_pair(&pair[0], &pair[1]));
+        }
+        level = next;
+    }
+    level[0]
+}
+
+/// `(pieces_root, piece_hashes)` pair returned by [`compute_bep52_file_piece_hashes`].
+pub type Bep52FilePieceHashes = (Option<[u8; 32]>, Vec<[u8; 32]>);
+
+/// Computes `(pieces_root, piece_hashes)` for a file according to `BEP 52`.
+///
+/// Empty files return `(None, Vec::new())`.
+pub fn compute_bep52_file_piece_hashes(
+    file_bytes: &[u8],
+    piece_length: u32,
+) -> Result<Bep52FilePieceHashes, CollabError> {
+    if !(MIN_BLOB_PIECE_LENGTH..=MAX_BLOB_PIECE_LENGTH).contains(&piece_length)
+        || !piece_length.is_power_of_two()
+    {
+        return Err(CollabError::Transport(format!(
+            "BEP 52 piece length {piece_length} outside 16 KiB..=16 MiB power of 2"
+        )));
+    }
+    if file_bytes.is_empty() {
+        return Ok((None, Vec::new()));
+    }
+    let pieces: Vec<[u8; 32]> = file_bytes
+        .chunks(piece_length as usize)
+        .map(compute_bep52_piece_hash)
+        .collect();
+    if pieces.len() > MAX_BLOB_PIECE_COUNT as usize {
+        return Err(CollabError::Transport(format!(
+            "BEP 52 file piece count {} exceeds {MAX_BLOB_PIECE_COUNT}",
+            pieces.len()
+        )));
+    }
+    let root = compute_bep52_merkle_root_from_pieces(&pieces);
+    Ok((Some(root), pieces))
+}
 
 const WINDOWS_RESERVED_NAMES: &[&str] = &[
     "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",

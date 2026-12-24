@@ -490,6 +490,18 @@ async fn run_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
 #[cfg(feature = "blob-bt")]
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
+struct BtWorkerFileHint {
+    rel_path: String,
+    byte_len: u64,
+    #[serde(default)]
+    pieces_root_hex: Option<String>,
+    #[serde(default)]
+    piece_hashes_hex: Vec<String>,
+}
+
+#[cfg(feature = "blob-bt")]
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct BtWorkerPeerHint {
     #[serde(default)]
     peers: Vec<std::net::SocketAddr>,
@@ -497,6 +509,8 @@ struct BtWorkerPeerHint {
     trackers: Vec<String>,
     #[serde(default)]
     piece_hashes_hex: Vec<String>,
+    #[serde(default)]
+    files: Vec<BtWorkerFileHint>,
     #[serde(default)]
     seed_after: bool,
     #[serde(default)]
@@ -531,11 +545,6 @@ async fn run_bt_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
         return Err("loopback peer override rejected in bt-public mode".to_owned());
     }
     let root = decode_hex_32(&req.manifest.digests.btmh_sha256)?;
-    let mut piece_hashes = Vec::with_capacity(hint.piece_hashes_hex.len());
-    for h in &hint.piece_hashes_hex {
-        piece_hashes.push(decode_hex_32(h)?);
-    }
-    let slot_path = staging_dir.join("0.part");
     let cfg = srx_collab::bt::BtSessionConfig {
         private: req.manifest.private,
         ssrf_policy: srx_sandbox::SsrfPolicy::InternetRelay,
@@ -574,51 +583,116 @@ async fn run_bt_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
         }
     }
 
-    let mut extra_byzantine_drops = 0u64;
-    if piece_hashes.is_empty() && req.manifest.total_bytes > 0 {
-        let layer_outcome = srx_collab::bt::fetch_bep52_piece_layer_from_peers(
+    let (bytes_downloaded, staged_files, mut audit) = if !hint.files.is_empty() {
+        if hint.files.len() != req.manifest.file_count as usize {
+            return Err(format!(
+                "file hint count mismatch: expected {}, got {}",
+                req.manifest.file_count,
+                hint.files.len()
+            ));
+        }
+        let total_hint_bytes = hint
+            .files
+            .iter()
+            .try_fold(0u64, |acc, f| acc.checked_add(f.byte_len))
+            .ok_or_else(|| "file hint total_bytes overflow".to_owned())?;
+        if total_hint_bytes != req.manifest.total_bytes {
+            return Err(format!(
+                "file hint byte sum mismatch: expected {}, got {total_hint_bytes}",
+                req.manifest.total_bytes
+            ));
+        }
+        let mut specs = Vec::with_capacity(hint.files.len());
+        for f in &hint.files {
+            let pieces_root = match f.pieces_root_hex.as_deref() {
+                Some(h) => Some(decode_hex_32(h)?),
+                None => None,
+            };
+            let mut f_hashes = Vec::with_capacity(f.piece_hashes_hex.len());
+            for h in &f.piece_hashes_hex {
+                f_hashes.push(decode_hex_32(h)?);
+            }
+            specs.push(srx_collab::bt::BtTorrentFileSpec {
+                rel_path: f.rel_path.clone(),
+                byte_len: f.byte_len,
+                pieces_root,
+                piece_hashes: f_hashes,
+            });
+        }
+        let outcome = srx_collab::bt::BtLeechClient::fetch_torrent_files_to_staging_dir(
             root,
-            req.manifest.total_bytes,
             req.manifest.piece_length,
+            &specs,
             &all_peers,
+            staging_dir,
             &cfg,
         )
         .await
-        .map_err(|e| format!("bt piece-layer fetch failed: {e}"))?;
-        extra_ssrf_blocks = extra_ssrf_blocks.saturating_add(layer_outcome.ssrf_blocks);
-        extra_byzantine_drops =
-            extra_byzantine_drops.saturating_add(layer_outcome.byzantine_hash_drops);
-        piece_hashes = layer_outcome.piece_hashes;
-    }
+        .map_err(|e| format!("bt multi-file fetch failed: {e}"))?;
+        let report_files = outcome
+            .files
+            .into_iter()
+            .map(|sf| StagedBlobFile {
+                file_idx: sf.file_idx,
+                rel_path: sf.rel_path,
+                byte_len: sf.byte_len,
+                staging_slot: sf.staging_slot.to_string_lossy().into_owned(),
+            })
+            .collect();
+        (outcome.bytes_downloaded, report_files, outcome.audit)
+    } else {
+        let mut piece_hashes = Vec::with_capacity(hint.piece_hashes_hex.len());
+        for h in &hint.piece_hashes_hex {
+            piece_hashes.push(decode_hex_32(h)?);
+        }
+        let slot_path = staging_dir.join("0.part");
+        let mut extra_byzantine_drops = 0u64;
+        if piece_hashes.is_empty() && req.manifest.total_bytes > 0 {
+            let layer_outcome = srx_collab::bt::fetch_bep52_piece_layer_from_peers(
+                root,
+                req.manifest.total_bytes,
+                req.manifest.piece_length,
+                &all_peers,
+                &cfg,
+            )
+            .await
+            .map_err(|e| format!("bt piece-layer fetch failed: {e}"))?;
+            extra_ssrf_blocks = extra_ssrf_blocks.saturating_add(layer_outcome.ssrf_blocks);
+            extra_byzantine_drops =
+                extra_byzantine_drops.saturating_add(layer_outcome.byzantine_hash_drops);
+            piece_hashes = layer_outcome.piece_hashes;
+        }
+        let mut outcome = srx_collab::bt::BtLeechClient::fetch_file_to_staging_slot(
+            root,
+            &piece_hashes,
+            req.manifest.total_bytes,
+            req.manifest.piece_length,
+            &all_peers,
+            &slot_path,
+            &cfg,
+        )
+        .await
+        .map_err(|e| format!("bt fetch failed: {e}"))?;
+        outcome.audit.byzantine_pieces_dropped = outcome
+            .audit
+            .byzantine_pieces_dropped
+            .saturating_add(extra_byzantine_drops);
+        let report_files = vec![StagedBlobFile {
+            file_idx: 0,
+            rel_path: req.rel_path,
+            byte_len: outcome.bytes_downloaded,
+            staging_slot: slot_path.to_string_lossy().into_owned(),
+        }];
+        (outcome.bytes_downloaded, report_files, outcome.audit)
+    };
 
-    let mut outcome = srx_collab::bt::BtLeechClient::fetch_file_to_staging_slot(
-        root,
-        &piece_hashes,
-        req.manifest.total_bytes,
-        req.manifest.piece_length,
-        &all_peers,
-        &slot_path,
-        &cfg,
-    )
-    .await
-    .map_err(|e| format!("bt fetch failed: {e}"))?;
-    outcome.audit.ssrf_tracker_blocks = outcome
-        .audit
-        .ssrf_tracker_blocks
-        .saturating_add(extra_ssrf_blocks);
-    outcome.audit.byzantine_pieces_dropped = outcome
-        .audit
-        .byzantine_pieces_dropped
-        .saturating_add(extra_byzantine_drops);
-    outcome
-        .audit
-        .tracker_hosts_sanitized
-        .extend(sanitized_trackers);
+    audit.ssrf_tracker_blocks = audit.ssrf_tracker_blocks.saturating_add(extra_ssrf_blocks);
+    audit.tracker_hosts_sanitized.extend(sanitized_trackers);
 
     let progress = BlobWorkerProgress {
         transfer_id: req.transfer_id,
         state: BlobStageState::Staged,
-        bytes_done: outcome.bytes_downloaded,
+        bytes_done: bytes_downloaded,
         total_bytes: req.manifest.total_bytes,
         peers: all_peers.len() as u32,
     };
@@ -635,13 +709,8 @@ async fn run_bt_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
         transfer_id: req.transfer_id,
         manifest: req.manifest,
         staging_dir: staging_dir.to_string_lossy().into_owned(),
-        files: vec![StagedBlobFile {
-            file_idx: 0,
-            rel_path: req.rel_path,
-            byte_len: outcome.bytes_downloaded,
-            staging_slot: slot_path.to_string_lossy().into_owned(),
-        }],
-        audit: outcome.audit,
+        files: staged_files,
+        audit,
     };
     let r_body = serde_json::to_vec(&report).map_err(|e| format!("encode report: {e}"))?;
     emit_frame(

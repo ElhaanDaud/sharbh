@@ -3,10 +3,14 @@
 
 //! Integration & security tests for Phase 5 clean-room `BEP 52` BitTorrent v2 engine (`ADR-0016`).
 
+use srx_collab::bencode::{
+    Bep52FileEntry, compute_bep52_file_piece_hashes, encode_bep52_torrent_v2, parse_bep52_torrent,
+};
 use srx_collab::bt::{
     BEP52_BLOCK_BYTES, BT_HANDSHAKE_LEN, BtHandshake, BtLeechClient, BtMessage, BtSessionConfig,
-    MAX_BT_MESSAGE_BYTES, MAX_BT_PIECE_BYTES, announce_http_tracker_checked,
-    bep52_piece_layer_index, compute_bep52_merkle_root_from_pieces, compute_bep52_piece_hash,
+    BtTorrentFileSpec, MAX_BT_MESSAGE_BYTES, MAX_BT_PIECE_BYTES, announce_http_tracker_checked,
+    bep52_piece_layer_index, build_bep52_merkle_proof, compute_bep52_merkle_root_from_pieces,
+    compute_bep52_piece_hash, fetch_bep52_piece_layer_chunked_from_peers,
     fetch_bep52_piece_layer_from_peers, parse_compact_tracker_peers, read_bt_message,
     validate_and_resolve_tracker, validate_peer_addr, write_bt_message,
 };
@@ -1139,7 +1143,6 @@ async fn worker_bt_public_discovers_peer_via_checked_http_tracker_and_fetches() 
     assert_eq!(staged_bytes, data);
     let _ = fs::remove_dir_all(&dir);
 }
-
 #[tokio::test]
 async fn bep52_hash_request_rejects_byzantine_layer_and_recovers_from_honest_peer() {
     // 3-piece (48 KiB) non-power-of-two payload requires 4-entry Hashes reply with 1 zero pad.
@@ -1488,5 +1491,581 @@ async fn worker_bt_public_bare_magnet_fetches_piece_layer_and_payload() {
     let staged_bytes =
         fs::read(&report.files[0].staging_slot).unwrap_or_else(|e| panic!("read staged: {e}"));
     assert_eq!(staged_bytes, data);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn bep52_chunked_hash_request_verifies_merkle_proof_layers_and_survives_byzantine_peer() {
+    let piece_len = BEP52_BLOCK_BYTES;
+    // 5 pieces -> padded tree width 8; max_chunk_len 2 -> proof_layers = 2, chunks at 0, 2, 4.
+    let (data, piece_hashes, root) = build_test_payload(piece_len, 5);
+    let build_chunk = |hashes: &[[u8; 32]], start: usize, chunk_len: usize| -> Vec<[u8; 32]> {
+        let mut out = Vec::with_capacity(chunk_len + 2);
+        for i in 0..chunk_len {
+            let idx = start + i;
+            out.push(if idx < hashes.len() {
+                hashes[idx]
+            } else {
+                [0u8; 32]
+            });
+        }
+        let proof = build_bep52_merkle_proof(hashes, start, chunk_len)
+            .unwrap_or_else(|e| panic!("build_bep52_merkle_proof({start}): {e}"));
+        out.extend(proof);
+        out
+    };
+
+    // Peer 1 serves valid chunk 0, then tampers chunk 1's uncle proof.
+    let p1_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind p1: {e}"));
+    let p1_addr = p1_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("p1 addr: {e}"));
+    let p1_hashes = piece_hashes.clone();
+    let p1_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = p1_listener.accept().await else {
+            return;
+        };
+        let mut hs = [0u8; BT_HANDSHAKE_LEN];
+        if sock.read_exact(&mut hs).await.is_err() {
+            return;
+        }
+        let _ = sock
+            .write_all(&BtHandshake::new_v2(root, [0xC1u8; 20]).encode())
+            .await;
+        while let Ok(BtMessage::HashRequest {
+            pieces_root,
+            base_layer,
+            index,
+            length,
+            proof_layers,
+        }) = read_bt_message(&mut sock).await
+        {
+            let mut reply = build_chunk(&p1_hashes, index as usize, length as usize);
+            if index == 2 {
+                // Corrupt the first uncle hash in proof_layers.
+                let last = reply.len() - 1;
+                reply[last][0] ^= 0xA5;
+            }
+            let _ = write_bt_message(
+                &mut sock,
+                &BtMessage::Hashes {
+                    pieces_root,
+                    base_layer,
+                    index,
+                    length,
+                    proof_layers,
+                    hashes: reply,
+                },
+            )
+            .await;
+            if index == 2 {
+                break;
+            }
+        }
+        let _ = sock.shutdown().await;
+    });
+
+    // Peer 2 records requested chunk indices and serves valid chunks for whatever remains.
+    let p2_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind p2: {e}"));
+    let p2_addr = p2_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("p2 addr: {e}"));
+    let p2_hashes = piece_hashes.clone();
+    let p2_seen = Arc::new(Mutex::new(Vec::<u32>::new()));
+    let p2_seen_clone = Arc::clone(&p2_seen);
+    let p2_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = p2_listener.accept().await else {
+            return;
+        };
+        let mut hs = [0u8; BT_HANDSHAKE_LEN];
+        if sock.read_exact(&mut hs).await.is_err() {
+            return;
+        }
+        let _ = sock
+            .write_all(&BtHandshake::new_v2(root, [0xC2u8; 20]).encode())
+            .await;
+        while let Ok(BtMessage::HashRequest {
+            pieces_root,
+            base_layer,
+            index,
+            length,
+            proof_layers,
+        }) = read_bt_message(&mut sock).await
+        {
+            assert_eq!(proof_layers, 2);
+            if let Ok(mut g) = p2_seen_clone.lock() {
+                g.push(index);
+            }
+            let reply = build_chunk(&p2_hashes, index as usize, length as usize);
+            let _ = write_bt_message(
+                &mut sock,
+                &BtMessage::Hashes {
+                    pieces_root,
+                    base_layer,
+                    index,
+                    length,
+                    proof_layers,
+                    hashes: reply,
+                },
+            )
+            .await;
+        }
+        let _ = sock.shutdown().await;
+    });
+
+    let cfg = BtSessionConfig {
+        private: false,
+        ssrf_policy: SsrfPolicy::InternetRelay,
+        allow_loopback_for_tests: true,
+        ..BtSessionConfig::default()
+    };
+    let out = fetch_bep52_piece_layer_chunked_from_peers(
+        root,
+        root,
+        data.len() as u64,
+        piece_len as u32,
+        &[p1_addr, p2_addr],
+        2,
+        &cfg,
+    )
+    .await
+    .unwrap_or_else(|e| panic!("fetch_bep52_piece_layer_chunked_from_peers: {e}"));
+    let _ = p1_task.await;
+    let _ = p2_task.await;
+
+    assert_eq!(out.byzantine_hash_drops, 1);
+    assert_eq!(out.ssrf_blocks, 0);
+    assert_eq!(out.piece_hashes, piece_hashes);
+    let seen = p2_seen.lock().map(|g| g.clone()).unwrap_or_default();
+    assert_eq!(seen, vec![2, 4]);
+}
+
+#[tokio::test]
+async fn bep52_multi_file_torrent_fetches_aligned_pieces_and_empty_file_to_flat_slots() {
+    use std::collections::BTreeMap;
+
+    let dir = unique_temp_dir("multi-file-fetch");
+    let stage_dir = dir.join("stage");
+    let piece_len = BEP52_BLOCK_BYTES as u32;
+    let file0_bytes: Vec<u8> = (0..(BEP52_BLOCK_BYTES * 3))
+        .map(|i| (i % 251) as u8)
+        .collect();
+    let file2_bytes: Vec<u8> = (0..(BEP52_BLOCK_BYTES * 2))
+        .map(|i| ((i * 7 + 13) % 241) as u8)
+        .collect();
+
+    let (root0_opt, hashes0) = compute_bep52_file_piece_hashes(&file0_bytes, piece_len)
+        .unwrap_or_else(|e| panic!("hashes0: {e}"));
+    let (root2_opt, hashes2) = compute_bep52_file_piece_hashes(&file2_bytes, piece_len)
+        .unwrap_or_else(|e| panic!("hashes2: {e}"));
+    let root0 = root0_opt.unwrap_or_else(|| panic!("root0 missing"));
+    let root2 = root2_opt.unwrap_or_else(|| panic!("root2 missing"));
+
+    let mut layers = BTreeMap::new();
+    layers.insert(root0, hashes0.clone());
+    layers.insert(root2, hashes2.clone());
+    let torrent_bytes = encode_bep52_torrent_v2(
+        "bundle",
+        false,
+        piece_len,
+        &[
+            Bep52FileEntry {
+                rel_path: "a/part1.bin".to_owned(),
+                byte_len: file0_bytes.len() as u64,
+                pieces_root: Some(root0),
+            },
+            Bep52FileEntry {
+                rel_path: "a/empty.txt".to_owned(),
+                byte_len: 0,
+                pieces_root: None,
+            },
+            Bep52FileEntry {
+                rel_path: "b/part2.bin".to_owned(),
+                byte_len: file2_bytes.len() as u64,
+                pieces_root: Some(root2),
+            },
+        ],
+        &layers,
+    )
+    .unwrap_or_else(|e| panic!("encode torrent: {e}"));
+    let parsed = parse_bep52_torrent(&torrent_bytes).unwrap_or_else(|e| panic!("parse: {e}"));
+    let info_hash_v2 = parsed.btmh_sha256;
+    assert_ne!(info_hash_v2, root0);
+    assert_ne!(info_hash_v2, root2);
+
+    // Mock peer serves HashRequest (for file 0) and piece-aligned wire indices 0..5.
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind peer: {e}"));
+    let peer_addr = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("peer addr: {e}"));
+    let f0 = file0_bytes.clone();
+    let f2 = file2_bytes.clone();
+    let mut padded0 = hashes0.clone();
+    padded0.push([0u8; 32]);
+    let peer_task = tokio::spawn(async move {
+        // 3 connections: file 0 HashRequest, file 0 payload (0..3), file 2 payload (3..5).
+        for _ in 0..3 {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
+            let mut hs_buf = [0u8; BT_HANDSHAKE_LEN];
+            if sock.read_exact(&mut hs_buf).await.is_err() {
+                return;
+            }
+            let got = BtHandshake::decode(&hs_buf).unwrap_or_else(|e| panic!("decode hs: {e}"));
+            assert_eq!(got.info_hash_v2_trunc, info_hash_v2[..20]);
+            let _ = sock
+                .write_all(&BtHandshake::new_v2(info_hash_v2, [0xF1u8; 20]).encode())
+                .await;
+            loop {
+                match tokio::time::timeout(Duration::from_secs(3), read_bt_message(&mut sock)).await
+                {
+                    Ok(Ok(BtMessage::HashRequest {
+                        pieces_root,
+                        base_layer,
+                        index,
+                        length,
+                        proof_layers,
+                    })) => {
+                        assert_eq!(pieces_root, root0);
+                        let _ = write_bt_message(
+                            &mut sock,
+                            &BtMessage::Hashes {
+                                pieces_root,
+                                base_layer,
+                                index,
+                                length,
+                                proof_layers,
+                                hashes: padded0.clone(),
+                            },
+                        )
+                        .await;
+                    }
+                    Ok(Ok(BtMessage::Interested)) => {
+                        let _ = write_bt_message(&mut sock, &BtMessage::Unchoke).await;
+                    }
+                    Ok(Ok(BtMessage::Request {
+                        index,
+                        begin,
+                        length,
+                    })) => {
+                        let block = if index < 3 {
+                            let off = index as usize * BEP52_BLOCK_BYTES + begin as usize;
+                            f0[off..off + length as usize].to_vec()
+                        } else {
+                            let off = (index - 3) as usize * BEP52_BLOCK_BYTES + begin as usize;
+                            f2[off..off + length as usize].to_vec()
+                        };
+                        let _ = write_bt_message(
+                            &mut sock,
+                            &BtMessage::Piece {
+                                index,
+                                begin,
+                                block,
+                            },
+                        )
+                        .await;
+                    }
+                    Ok(Ok(_)) => continue,
+                    Ok(Err(_)) | Err(_) => break,
+                }
+            }
+        }
+    });
+
+    let cfg = BtSessionConfig {
+        private: false,
+        ssrf_policy: SsrfPolicy::InternetRelay,
+        allow_loopback_for_tests: true,
+        ..BtSessionConfig::default()
+    };
+    let specs = vec![
+        BtTorrentFileSpec {
+            rel_path: "a/part1.bin".to_owned(),
+            byte_len: file0_bytes.len() as u64,
+            pieces_root: Some(root0),
+            // Empty piece_hashes triggers peer-wire HashRequest using info_hash_v2 + root0.
+            piece_hashes: Vec::new(),
+        },
+        BtTorrentFileSpec {
+            rel_path: "a/empty.txt".to_owned(),
+            byte_len: 0,
+            pieces_root: None,
+            piece_hashes: Vec::new(),
+        },
+        BtTorrentFileSpec {
+            rel_path: "b/part2.bin".to_owned(),
+            byte_len: file2_bytes.len() as u64,
+            pieces_root: Some(root2),
+            piece_hashes: hashes2,
+        },
+    ];
+    let outcome = BtLeechClient::fetch_torrent_files_to_staging_dir(
+        info_hash_v2,
+        piece_len,
+        &specs,
+        &[peer_addr],
+        &stage_dir,
+        &cfg,
+    )
+    .await
+    .unwrap_or_else(|e| panic!("fetch_torrent_files_to_staging_dir: {e}"));
+    let _ = peer_task.await;
+
+    assert_eq!(outcome.files.len(), 3);
+    assert_eq!(outcome.have_indices_broadcast, vec![0, 1, 2, 3, 4]);
+    assert_eq!(fs::read(stage_dir.join("0.part")).ok(), Some(file0_bytes));
+    assert_eq!(fs::read(stage_dir.join("1.part")).ok(), Some(Vec::new()));
+    assert_eq!(fs::read(stage_dir.join("2.part")).ok(), Some(file2_bytes));
+    assert!(!stage_dir.join("a").exists());
+    assert!(!stage_dir.join("b").exists());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[cfg(feature = "blob-iroh")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn worker_bt_public_multi_file_torrent_stages_all_files() {
+    use srx_proto::rpc_kind::{CMD_BLOB_WORKER_FETCH, CMD_BLOB_WORKER_PROGRESS};
+    use srx_proto::{
+        BLOB_POINTER_SCHEMA_VERSION, BlobArtifactKind, BlobDigestSet, BlobHints,
+        BlobPointerManifest, BlobStageState, BlobWorkerFetchRequest, BlobWorkerProgress,
+        FRAME_HEADER_LEN, FrameFlags, ProtoVersion, RpcEnvelope, StagedBlobReport,
+        StreamSeqTracker, decode_worker_frame, decode_worker_frame_header, encode_worker_frame,
+    };
+    use std::io::{ErrorKind, Read, Write};
+    use std::process::{Command, Stdio};
+
+    let dir = unique_temp_dir("worker-multi-file");
+    let cas_dir = dir.join("cas");
+    let stage_dir = dir.join("stage");
+    fs::create_dir_all(&cas_dir).unwrap_or_else(|e| panic!("mkdir cas: {e}"));
+    fs::create_dir_all(&stage_dir).unwrap_or_else(|e| panic!("mkdir stage: {e}"));
+
+    let piece_len = BEP52_BLOCK_BYTES as u32;
+    let file0: Vec<u8> = vec![0x41; BEP52_BLOCK_BYTES * 2];
+    let file2: Vec<u8> = vec![0x42; BEP52_BLOCK_BYTES];
+    let (root0_opt, hashes0) =
+        compute_bep52_file_piece_hashes(&file0, piece_len).unwrap_or_else(|e| panic!("h0: {e}"));
+    let (root2_opt, hashes2) =
+        compute_bep52_file_piece_hashes(&file2, piece_len).unwrap_or_else(|e| panic!("h2: {e}"));
+    let root0 = root0_opt.unwrap_or_else(|| panic!("r0"));
+    let root2 = root2_opt.unwrap_or_else(|| panic!("r2"));
+    let info_hash_v2 = [0x99u8; 32];
+    let to_hex = |b: &[u8]| -> String {
+        let mut s = String::with_capacity(b.len() * 2);
+        for byte in b {
+            use std::fmt::Write;
+            let _ = write!(&mut s, "{byte:02x}");
+        }
+        s
+    };
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind peer: {e}"));
+    let peer_addr = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("peer addr: {e}"));
+    let f0 = file0.clone();
+    let f2 = file2.clone();
+    let peer_task = tokio::spawn(async move {
+        for _ in 0..2 {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
+            let mut hs_buf = [0u8; BT_HANDSHAKE_LEN];
+            if sock.read_exact(&mut hs_buf).await.is_err() {
+                return;
+            }
+            let _ = sock
+                .write_all(&BtHandshake::new_v2(info_hash_v2, [0xA9u8; 20]).encode())
+                .await;
+            loop {
+                match tokio::time::timeout(Duration::from_secs(3), read_bt_message(&mut sock)).await
+                {
+                    Ok(Ok(BtMessage::Interested)) => {
+                        let _ = write_bt_message(&mut sock, &BtMessage::Unchoke).await;
+                    }
+                    Ok(Ok(BtMessage::Request {
+                        index,
+                        begin,
+                        length,
+                    })) => {
+                        let block = if index < 2 {
+                            let off = index as usize * BEP52_BLOCK_BYTES + begin as usize;
+                            f0[off..off + length as usize].to_vec()
+                        } else {
+                            let off = (index - 2) as usize * BEP52_BLOCK_BYTES + begin as usize;
+                            f2[off..off + length as usize].to_vec()
+                        };
+                        let _ = write_bt_message(
+                            &mut sock,
+                            &BtMessage::Piece {
+                                index,
+                                begin,
+                                block,
+                            },
+                        )
+                        .await;
+                    }
+                    Ok(Ok(_)) => continue,
+                    Ok(Err(_)) | Err(_) => break,
+                }
+            }
+        }
+    });
+
+    let total_bytes = (file0.len() + file2.len()) as u64;
+    let bin = env!("CARGO_BIN_EXE_srx-blob");
+    let mut child = Command::new(bin)
+        .args([
+            "--mode",
+            "bt-public",
+            "--staging-dir",
+            &stage_dir.to_string_lossy(),
+            "--cas-dir",
+            &cas_dir.to_string_lossy(),
+        ])
+        .env("SRX_BLOB_BT_ALLOW_LOOPBACK", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn srx-blob: {e}"));
+
+    let mut stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
+    let mut stdout = child.stdout.take().unwrap_or_else(|| panic!("stdout"));
+
+    let manifest = BlobPointerManifest {
+        schema_version: BLOB_POINTER_SCHEMA_VERSION,
+        name: "bundle".to_owned(),
+        private: false,
+        total_bytes,
+        piece_length: piece_len,
+        file_count: 3,
+        artifact_kind: BlobArtifactKind::Dataset,
+        digests: BlobDigestSet {
+            btmh_sha256: to_hex(&info_hash_v2),
+            iroh_blake3: "bb".repeat(32),
+            btih_sha1: None,
+            file_sha256: None,
+        },
+        torrent_meta_blake3: None,
+        hints: BlobHints::default(),
+        sshsig: None,
+    };
+    let peer_hint_json = serde_json::json!({
+        "peers": [peer_addr.to_string()],
+        "trackers": [],
+        "files": [
+            {
+                "rel_path": "a/f0.bin",
+                "byte_len": file0.len(),
+                "pieces_root_hex": to_hex(&root0),
+                "piece_hashes_hex": hashes0.iter().map(|h| to_hex(h)).collect::<Vec<_>>()
+            },
+            {
+                "rel_path": "a/empty.txt",
+                "byte_len": 0
+            },
+            {
+                "rel_path": "b/f2.bin",
+                "byte_len": file2.len(),
+                "pieces_root_hex": to_hex(&root2),
+                "piece_hashes_hex": hashes2.iter().map(|h| to_hex(h)).collect::<Vec<_>>()
+            }
+        ],
+        "seed_after": false,
+        "allow_loopback_for_tests": true
+    })
+    .to_string();
+    let w_req = BlobWorkerFetchRequest {
+        transfer_id: [0x77u8; 16],
+        manifest,
+        peer_addr_json: peer_hint_json,
+        staging_dir: stage_dir.to_string_lossy().into_owned(),
+        rel_path: "bundle".to_owned(),
+    };
+    let body = serde_json::to_vec(&w_req).unwrap_or_else(|e| panic!("enc req: {e}"));
+    let env = RpcEnvelope {
+        proto_version: ProtoVersion::CURRENT,
+        kind: CMD_BLOB_WORKER_FETCH,
+        ext_bytes: Vec::new(),
+        body_bytes: body,
+    };
+    let wire =
+        encode_worker_frame(FrameFlags::empty(), 0, &env).unwrap_or_else(|e| panic!("enc: {e}"));
+    stdin
+        .write_all(&wire)
+        .and_then(|()| stdin.flush())
+        .unwrap_or_else(|e| panic!("write stdin: {e}"));
+    drop(stdin);
+
+    let mut tracker_seq = StreamSeqTracker::new();
+    let mut saw_staged = false;
+    let mut final_report: Option<StagedBlobReport> = None;
+    loop {
+        let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
+        let mut filled = 0usize;
+        let eof = loop {
+            match stdout.read(&mut hdr_buf[filled..]) {
+                Ok(0) if filled == 0 => break true,
+                Ok(0) => panic!("truncated header"),
+                Ok(n) => {
+                    filled += n;
+                    if filled == FRAME_HEADER_LEN {
+                        break false;
+                    }
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => panic!("read hdr: {e}"),
+            }
+        };
+        if eof {
+            break;
+        }
+        let hdr = decode_worker_frame_header(&hdr_buf).unwrap_or_else(|e| panic!("hdr: {e}"));
+        let mut fbuf = vec![0u8; FRAME_HEADER_LEN + hdr.payload_len as usize];
+        fbuf[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+        stdout
+            .read_exact(&mut fbuf[FRAME_HEADER_LEN..])
+            .unwrap_or_else(|e| panic!("read body: {e}"));
+        let (_h, resp_env) =
+            decode_worker_frame(&fbuf, &mut tracker_seq).unwrap_or_else(|e| panic!("dec: {e}"));
+        match resp_env.kind {
+            CMD_BLOB_WORKER_PROGRESS => {
+                let p: BlobWorkerProgress = serde_json::from_slice(&resp_env.body_bytes)
+                    .unwrap_or_else(|e| panic!("dec progress: {e}"));
+                if p.state == BlobStageState::Staged {
+                    saw_staged = true;
+                }
+            }
+            CMD_BLOB_WORKER_FETCH => {
+                final_report = Some(
+                    serde_json::from_slice(&resp_env.body_bytes)
+                        .unwrap_or_else(|e| panic!("dec report: {e}")),
+                );
+            }
+            other => panic!("unexpected kind {other:#06x}"),
+        }
+    }
+
+    let status = child.wait().unwrap_or_else(|e| panic!("wait child: {e}"));
+    let _ = peer_task.await;
+    assert!(status.success());
+    assert!(saw_staged);
+    let report = final_report.unwrap_or_else(|| panic!("missing report"));
+    assert_eq!(report.files.len(), 3);
+    assert_eq!(fs::read(&report.files[0].staging_slot).ok(), Some(file0));
+    assert_eq!(
+        fs::read(&report.files[1].staging_slot).ok(),
+        Some(Vec::new())
+    );
+    assert_eq!(fs::read(&report.files[2].staging_slot).ok(), Some(file2));
     let _ = fs::remove_dir_all(&dir);
 }

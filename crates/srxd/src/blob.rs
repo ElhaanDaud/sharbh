@@ -5,7 +5,10 @@
 //! (`ADR-0016`, `design/blobs.md`).
 
 use sha2::{Digest, Sha256};
-use srx_collab::bencode::{Bep52FileEntry, encode_bep52_torrent_v2, validate_torrent_rel_path};
+use srx_collab::bencode::{
+    Bep52FileEntry, compute_bep52_file_piece_hashes, encode_bep52_torrent_v2, parse_bep52_torrent,
+    validate_torrent_rel_path,
+};
 use srx_collab::{
     BlobManifestFileRow, CollabDb, blob_manifest_signing_jcs, compute_bep52_merkle_root,
     parse_blob_pointer_toml, sanitize_url_for_audit,
@@ -1218,28 +1221,69 @@ impl BlobRuntime {
             .rsplit('/')
             .next()
             .unwrap_or(&rows[0].rel_path);
-        let files: Vec<Bep52FileEntry> = rows
-            .iter()
-            .map(|r| Bep52FileEntry {
+        let cas_root = self.blobs_dir().join("blake3");
+        let byte_cap = self.config.max_fetch_bytes;
+        let mut files = Vec::with_capacity(rows.len());
+        let mut piece_layers: BTreeMap<[u8; 32], Vec<[u8; 32]>> = BTreeMap::new();
+        for r in &rows {
+            if r.byte_len == 0 {
+                files.push(Bep52FileEntry {
+                    rel_path: r.rel_path.clone(),
+                    byte_len: 0,
+                    pieces_root: None,
+                });
+                continue;
+            }
+            let cas_path = cas_root.join(hex_lower(&r.cas_digest));
+            let (file, fmeta) =
+                open_read_nofollow_nonblock(&cas_path, "CAS blob").map_err(|e| format!("{e:?}"))?;
+            if fmeta.len() > byte_cap {
+                return Err(format!(
+                    "CAS blob exceeds export cap ({} > {byte_cap} bytes)",
+                    fmeta.len()
+                ));
+            }
+            let mut bytes = Vec::with_capacity(
+                usize::try_from(fmeta.len())
+                    .unwrap_or(0)
+                    .min(16 * 1024 * 1024),
+            );
+            file.take(byte_cap.saturating_add(1))
+                .read_to_end(&mut bytes)
+                .map_err(|e| format!("read CAS blob: {e}"))?;
+            if bytes.len() as u64 > byte_cap {
+                return Err(format!("CAS blob exceeds export cap ({byte_cap} bytes)"));
+            }
+            let (pieces_root, piece_hashes) =
+                compute_bep52_file_piece_hashes(&bytes, MIN_BLOB_PIECE_LENGTH)
+                    .map_err(|e| format!("compute_bep52_file_piece_hashes: {e}"))?;
+            if let Some(file_root) = pieces_root
+                && piece_hashes.len() > 1
+            {
+                piece_layers.insert(file_root, piece_hashes);
+            }
+            files.push(Bep52FileEntry {
                 rel_path: r.rel_path.clone(),
                 byte_len: r.byte_len,
-                pieces_root: Some(r.cas_digest),
-            })
-            .collect();
+                pieces_root,
+            });
+        }
         let torrent_bytes = encode_bep52_torrent_v2(
             torrent_name,
             true,
             MIN_BLOB_PIECE_LENGTH,
             &files,
-            &BTreeMap::new(),
+            &piece_layers,
         )
         .map_err(|e| format!("encode_bep52_torrent_v2: {e}"))?;
+        let parsed = parse_bep52_torrent(&torrent_bytes)
+            .map_err(|e| format!("self-verify exported torrent: {e}"))?;
         write_atomic_private_file(out_path, &torrent_bytes, 0o600, ".torrent")
             .map_err(|e| format!("{e:?}"))?;
         Ok(BlobExportResponse {
             out_path: req.out_path.clone(),
             bytes: torrent_bytes.len() as u64,
-            btmh_sha256: hex_lower(&root),
+            btmh_sha256: hex_lower(&parsed.btmh_sha256),
         })
     }
 

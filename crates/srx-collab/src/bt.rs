@@ -8,79 +8,32 @@
 //! verification before `Have` broadcast, and public leech-then-stop upload caps.
 
 use crate::CollabError;
-use crate::bencode::{BencodeValue, decode_bencode};
+pub use crate::bencode::{
+    BEP52_BLOCK_BYTES, compute_bep52_merkle_root_from_pieces, compute_bep52_piece_hash,
+};
+use crate::bencode::{
+    BencodeValue, Bep52FileEntry, bep52_sha256_pair, decode_bencode, validate_file_list_collisions,
+    validate_torrent_rel_path,
+};
 use crate::swarm::sanitize_url_for_audit;
-use sha2::{Digest, Sha256};
 use srx_proto::{
-    BlobAuditCounters, EgressTier, MAX_BLOB_PIECE_COUNT, MAX_BLOB_PIECE_LENGTH,
-    MIN_BLOB_PIECE_LENGTH,
+    BlobAuditCounters, EgressTier, MAX_BLOB_FILE_COUNT, MAX_BLOB_PIECE_COUNT,
+    MAX_BLOB_PIECE_LENGTH, MIN_BLOB_PIECE_LENGTH,
 };
 use srx_sandbox::{SsrfPolicy, check_ip_with_policy};
 use srx_sandbox_sys::{apply_nocache_hint, flush_and_drop_page_cache};
-use subtle::ConstantTimeEq;
-
-/// Standard `BEP 52` Merkle block size (`16 KiB`).
-pub const BEP52_BLOCK_BYTES: usize = 16 * 1024;
-
-fn sha256_pair(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
-    let mut h = Sha256::new();
-    h.update(left);
-    h.update(right);
-    h.finalize().into()
-}
-
-/// Computes the `BEP 52` piece-layer `SHA-256` Merkle hash over `16 KiB` blocks.
-pub fn compute_bep52_piece_hash(piece_bytes: &[u8]) -> [u8; 32] {
-    if piece_bytes.is_empty() {
-        return [0u8; 32];
-    }
-    let mut level: Vec<[u8; 32]> = piece_bytes
-        .chunks(BEP52_BLOCK_BYTES)
-        .map(|chunk| Sha256::digest(chunk).into())
-        .collect();
-    if level.len() == 1 {
-        return level[0];
-    }
-    let target_len = level.len().next_power_of_two();
-    level.resize(target_len, [0u8; 32]);
-    while level.len() > 1 {
-        let mut next = Vec::with_capacity(level.len() / 2);
-        for pair in level.as_chunks::<2>().0 {
-            next.push(sha256_pair(&pair[0], &pair[1]));
-        }
-        level = next;
-    }
-    level[0]
-}
-
-/// Reduces piece-layer `SHA-256` hashes into the full-file `BEP 52` Merkle root.
-pub fn compute_bep52_merkle_root_from_pieces(piece_hashes: &[[u8; 32]]) -> [u8; 32] {
-    if piece_hashes.is_empty() {
-        return [0u8; 32];
-    }
-    if piece_hashes.len() == 1 {
-        return piece_hashes[0];
-    }
-    let mut level = piece_hashes.to_vec();
-    let target_len = level.len().next_power_of_two();
-    level.resize(target_len, [0u8; 32]);
-    while level.len() > 1 {
-        let mut next = Vec::with_capacity(level.len() / 2);
-        for pair in level.as_chunks::<2>().0 {
-            next.push(sha256_pair(&pair[0], &pair[1]));
-        }
-        level = next;
-    }
-    level[0]
-}
 use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+use subtle::ConstantTimeEq;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpStream, lookup_host};
+
+/// Maximum `BEP 52` `HashRequest` chunk length per message (`512` hashes).
+pub const BEP52_MAX_HASH_REQUEST_LEN: usize = 512;
 
 /// Standard 19-byte BitTorrent protocol identifier string.
 pub const BT_PROTOCOL_STRING: &[u8] = b"BitTorrent protocol";
@@ -1167,7 +1120,8 @@ pub fn verify_bep52_piece_layer(
     }
 }
 
-/// Outcome returned by [`fetch_bep52_piece_layer_from_peers`].
+/// Outcome returned by [`fetch_bep52_piece_layer_from_peers`] and
+/// [`fetch_bep52_piece_layer_chunked_from_peers`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PieceLayerFetchOutcome {
     pub piece_hashes: Vec<[u8; 32]>,
@@ -1175,18 +1129,157 @@ pub struct PieceLayerFetchOutcome {
     pub byzantine_hash_drops: u64,
 }
 
-/// Fetches and Merkle-verifies the `BEP 52` piece-hash layer from candidate peers via
-/// `HashRequest` / `Hashes` (`BEP 52` §5) for bare magnet targets lacking local `.torrent`
-/// `piece layers`.
-pub async fn fetch_bep52_piece_layer_from_peers(
+/// Builds the `BEP 52` `proof_layers` uncle hash list for a power-of-two chunk within
+/// `piece_hashes`.
+pub fn build_bep52_merkle_proof(
+    piece_hashes: &[[u8; 32]],
+    chunk_index: usize,
+    chunk_len: usize,
+) -> Result<Vec<[u8; 32]>, CollabError> {
+    if piece_hashes.is_empty() {
+        return Err(CollabError::Transport(
+            "cannot build BEP 52 proof for empty piece layer".to_owned(),
+        ));
+    }
+    if chunk_len == 0 || !chunk_len.is_power_of_two() {
+        return Err(CollabError::Transport(
+            "BEP 52 chunk_len must be a power of two".to_owned(),
+        ));
+    }
+    if !chunk_index.is_multiple_of(chunk_len) || chunk_index >= piece_hashes.len() {
+        return Err(CollabError::Transport(
+            "BEP 52 chunk_index misaligned or out of bounds".to_owned(),
+        ));
+    }
+    let tree_leaves = piece_hashes
+        .len()
+        .checked_next_power_of_two()
+        .ok_or_else(|| CollabError::Transport("BEP 52 tree size overflow".to_owned()))?;
+    if chunk_len > tree_leaves {
+        return Err(CollabError::Transport(
+            "BEP 52 chunk_len exceeds padded tree width".to_owned(),
+        ));
+    }
+
+    let mut level = piece_hashes.to_vec();
+    level.resize(tree_leaves, [0u8; 32]);
+    let target_len = tree_leaves / chunk_len;
+    while level.len() > target_len {
+        let mut next = Vec::with_capacity(level.len() / 2);
+        for pair in level.as_chunks::<2>().0 {
+            next.push(bep52_sha256_pair(&pair[0], &pair[1]));
+        }
+        level = next;
+    }
+
+    let mut proof = Vec::with_capacity(target_len.trailing_zeros() as usize);
+    let mut node_idx = chunk_index / chunk_len;
+    while level.len() > 1 {
+        let sibling_idx = node_idx ^ 1;
+        proof.push(level[sibling_idx]);
+        let mut next = Vec::with_capacity(level.len() / 2);
+        for pair in level.as_chunks::<2>().0 {
+            next.push(bep52_sha256_pair(&pair[0], &pair[1]));
+        }
+        level = next;
+        node_idx /= 2;
+    }
+    Ok(proof)
+}
+
+/// Verifies one chunk of `BEP 52` piece-layer hashes and its `proof_layers` uncle path against
+/// `pieces_root` in constant time.
+pub fn verify_bep52_hash_chunk_proof(
+    pieces_root: [u8; 32],
+    piece_count: usize,
+    chunk_index: usize,
+    chunk_len: usize,
+    chunk_hashes: &[[u8; 32]],
+    proof_hashes: &[[u8; 32]],
+) -> Result<(), CollabError> {
+    if piece_count < 2 {
+        return Err(CollabError::Transport(
+            "chunk proof verification requires at least 2 pieces".to_owned(),
+        ));
+    }
+    if chunk_len == 0 || !chunk_len.is_power_of_two() {
+        return Err(CollabError::Transport(
+            "BEP 52 chunk_len must be a power of two".to_owned(),
+        ));
+    }
+    if !chunk_index.is_multiple_of(chunk_len) || chunk_index >= piece_count {
+        return Err(CollabError::Transport(
+            "BEP 52 chunk_index misaligned or out of bounds".to_owned(),
+        ));
+    }
+    if chunk_hashes.len() != chunk_len {
+        return Err(CollabError::Transport(format!(
+            "BEP 52 chunk hash count mismatch: expected {chunk_len}, got {}",
+            chunk_hashes.len()
+        )));
+    }
+    let tree_leaves = piece_count
+        .checked_next_power_of_two()
+        .ok_or_else(|| CollabError::Transport("BEP 52 tree size overflow".to_owned()))?;
+    if chunk_len > tree_leaves {
+        return Err(CollabError::Transport(
+            "BEP 52 chunk_len exceeds padded tree width".to_owned(),
+        ));
+    }
+    let expected_proof = (tree_leaves.trailing_zeros() - chunk_len.trailing_zeros()) as usize;
+    if proof_hashes.len() != expected_proof {
+        return Err(CollabError::Transport(format!(
+            "BEP 52 proof length mismatch: expected {expected_proof}, got {}",
+            proof_hashes.len()
+        )));
+    }
+    for (i, hash) in chunk_hashes.iter().enumerate() {
+        if chunk_index.saturating_add(i) >= piece_count && !bool::from(hash.ct_eq(&[0u8; 32])) {
+            return Err(CollabError::Transport(
+                "BEP 52 trailing padding hash must be all zeros".to_owned(),
+            ));
+        }
+    }
+    let mut cur = compute_bep52_merkle_root_from_pieces(chunk_hashes);
+    let mut node_idx = chunk_index / chunk_len;
+    for uncle in proof_hashes {
+        cur = if node_idx.is_multiple_of(2) {
+            bep52_sha256_pair(&cur, uncle)
+        } else {
+            bep52_sha256_pair(uncle, &cur)
+        };
+        node_idx /= 2;
+    }
+    if bool::from(cur.ct_eq(&pieces_root)) {
+        Ok(())
+    } else {
+        Err(CollabError::Transport(
+            "BEP 52 chunk proof does not match pieces_root".to_owned(),
+        ))
+    }
+}
+
+/// Fetches and Merkle-verifies a `BEP 52` piece-hash layer in bounded chunks (`<= max_chunk_len`)
+/// using `HashRequest` / `Hashes` with `proof_layers` uncle proofs.
+#[allow(clippy::too_many_arguments)]
+pub async fn fetch_bep52_piece_layer_chunked_from_peers(
+    info_hash_v2: [u8; 32],
     pieces_root: [u8; 32],
     total_bytes: u64,
     piece_length: u32,
     peers: &[SocketAddr],
+    max_chunk_len: usize,
     config: &BtSessionConfig,
 ) -> Result<PieceLayerFetchOutcome, CollabError> {
     config.validate()?;
     let base_layer = bep52_piece_layer_index(piece_length)?;
+    if !(2..=BEP52_MAX_HASH_REQUEST_LEN).contains(&max_chunk_len)
+        || !max_chunk_len.is_power_of_two()
+    {
+        return Err(CollabError::Transport(format!(
+            "max_chunk_len {max_chunk_len} must be a power of two in 2..={BEP52_MAX_HASH_REQUEST_LEN}"
+        )));
+    }
     if total_bytes == 0 {
         return Ok(PieceLayerFetchOutcome {
             piece_hashes: Vec::new(),
@@ -1213,23 +1306,34 @@ pub async fn fetch_bep52_piece_layer_from_peers(
             byzantine_hash_drops: 0,
         });
     }
-    let req_len_usize = piece_count
+
+    let tree_leaves = piece_count
         .checked_next_power_of_two()
         .ok_or_else(|| CollabError::Transport("BEP 52 HashRequest length overflow".to_owned()))?;
-    let req_len = u32::try_from(req_len_usize)
-        .map_err(|_| CollabError::Transport("BEP 52 HashRequest length exceeds u32".to_owned()))?;
-    if 49usize.saturating_add(req_len_usize.saturating_mul(32)) > MAX_BT_MESSAGE_BYTES {
+    let chunk_len = tree_leaves.min(max_chunk_len);
+    let chunk_len_u32 = u32::try_from(chunk_len)
+        .map_err(|_| CollabError::Transport("BEP 52 chunk_len exceeds u32".to_owned()))?;
+    let proof_layers = tree_leaves.trailing_zeros() - chunk_len.trailing_zeros();
+    let expected_hashes_len = chunk_len
+        .checked_add(proof_layers as usize)
+        .ok_or_else(|| CollabError::Transport("BEP 52 Hashes count overflow".to_owned()))?;
+    if 49usize.saturating_add(expected_hashes_len.saturating_mul(32)) > MAX_BT_MESSAGE_BYTES {
         return Err(CollabError::Transport(
             "BEP 52 HashRequest response exceeds frame cap".to_owned(),
         ));
     }
 
+    let mut remaining_chunks: BTreeSet<usize> = (0..piece_count).step_by(chunk_len).collect();
+    let mut assembled = vec![[0u8; 32]; piece_count];
     let mut ssrf_blocks = 0u64;
     let mut byzantine_hash_drops = 0u64;
     let mut peer_id = [0u8; 20];
     peer_id[..8].copy_from_slice(b"-SRX001-");
 
     for &peer_addr in peers {
+        if remaining_chunks.is_empty() {
+            break;
+        }
         if validate_peer_addr(peer_addr, config).is_err() {
             ssrf_blocks = ssrf_blocks.saturating_add(1);
             continue;
@@ -1238,8 +1342,11 @@ pub async fn fetch_bep52_piece_layer_from_peers(
             continue;
         };
 
-        let hs = BtHandshake::new_v2(pieces_root, peer_id);
-        if stream.write_all(&hs.encode()).await.is_err() {
+        let hs = BtHandshake::new_v2(info_hash_v2, peer_id);
+        if !matches!(
+            tokio::time::timeout(config.io_timeout, stream.write_all(&hs.encode())).await,
+            Ok(Ok(()))
+        ) {
             let _ = stream.shutdown().await;
             continue;
         }
@@ -1259,75 +1366,120 @@ pub async fn fetch_bep52_piece_layer_from_peers(
             continue;
         }
 
-        if write_bt_message(
-            &mut stream,
-            &BtMessage::HashRequest {
-                pieces_root,
-                base_layer,
-                index: 0,
-                length: req_len,
-                proof_layers: 0,
-            },
-        )
-        .await
-        .is_err()
-        {
-            let _ = stream.shutdown().await;
-            continue;
-        }
-
-        for _ in 0..8 {
-            let msg = tokio::time::timeout(config.io_timeout, read_bt_message(&mut stream)).await;
-            match msg {
-                Ok(Ok(BtMessage::Hashes {
-                    pieces_root: resp_root,
-                    base_layer: resp_layer,
-                    index: resp_index,
-                    length: resp_len,
-                    proof_layers: resp_proof,
-                    hashes,
-                })) => {
-                    let valid_header = bool::from(resp_root.ct_eq(&pieces_root))
-                        && resp_layer == base_layer
-                        && resp_index == 0
-                        && resp_len == req_len
-                        && resp_proof == 0
-                        && hashes.len() == req_len_usize;
-                    let valid_padding = valid_header
-                        && hashes[piece_count..]
-                            .iter()
-                            .all(|pad| bool::from(pad.ct_eq(&[0u8; 32])));
-                    if valid_padding
-                        && verify_bep52_piece_layer(
+        let chunk_starts: Vec<usize> = remaining_chunks.iter().copied().collect();
+        for chunk_start in chunk_starts {
+            let chunk_start_u32 = u32::try_from(chunk_start)
+                .map_err(|_| CollabError::Transport("BEP 52 chunk index exceeds u32".to_owned()))?;
+            if !matches!(
+                tokio::time::timeout(
+                    config.io_timeout,
+                    write_bt_message(
+                        &mut stream,
+                        &BtMessage::HashRequest {
                             pieces_root,
-                            &hashes[..piece_count],
-                            piece_count,
-                        )
-                        .is_ok()
-                    {
-                        let _ = stream.shutdown().await;
-                        return Ok(PieceLayerFetchOutcome {
-                            piece_hashes: hashes[..piece_count].to_vec(),
-                            ssrf_blocks,
-                            byzantine_hash_drops,
-                        });
+                            base_layer,
+                            index: chunk_start_u32,
+                            length: chunk_len_u32,
+                            proof_layers,
+                        },
+                    ),
+                )
+                .await,
+                Ok(Ok(()))
+            ) {
+                break;
+            }
+
+            let mut chunk_ok = false;
+            let mut peer_poisoned = false;
+            for _ in 0..8 {
+                let msg =
+                    tokio::time::timeout(config.io_timeout, read_bt_message(&mut stream)).await;
+                match msg {
+                    Ok(Ok(BtMessage::Hashes {
+                        pieces_root: resp_root,
+                        base_layer: resp_layer,
+                        index: resp_index,
+                        length: resp_len,
+                        proof_layers: resp_proof,
+                        hashes,
+                    })) => {
+                        let valid_header = bool::from(resp_root.ct_eq(&pieces_root))
+                            && resp_layer == base_layer
+                            && resp_index == chunk_start_u32
+                            && resp_len == chunk_len_u32
+                            && resp_proof == proof_layers
+                            && hashes.len() == expected_hashes_len;
+                        if valid_header
+                            && verify_bep52_hash_chunk_proof(
+                                pieces_root,
+                                piece_count,
+                                chunk_start,
+                                chunk_len,
+                                &hashes[..chunk_len],
+                                &hashes[chunk_len..],
+                            )
+                            .is_ok()
+                        {
+                            let valid_count = (piece_count - chunk_start).min(chunk_len);
+                            assembled[chunk_start..chunk_start + valid_count]
+                                .copy_from_slice(&hashes[..valid_count]);
+                            remaining_chunks.remove(&chunk_start);
+                            chunk_ok = true;
+                        } else {
+                            byzantine_hash_drops = byzantine_hash_drops.saturating_add(1);
+                            peer_poisoned = true;
+                        }
+                        break;
                     }
-                    byzantine_hash_drops = byzantine_hash_drops.saturating_add(1);
-                    break;
+                    Ok(Ok(BtMessage::HashReject { .. }))
+                    | Ok(Ok(BtMessage::Choke))
+                    | Ok(Err(_))
+                    | Err(_) => break,
+                    Ok(Ok(_)) => continue,
                 }
-                Ok(Ok(BtMessage::HashReject { .. }))
-                | Ok(Ok(BtMessage::Choke))
-                | Ok(Err(_))
-                | Err(_) => break,
-                Ok(Ok(_)) => continue,
+            }
+            if peer_poisoned || !chunk_ok {
+                break;
             }
         }
         let _ = stream.shutdown().await;
     }
 
-    Err(CollabError::Transport(
-        "failed to fetch verified BEP 52 piece layer from candidate peers".to_owned(),
-    ))
+    if !remaining_chunks.is_empty() {
+        return Err(CollabError::Transport(format!(
+            "failed to fetch verified BEP 52 piece layer ({} chunk(s) remaining)",
+            remaining_chunks.len()
+        )));
+    }
+    verify_bep52_piece_layer(pieces_root, &assembled, piece_count)?;
+    Ok(PieceLayerFetchOutcome {
+        piece_hashes: assembled,
+        ssrf_blocks,
+        byzantine_hash_drops,
+    })
+}
+
+/// Fetches and Merkle-verifies the `BEP 52` piece-hash layer from candidate peers via
+/// `HashRequest` / `Hashes` (`BEP 52` §5) for bare magnet targets lacking local `.torrent`
+/// `piece layers`.
+pub async fn fetch_bep52_piece_layer_from_peers(
+    pieces_root: [u8; 32],
+    total_bytes: u64,
+    piece_length: u32,
+    peers: &[SocketAddr],
+    config: &BtSessionConfig,
+) -> Result<PieceLayerFetchOutcome, CollabError> {
+    fetch_bep52_piece_layer_chunked_from_peers(
+        pieces_root,
+        pieces_root,
+        total_bytes,
+        piece_length,
+        peers,
+        BEP52_MAX_HASH_REQUEST_LEN,
+        config,
+    )
+    .await
 }
 
 /// Upload budget enforcing public leech-then-stop (`public_inflight_upload_ratio_bps = 10_000`).
@@ -1394,6 +1546,129 @@ pub struct BtFetchOutcome {
     pub audit: BlobAuditCounters,
 }
 
+/// Specification for one file inside a multi-file `BEP 52` torrent fetch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BtTorrentFileSpec {
+    pub rel_path: String,
+    pub byte_len: u64,
+    pub pieces_root: Option<[u8; 32]>,
+    pub piece_hashes: Vec<[u8; 32]>,
+}
+
+/// Metadata for one verified file materialized into a flat staging slot (`<idx>.part`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StagedBtFile {
+    pub file_idx: u32,
+    pub rel_path: String,
+    pub byte_len: u64,
+    pub staging_slot: PathBuf,
+}
+
+/// Outcome returned by [`BtLeechClient::fetch_torrent_files_to_staging_dir`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BtTorrentFetchOutcome {
+    pub files: Vec<StagedBtFile>,
+    pub bytes_downloaded: u64,
+    pub bytes_uploaded: u64,
+    pub upload_cap_chokes: u64,
+    pub have_indices_broadcast: Vec<u32>,
+    pub exited_at_completion: bool,
+    pub audit: BlobAuditCounters,
+}
+
+fn open_staging_slot_file(
+    staging_slot: &Path,
+    total_bytes: u64,
+) -> Result<std::fs::File, CollabError> {
+    if staging_slot.as_os_str().is_empty()
+        || staging_slot
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        || staging_slot
+            .to_string_lossy()
+            .chars()
+            .any(is_unsafe_path_char)
+    {
+        return Err(CollabError::Io(
+            "staging slot path is empty, traverses parent, or contains unsafe chars".to_owned(),
+        ));
+    }
+    if let Some(parent) = staging_slot.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        match fs::symlink_metadata(parent) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(CollabError::Io(
+                        "staging parent must be a real non-symlink directory".to_owned(),
+                    ));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir_all(parent)
+                    .map_err(|err| CollabError::Io(format!("create staging parent: {err}")))?;
+                let meta = fs::symlink_metadata(parent)
+                    .map_err(|err| CollabError::Io(format!("stat staging parent: {err}")))?;
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(CollabError::Io(
+                        "staging parent must be a real non-symlink directory".to_owned(),
+                    ));
+                }
+            }
+            Err(e) => {
+                return Err(CollabError::Io(format!("stat staging parent: {e}")));
+            }
+        }
+    }
+    match fs::symlink_metadata(staging_slot) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(CollabError::Io(
+                    "staging slot must be a regular non-symlink file".to_owned(),
+                ));
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(CollabError::Io(format!("stat staging slot: {e}")));
+        }
+    }
+
+    let mut opts = OpenOptions::new();
+    opts.create(true).read(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .mode(0o600);
+    }
+    let file = opts
+        .open(staging_slot)
+        .map_err(|e| CollabError::Io(format!("open staging slot: {e}")))?;
+    let slot_meta = file
+        .metadata()
+        .map_err(|e| CollabError::Io(format!("stat staging slot: {e}")))?;
+    if !slot_meta.is_file() {
+        return Err(CollabError::Io(
+            "staging slot must be a regular file".to_owned(),
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        if slot_meta.nlink() != 1 {
+            return Err(CollabError::Io(
+                "staging slot must not be a hardlink".to_owned(),
+            ));
+        }
+        file.set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|e| CollabError::Io(format!("chmod staging slot: {e}")))?;
+    }
+    file.set_len(total_bytes)
+        .map_err(|e| CollabError::Io(format!("preallocate staging slot: {e}")))?;
+    Ok(file)
+}
+
 /// Clean-room `BEP 52` piece-verified leech client.
 pub struct BtLeechClient;
 
@@ -1407,6 +1682,214 @@ impl BtLeechClient {
         expected_piece_hashes: &[[u8; 32]],
         total_bytes: u64,
         piece_length: u32,
+        peers: &[SocketAddr],
+        staging_slot: &Path,
+        config: &BtSessionConfig,
+    ) -> Result<BtFetchOutcome, CollabError> {
+        Self::fetch_file_at_piece_offset(
+            btmh_sha256,
+            btmh_sha256,
+            expected_piece_hashes,
+            total_bytes,
+            piece_length,
+            0,
+            peers,
+            staging_slot,
+            config,
+        )
+        .await
+    }
+
+    /// Downloads every file of a multi-file `BEP 52` torrent into flat `<idx>.part` slots under
+    /// `staging_dir` using piece-aligned wire indices across files (`BEP 52` §4).
+    pub async fn fetch_torrent_files_to_staging_dir(
+        info_hash_v2: [u8; 32],
+        piece_length: u32,
+        files: &[BtTorrentFileSpec],
+        peers: &[SocketAddr],
+        staging_dir: &Path,
+        config: &BtSessionConfig,
+    ) -> Result<BtTorrentFetchOutcome, CollabError> {
+        config.validate()?;
+        let _ = bep52_piece_layer_index(piece_length)?;
+        if files.is_empty() || files.len() > MAX_BLOB_FILE_COUNT as usize {
+            return Err(CollabError::Transport(format!(
+                "torrent file count {} outside 1..={MAX_BLOB_FILE_COUNT}",
+                files.len()
+            )));
+        }
+        let entries: Vec<Bep52FileEntry> = files
+            .iter()
+            .map(|f| Bep52FileEntry {
+                rel_path: f.rel_path.clone(),
+                byte_len: f.byte_len,
+                pieces_root: f.pieces_root,
+            })
+            .collect();
+        validate_file_list_collisions(&entries)?;
+
+        if staging_dir.as_os_str().is_empty()
+            || staging_dir
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+            || staging_dir
+                .to_string_lossy()
+                .chars()
+                .any(is_unsafe_path_char)
+        {
+            return Err(CollabError::Io(
+                "staging dir path is empty, traverses parent, or contains unsafe chars".to_owned(),
+            ));
+        }
+        match fs::symlink_metadata(staging_dir) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(CollabError::Io(
+                        "staging dir must be a regular non-symlink directory".to_owned(),
+                    ));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir_all(staging_dir)
+                    .map_err(|err| CollabError::Io(format!("create staging dir: {err}")))?;
+                let meta = fs::symlink_metadata(staging_dir)
+                    .map_err(|err| CollabError::Io(format!("stat staging dir: {err}")))?;
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(CollabError::Io(
+                        "staging dir must be a regular non-symlink directory".to_owned(),
+                    ));
+                }
+            }
+            Err(e) => {
+                return Err(CollabError::Io(format!("stat staging dir: {e}")));
+            }
+        }
+
+        let mut piece_offset = 0u32;
+        let mut staged_files = Vec::with_capacity(files.len());
+        let mut bytes_downloaded = 0u64;
+        let mut bytes_uploaded = 0u64;
+        let mut upload_cap_chokes = 0u64;
+        let mut have_indices_broadcast = Vec::new();
+        let mut exited_at_completion = !config.seed_after;
+        let mut audit = BlobAuditCounters {
+            dht_packets_sent: 0,
+            pex_peers_exchanged: 0,
+            lsd_packets_sent: 0,
+            ssrf_tracker_blocks: 0,
+            byzantine_pieces_dropped: 0,
+            egress_enforcement: "bt_ssrf_checked".to_owned(),
+            tracker_hosts_sanitized: Vec::new(),
+        };
+
+        for (idx, spec) in files.iter().enumerate() {
+            let clean_rel = validate_torrent_rel_path(&spec.rel_path)?;
+            let slot = staging_dir.join(format!("{idx}.part"));
+            let file_idx = u32::try_from(idx)
+                .map_err(|_| CollabError::Transport("torrent file index overflow".to_owned()))?;
+            if spec.byte_len == 0 {
+                if spec.pieces_root.is_some() || !spec.piece_hashes.is_empty() {
+                    return Err(CollabError::Transport(format!(
+                        "empty BEP 52 file '{clean_rel}' must not carry pieces_root or hashes"
+                    )));
+                }
+                let file = open_staging_slot_file(&slot, 0)?;
+                drop(file);
+                staged_files.push(StagedBtFile {
+                    file_idx,
+                    rel_path: clean_rel,
+                    byte_len: 0,
+                    staging_slot: slot,
+                });
+                continue;
+            }
+            let Some(file_root) = spec.pieces_root else {
+                return Err(CollabError::Transport(format!(
+                    "non-empty BEP 52 file '{clean_rel}' missing pieces_root"
+                )));
+            };
+            let file_pieces_u64 = spec.byte_len.div_ceil(u64::from(piece_length));
+            if u64::from(piece_offset).saturating_add(file_pieces_u64)
+                > u64::from(MAX_BLOB_PIECE_COUNT)
+            {
+                return Err(CollabError::Transport(format!(
+                    "multi-file torrent piece count exceeds {MAX_BLOB_PIECE_COUNT}"
+                )));
+            }
+            let piece_hashes = if spec.piece_hashes.is_empty() {
+                let layer_out = fetch_bep52_piece_layer_chunked_from_peers(
+                    info_hash_v2,
+                    file_root,
+                    spec.byte_len,
+                    piece_length,
+                    peers,
+                    BEP52_MAX_HASH_REQUEST_LEN,
+                    config,
+                )
+                .await?;
+                audit.ssrf_tracker_blocks = audit
+                    .ssrf_tracker_blocks
+                    .saturating_add(layer_out.ssrf_blocks);
+                audit.byzantine_pieces_dropped = audit
+                    .byzantine_pieces_dropped
+                    .saturating_add(layer_out.byzantine_hash_drops);
+                layer_out.piece_hashes
+            } else {
+                spec.piece_hashes.clone()
+            };
+            let outcome = Self::fetch_file_at_piece_offset(
+                info_hash_v2,
+                file_root,
+                &piece_hashes,
+                spec.byte_len,
+                piece_length,
+                piece_offset,
+                peers,
+                &slot,
+                config,
+            )
+            .await?;
+            bytes_downloaded = bytes_downloaded.saturating_add(outcome.bytes_downloaded);
+            bytes_uploaded = bytes_uploaded.saturating_add(outcome.bytes_uploaded);
+            upload_cap_chokes = upload_cap_chokes.saturating_add(outcome.upload_cap_chokes);
+            exited_at_completion &= outcome.exited_at_completion;
+            have_indices_broadcast.extend(outcome.have_indices_broadcast);
+            audit.ssrf_tracker_blocks = audit
+                .ssrf_tracker_blocks
+                .saturating_add(outcome.audit.ssrf_tracker_blocks);
+            audit.byzantine_pieces_dropped = audit
+                .byzantine_pieces_dropped
+                .saturating_add(outcome.audit.byzantine_pieces_dropped);
+            staged_files.push(StagedBtFile {
+                file_idx,
+                rel_path: clean_rel,
+                byte_len: outcome.bytes_downloaded,
+                staging_slot: slot,
+            });
+            piece_offset = piece_offset
+                .checked_add(file_pieces_u64 as u32)
+                .ok_or_else(|| CollabError::Transport("piece index offset overflow".to_owned()))?;
+        }
+
+        Ok(BtTorrentFetchOutcome {
+            files: staged_files,
+            bytes_downloaded,
+            bytes_uploaded,
+            upload_cap_chokes,
+            have_indices_broadcast,
+            exited_at_completion,
+            audit,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn fetch_file_at_piece_offset(
+        info_hash_v2: [u8; 32],
+        pieces_root: [u8; 32],
+        expected_piece_hashes: &[[u8; 32]],
+        total_bytes: u64,
+        piece_length: u32,
+        piece_index_offset: u32,
         peers: &[SocketAddr],
         staging_slot: &Path,
         config: &BtSessionConfig,
@@ -1436,96 +1919,19 @@ impl BtLeechClient {
                     CollabError::Transport("BEP 52 piece count exceeds u32 bounds".to_owned())
                 })?
         };
+        if piece_index_offset
+            .checked_add(expected_pieces as u32)
+            .is_none()
+        {
+            return Err(CollabError::Transport(
+                "BEP 52 wire piece index overflows u32".to_owned(),
+            ));
+        }
         if total_bytes > 0 {
-            verify_bep52_piece_layer(btmh_sha256, expected_piece_hashes, expected_pieces)?;
+            verify_bep52_piece_layer(pieces_root, expected_piece_hashes, expected_pieces)?;
         }
 
-        if staging_slot.as_os_str().is_empty()
-            || staging_slot
-                .components()
-                .any(|c| matches!(c, std::path::Component::ParentDir))
-            || staging_slot
-                .to_string_lossy()
-                .chars()
-                .any(is_unsafe_path_char)
-        {
-            return Err(CollabError::Io(
-                "staging slot path is empty, traverses parent, or contains unsafe chars".to_owned(),
-            ));
-        }
-        if let Some(parent) = staging_slot.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            match fs::symlink_metadata(parent) {
-                Ok(meta) => {
-                    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-                        return Err(CollabError::Io(
-                            "staging parent must be a real non-symlink directory".to_owned(),
-                        ));
-                    }
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    fs::create_dir_all(parent)
-                        .map_err(|err| CollabError::Io(format!("create staging parent: {err}")))?;
-                    let meta = fs::symlink_metadata(parent)
-                        .map_err(|err| CollabError::Io(format!("stat staging parent: {err}")))?;
-                    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-                        return Err(CollabError::Io(
-                            "staging parent must be a real non-symlink directory".to_owned(),
-                        ));
-                    }
-                }
-                Err(e) => {
-                    return Err(CollabError::Io(format!("stat staging parent: {e}")));
-                }
-            }
-        }
-        match fs::symlink_metadata(staging_slot) {
-            Ok(meta) => {
-                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-                    return Err(CollabError::Io(
-                        "staging slot must be a regular non-symlink file".to_owned(),
-                    ));
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => {
-                return Err(CollabError::Io(format!("stat staging slot: {e}")));
-            }
-        }
-
-        let mut opts = OpenOptions::new();
-        opts.create(true).read(true).write(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-                .mode(0o600);
-        }
-        let mut file = opts
-            .open(staging_slot)
-            .map_err(|e| CollabError::Io(format!("open staging slot: {e}")))?;
-        let slot_meta = file
-            .metadata()
-            .map_err(|e| CollabError::Io(format!("stat staging slot: {e}")))?;
-        if !slot_meta.is_file() {
-            return Err(CollabError::Io(
-                "staging slot must be a regular file".to_owned(),
-            ));
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::{MetadataExt, PermissionsExt};
-            if slot_meta.nlink() != 1 {
-                return Err(CollabError::Io(
-                    "staging slot must not be a hardlink".to_owned(),
-                ));
-            }
-            file.set_permissions(fs::Permissions::from_mode(0o600))
-                .map_err(|e| CollabError::Io(format!("chmod staging slot: {e}")))?;
-        }
-        file.set_len(total_bytes)
-            .map_err(|e| CollabError::Io(format!("preallocate staging slot: {e}")))?;
+        let mut file = open_staging_slot_file(staging_slot, total_bytes)?;
 
         let mut remaining: BTreeSet<u32> = (0..expected_pieces as u32).collect();
         let mut completed: BTreeSet<u32> = BTreeSet::new();
@@ -1561,7 +1967,7 @@ impl BtLeechClient {
                 continue;
             };
 
-            let hs = BtHandshake::new_v2(btmh_sha256, peer_id);
+            let hs = BtHandshake::new_v2(info_hash_v2, peer_id);
             if !matches!(
                 tokio::time::timeout(config.io_timeout, stream.write_all(&hs.encode())).await,
                 Ok(Ok(()))
@@ -1613,8 +2019,9 @@ impl BtLeechClient {
             // Download remaining pieces sequentially from this peer.
             let candidates: Vec<u32> = remaining.iter().copied().collect();
             let mut peer_poisoned = false;
-            for piece_idx in candidates {
-                let offset = u64::from(piece_idx).saturating_mul(u64::from(piece_length));
+            for local_idx in candidates {
+                let wire_idx = piece_index_offset + local_idx;
+                let offset = u64::from(local_idx).saturating_mul(u64::from(piece_length));
                 let this_piece_len =
                     (total_bytes.saturating_sub(offset)).min(u64::from(piece_length)) as usize;
                 let mut piece_buf = vec![0u8; this_piece_len];
@@ -1631,7 +2038,7 @@ impl BtLeechClient {
                             write_bt_message(
                                 &mut stream,
                                 &BtMessage::Request {
-                                    index: piece_idx,
+                                    index: wire_idx,
                                     begin: begin as u32,
                                     length: len as u32,
                                 },
@@ -1664,7 +2071,7 @@ impl BtLeechClient {
                             index,
                             begin,
                             block,
-                        })) if index == piece_idx => {
+                        })) if index == wire_idx => {
                             let begin_usize = begin as usize;
                             let expected_len = this_piece_len
                                 .saturating_sub(begin_usize)
@@ -1694,6 +2101,7 @@ impl BtLeechClient {
                                 &mut file,
                                 &completed,
                                 piece_length,
+                                piece_index_offset,
                                 total_bytes,
                                 config.io_timeout,
                                 &mut upload_budget,
@@ -1717,7 +2125,7 @@ impl BtLeechClient {
 
                 // Critical ADR-0016 invariant: verify BEP 52 piece hash BEFORE writing or sending Have.
                 let actual_hash = compute_bep52_piece_hash(&piece_buf);
-                if actual_hash != expected_piece_hashes[piece_idx as usize] {
+                if actual_hash != expected_piece_hashes[local_idx as usize] {
                     audit.byzantine_pieces_dropped =
                         audit.byzantine_pieces_dropped.saturating_add(1);
                     peer_poisoned = true;
@@ -1729,15 +2137,15 @@ impl BtLeechClient {
                 file.write_all(&piece_buf)
                     .map_err(|e| CollabError::Io(format!("write staging slot: {e}")))?;
                 upload_budget.record_downloaded(piece_buf.len() as u64);
-                remaining.remove(&piece_idx);
-                completed.insert(piece_idx);
-                have_indices_broadcast.push(piece_idx);
+                remaining.remove(&local_idx);
+                completed.insert(local_idx);
+                have_indices_broadcast.push(wire_idx);
                 let _ = tokio::time::timeout(
                     config.io_timeout,
                     write_bt_message(
                         &mut stream,
                         &BtMessage::Have {
-                            piece_index: piece_idx,
+                            piece_index: wire_idx,
                         },
                     ),
                 )
@@ -1779,6 +2187,7 @@ async fn handle_peer_upload_request(
     file: &mut std::fs::File,
     completed: &BTreeSet<u32>,
     piece_length: u32,
+    piece_index_offset: u32,
     total_bytes: u64,
     io_timeout: Duration,
     upload_budget: &mut UploadBudgetTracker,
@@ -1787,7 +2196,12 @@ async fn handle_peer_upload_request(
     begin: u32,
     length: u32,
 ) -> Result<(), CollabError> {
-    if !completed.contains(&index)
+    let Some(local_idx) = index.checked_sub(piece_index_offset) else {
+        *upload_cap_chokes = upload_cap_chokes.saturating_add(1);
+        let _ = tokio::time::timeout(io_timeout, write_bt_message(stream, &BtMessage::Choke)).await;
+        return Ok(());
+    };
+    if !completed.contains(&local_idx)
         || length == 0
         || length as usize > BEP52_BLOCK_BYTES * 4
         || u64::from(begin).saturating_add(u64::from(length)) > u64::from(piece_length)
@@ -1801,7 +2215,7 @@ async fn handle_peer_upload_request(
         let _ = tokio::time::timeout(io_timeout, write_bt_message(stream, &BtMessage::Choke)).await;
         return Ok(());
     }
-    let abs_off = u64::from(index)
+    let abs_off = u64::from(local_idx)
         .saturating_mul(u64::from(piece_length))
         .saturating_add(u64::from(begin));
     if abs_off.saturating_add(u64::from(length)) > total_bytes {
