@@ -1767,6 +1767,32 @@ private fun ChatScreen(
                         nodes.forEach { n ->
                             Text("[${n.role}] ${n.content}", style = MaterialTheme.typography.bodySmall)
                         }
+                        if (!client.tvKiosk) {
+                            activeDetail?.inbox.orEmpty().filter { !it.consumed }.forEach { pending ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "Pending #${pending.inboxId} [${pending.mode}]",
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    OutlinedButton(onClick = {
+                                        val sid = activeSessionId ?: return@OutlinedButton
+                                        Thread {
+                                            val res = runCatching { client.cancelChatInbox(sid, pending.inboxId) }
+                                            mainHandler.post {
+                                                res.onSuccess {
+                                                    status = "Cancelled inbox #${pending.inboxId}"
+                                                    loadDetail(sid)
+                                                }.onFailure { status = it.message ?: "Cancel failed" }
+                                            }
+                                        }.start()
+                                    }) { Text("Cancel") }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1879,6 +1905,20 @@ private fun ChatScreen(
                             OutlinedButton(onClick = {
                                 val sid = activeSessionId ?: return@OutlinedButton
                                 Thread {
+                                    val res = runCatching { client.createChatSession(parentSessionId = sid) }
+                                    mainHandler.post {
+                                        res.onSuccess {
+                                            activeSessionId = it.sessionId
+                                            status = "Forked $sid -> ${it.sessionId}"
+                                            loadDetail(it.sessionId)
+                                            refreshChat()
+                                        }.onFailure { status = it.message ?: "Fork failed" }
+                                    }
+                                }.start()
+                            }) { Text("Fork") }
+                            OutlinedButton(onClick = {
+                                val sid = activeSessionId ?: return@OutlinedButton
+                                Thread {
                                     val res = runCatching { client.interruptChat(sid) }
                                     mainHandler.post {
                                         res.onSuccess { status = "Interrupted $sid" }
@@ -1940,6 +1980,9 @@ private fun SettingsScreen(
     var hostProfiles by remember { mutableStateOf<List<HostProfile>>(emptyList()) }
     var newProfileLabel by remember { mutableStateOf("") }
     var newProfileUrl by remember { mutableStateOf("") }
+    var authProvider by remember { mutableStateOf("openai") }
+    var authLabel by remember { mutableStateOf("default") }
+    var authKeyringRef by remember { mutableStateOf("") }
 
     LaunchedEffect(client.baseUrl, client.token) {
         if (client.token.isNotEmpty()) {
@@ -2001,6 +2044,22 @@ private fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
+                    }
+                    if (!client.tvKiosk) {
+                        OutlinedTextField(value = authProvider, onValueChange = { authProvider = it }, label = { Text("Provider") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = authLabel, onValueChange = { authLabel = it }, label = { Text("Account label") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = authKeyringRef, onValueChange = { authKeyringRef = it }, label = { Text("keychain://provider/label") }, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = {
+                            val p = authProvider.trim()
+                            val l = authLabel.trim()
+                            val r = authKeyringRef.trim()
+                            if (p.isEmpty() || l.isEmpty() || !r.startsWith("keychain://")) return@Button
+                            authKeyringRef = ""
+                            Thread {
+                                val res = runCatching { client.registerAuthProvider(p, l, r) }
+                                mainHandler.post { res.onSuccess { authAccounts = it.accounts } }
+                            }.start()
+                        }) { Text("Save Keychain Ref") }
                     }
                     OutlinedButton(onClick = {
                         val next = when (settings.reasoningEffort) {

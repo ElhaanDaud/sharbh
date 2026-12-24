@@ -510,6 +510,13 @@ class GatewayAndThemeTest {
         assertThrows(IllegalStateException::class.java) { client.moveChatSession("s1", "repo-alt") }
         assertThrows(IllegalStateException::class.java) { client.importChatSession("{}") }
         assertThrows(IllegalStateException::class.java) { client.cancelChatInbox("s1", 1L) }
+        assertThrows(IllegalStateException::class.java) {
+            client.registerAuthProvider("openai", "work", "keychain://openai/work")
+        }
+        val liveClient = GatewayClient(baseUrl = "http://127.0.0.1:7840", token = "tok", tvKiosk = false)
+        assertThrows(IllegalArgumentException::class.java) {
+            liveClient.registerAuthProvider("openai", "bad", "sk-1234567890abcdefghijklmnop")
+        }
 
         val host = dev.sharbh.app.net.HostProfile(
             id = "h1",

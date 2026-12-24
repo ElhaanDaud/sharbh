@@ -792,6 +792,25 @@ public final class GatewayClient: @unchecked Sendable {
         return try decoder.decode(AuthProviderResp.self, from: data)
     }
 
+    /// Registers an OS-keychain provider account reference (`keychain://` only; blocked in TV kiosk mode).
+    public func registerAuthProvider(
+        provider: String,
+        label: String,
+        keyringRef: String
+    ) async throws -> AuthProviderResp {
+        guard keyringRef.hasPrefix("keychain://") else {
+            throw GatewayError.httpStatus(400, "Provider credentials must use keychain:// references only.")
+        }
+        let body: [String: Any] = [
+            "action": "login",
+            "provider_id": provider,
+            "account_label": label,
+            "keyring_ref": keyringRef,
+        ]
+        let data = try await postData("/api/v1/auth/provider", body: body)
+        return try decoder.decode(AuthProviderResp.self, from: data)
+    }
+
     // MARK: - T3 Code Thread Hub & Control-Plane Parity (`FF-188`..`FF-194`)
 
     public func listThreads() async throws -> [ThreadRecord] {

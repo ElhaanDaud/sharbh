@@ -1266,6 +1266,48 @@ done\n",
             nodes_before
         );
 
+        // Fork session before revert and confirm parent transcript nodes were cloned.
+        let (fk_head, fk_body) = http_post(
+            port,
+            "/api/v1/chat/sessions",
+            root_token,
+            &json!({ "parent_session_id": sid }).to_string(),
+        )
+        .await;
+        assert!(
+            fk_head.starts_with("HTTP/1.1 200 OK"),
+            "{fk_head} {fk_body}"
+        );
+        let forked: Value = serde_json::from_str(&fk_body).unwrap_or_default();
+        let fork_id = forked["session_id"].as_str().unwrap_or("").to_owned();
+        assert_eq!(forked["parent_session_id"].as_str(), Some(sid.as_str()));
+        assert!(!fork_id.is_empty(), "{fk_body}");
+        let (fg_head, fg_body) = http_post(
+            port,
+            "/api/v1/chat/sessions/get",
+            root_token,
+            &json!({ "session_id": fork_id }).to_string(),
+        )
+        .await;
+        assert!(
+            fg_head.starts_with("HTTP/1.1 200 OK"),
+            "{fg_head} {fg_body}"
+        );
+        let fork_detail: Value = serde_json::from_str(&fg_body).unwrap_or_default();
+        assert_eq!(
+            fork_detail["nodes"].as_array().map_or(0, |a| a.len()),
+            nodes_before,
+            "forked session must clone parent nodes"
+        );
+        let (del_fk_head, _) = http_post(
+            port,
+            "/api/v1/chat/sessions/delete",
+            root_token,
+            &json!({ "session_id": fork_id }).to_string(),
+        )
+        .await;
+        assert!(del_fk_head.starts_with("HTTP/1.1 200 OK"), "{del_fk_head}");
+
         let (cp_head, cp_body) = http_post(
             port,
             "/api/v1/chat/compact",

@@ -510,6 +510,20 @@ class GatewayClient(
             JSONObject(postRaw("/api/v1/auth/provider", JSONObject().put("action", "list"), allowInKiosk = true)),
         )
 
+    fun registerAuthProvider(provider: String, label: String, keyringRef: String): AuthProviderResp {
+        require(keyringRef.startsWith("keychain://")) {
+            "Provider credentials must use keychain:// references only."
+        }
+        val payload = JSONObject()
+            .put("action", "login")
+            .put("provider_id", provider)
+            .put("account_label", label)
+            .put("keyring_ref", keyringRef)
+        return AuthProviderResp.fromJson(
+            JSONObject(postRaw("/api/v1/auth/provider", payload, allowInKiosk = false)),
+        )
+    }
+
     fun getPins(): PinSyncResp = PinSyncResp.fromJson(JSONObject(getRaw("/api/v1/pins")))
 
     fun syncPins(action: Int, sessionIds: List<String>): PinSyncResp {

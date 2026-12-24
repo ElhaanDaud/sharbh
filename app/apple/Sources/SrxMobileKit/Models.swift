@@ -890,10 +890,44 @@ public enum InboxDeliveryMode: Int, Codable, CaseIterable, Identifiable, Sendabl
     }
 }
 
+/// Pending `session_inbox` item returned by `POST /api/v1/chat/sessions/get`.
+public struct ChatInboxItemDto: Codable, Equatable, Sendable {
+    public let inboxId: Int64
+    public let sessionId: String
+    public let mode: String
+    public let payloadJson: String
+    public let consumed: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case mode, consumed
+        case inboxId = "inbox_id"
+        case sessionId = "session_id"
+        case payloadJson = "payload_json"
+    }
+}
+
 /// Detailed session snapshot returned by `POST /api/v1/chat/sessions/get`.
 public struct ChatSessionDetailResp: Codable, Equatable, Sendable {
     public let session: ChatSessionRecord
     public let nodes: [ChatNodeRecord]
+    public let inbox: [ChatInboxItemDto]
+
+    public init(session: ChatSessionRecord, nodes: [ChatNodeRecord], inbox: [ChatInboxItemDto] = []) {
+        self.session = session
+        self.nodes = nodes
+        self.inbox = inbox
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case session, nodes, inbox
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        session = try c.decode(ChatSessionRecord.self, forKey: .session)
+        nodes = try c.decodeIfPresent([ChatNodeRecord].self, forKey: .nodes) ?? []
+        inbox = try c.decodeIfPresent([ChatInboxItemDto].self, forKey: .inbox) ?? []
+    }
 }
 
 /// Response from `POST /api/v1/daemon/chat/revert`.

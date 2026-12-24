@@ -699,16 +699,37 @@ data class ChatNodeRecord(
     }
 }
 
+data class ChatInboxItemDto(
+    val inboxId: Long,
+    val sessionId: String,
+    val mode: String,
+    val payloadJson: String,
+    val consumed: Boolean = false,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ChatInboxItemDto = ChatInboxItemDto(
+            inboxId = json.optLong("inbox_id", 0L),
+            sessionId = json.optString("session_id"),
+            mode = json.optString("mode", "steer"),
+            payloadJson = json.optString("payload_json", ""),
+            consumed = json.optBoolean("consumed", false),
+        )
+    }
+}
+
 data class ChatSessionDetailResp(
     val session: ChatSessionRecord,
     val nodes: List<ChatNodeRecord> = emptyList(),
+    val inbox: List<ChatInboxItemDto> = emptyList(),
 ) {
     companion object {
         fun fromJson(json: JSONObject): ChatSessionDetailResp {
             val arr = json.optJSONArray("nodes") ?: JSONArray()
+            val inboxArr = json.optJSONArray("inbox") ?: JSONArray()
             return ChatSessionDetailResp(
                 session = ChatSessionRecord.fromJson(json.getJSONObject("session")),
                 nodes = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(ChatNodeRecord::fromJson) },
+                inbox = (0 until inboxArr.length()).mapNotNull { inboxArr.optJSONObject(it)?.let(ChatInboxItemDto::fromJson) },
             )
         }
     }

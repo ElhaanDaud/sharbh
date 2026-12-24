@@ -349,6 +349,31 @@ public final class SharbhStore: ObservableObject {
         lastExportSummary = "Switched host -> \(profile.label)"
     }
 
+    public func forkChat(sessionId: String) async {
+        do {
+            let forked = try await client.createChatSession(parentSessionId: sessionId)
+            selectedChatSessionId = forked.sessionId
+            await openChatSession(sessionId: forked.sessionId)
+            await refresh()
+            lastExportSummary = "Forked \(sessionId) -> \(forked.sessionId)"
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func registerAuthProvider(provider: String, label: String, keyringRef: String) async {
+        do {
+            let resp = try await client.registerAuthProvider(
+                provider: provider,
+                label: label,
+                keyringRef: keyringRef
+            )
+            authAccounts = resp.accounts
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
     public func refreshAuthProviders() async {
         if let resp = try? await client.listAuthProviders() {
             authAccounts = resp.accounts

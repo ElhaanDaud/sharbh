@@ -1079,6 +1079,20 @@ struct ChatScreen: View {
                                     Text(node.content).font(.caption)
                                 }
                             }
+                            if !store.client.tvKiosk {
+                                ForEach(detail.inbox.filter { !$0.consumed }, id: \.inboxId) { pending in
+                                    HStack {
+                                        Text("Pending #\(pending.inboxId) [\(pending.mode)]")
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        Button("Cancel") {
+                                            Task { await store.cancelInbox(sessionId: activeId, inboxId: pending.inboxId) }
+                                        }
+                                        .buttonStyle(.bordered)
+                                    }
+                                }
+                            }
                         }
                         if !store.client.tvKiosk {
                             Picker("Delivery", selection: $delivery) {
@@ -1125,6 +1139,7 @@ struct ChatScreen: View {
                             .buttonStyle(.bordered)
                             HStack {
                                 Button("Move") { Task { await store.moveChat(sessionId: activeId, targetRepoId: "repo-alt") } }
+                                Button("Fork") { Task { await store.forkChat(sessionId: activeId) } }
                                 Button("Interrupt") { Task { await store.interruptChat(sessionId: activeId) } }
                                 Button("Export") { Task { await store.exportChat(sessionId: activeId) } }
                                 Button("Archive", role: .destructive) { Task { await store.archiveChat(sessionId: activeId) } }
@@ -1153,6 +1168,9 @@ struct SettingsScreen: View {
     @State private var newMachineTransport = "ssh"
     @State private var newHostLabel = ""
     @State private var newHostUrl = ""
+    @State private var authProvider = "openai"
+    @State private var authLabel = "default"
+    @State private var authKeyringRef = ""
 
     private let efforts = ["low", "medium", "high", "max"]
     private let modes = ["Build", "Plan", "General", "Explore"]
@@ -1199,6 +1217,19 @@ struct SettingsScreen: View {
                             Text("\(acct.provider)/\(acct.handleLabel) (\(acct.authKind)) [\(acct.status)]")
                                 .font(.caption2.monospaced())
                                 .foregroundStyle(.secondary)
+                        }
+                    }
+                    if !store.client.tvKiosk {
+                        TextField("Provider (e.g. openai)", text: $authProvider)
+                        TextField("Account label", text: $authLabel)
+                        TextField("keychain://provider/label", text: $authKeyringRef)
+                        Button("Save Keychain Ref") {
+                            let p = authProvider.trimmingCharacters(in: .whitespaces)
+                            let l = authLabel.trimmingCharacters(in: .whitespaces)
+                            let r = authKeyringRef.trimmingCharacters(in: .whitespaces)
+                            guard !p.isEmpty, !l.isEmpty, !r.isEmpty else { return }
+                            authKeyringRef = ""
+                            Task { await store.registerAuthProvider(provider: p, label: l, keyringRef: r) }
                         }
                     }
                     if let rt = store.runtimeSettings {
