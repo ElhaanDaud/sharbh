@@ -582,3 +582,136 @@ async fn proxy_outbound_tls_broker_injection_and_aggregator_guard() {
     assert!(!ant_req.contains("child_evil"));
     assert!(!ant_req.contains("authorization: bearer"));
 }
+
+#[cfg(feature = "oci-fetch")]
+#[test]
+fn srx_proxy_oci_pull_json_enforces_airgap_allowlist_pin_and_symlink_guards()
+-> Result<(), Box<dyn std::error::Error>> {
+    let bin = env!("CARGO_BIN_EXE_srx-proxy");
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let base =
+        std::env::temp_dir().join(format!("srx-proxy-oci-pull-{}-{nanos}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let out_dir = base.join("out");
+    std::fs::create_dir_all(&out_dir)?;
+
+    let digest = "a".repeat(64);
+    let pinned_ref = format!("oci://ghcr.io/sharbh/demo@sha256:{digest}");
+    let dest = out_dir.join("demo.wasm");
+    let spec_path = base.join("spec.json");
+
+    // 1. AirgapLocal fails closed.
+    let airgap_spec = serde_json::json!({
+        "oci_ref": pinned_ref,
+        "dest_path": dest,
+        "egress_tier": EgressTier::AirgapLocal,
+        "allow_lan_rfc1918": false,
+        "max_artifact_bytes": 1_048_576u64,
+        "allowed_registries": ["ghcr.io"],
+        "allowed_redirect_hosts": [],
+    });
+    std::fs::write(&spec_path, serde_json::to_vec(&airgap_spec)?)?;
+    let out = Command::new(bin)
+        .args(["--oci-pull-json", spec_path.to_str().unwrap_or("")])
+        .output()?;
+    assert!(!out.status.success());
+    assert!(!dest.exists());
+
+    // 2. Unlisted registry fails closed.
+    let unlisted_spec = serde_json::json!({
+        "oci_ref": pinned_ref,
+        "dest_path": dest,
+        "egress_tier": EgressTier::InternetRelay,
+        "allow_lan_rfc1918": false,
+        "max_artifact_bytes": 1_048_576u64,
+        "allowed_registries": ["registry.example.org"],
+        "allowed_redirect_hosts": [],
+    });
+    std::fs::write(&spec_path, serde_json::to_vec(&unlisted_spec)?)?;
+    let out = Command::new(bin)
+        .args(["--oci-pull-json", spec_path.to_str().unwrap_or("")])
+        .output()?;
+    assert!(!out.status.success());
+    assert!(!dest.exists());
+
+    // 3. Unpinned :latest tag fails closed.
+    let unpinned_spec = serde_json::json!({
+        "oci_ref": "oci://ghcr.io/sharbh/demo:latest",
+        "dest_path": dest,
+        "egress_tier": EgressTier::InternetRelay,
+        "allow_lan_rfc1918": false,
+        "max_artifact_bytes": 1_048_576u64,
+        "allowed_registries": ["ghcr.io"],
+        "allowed_redirect_hosts": [],
+    });
+    std::fs::write(&spec_path, serde_json::to_vec(&unpinned_spec)?)?;
+    let out = Command::new(bin)
+        .args(["--oci-pull-json", spec_path.to_str().unwrap_or("")])
+        .output()?;
+    assert!(!out.status.success());
+    assert!(!dest.exists());
+
+    // 4 & 5. Symlink parent dir and symlink target file fail closed.
+    #[cfg(unix)]
+    {
+        let link_parent = base.join("link-out");
+        std::os::unix::fs::symlink(&out_dir, &link_parent)?;
+        let via_link_parent = link_parent.join("demo.wasm");
+        let sym_parent_spec = serde_json::json!({
+            "oci_ref": pinned_ref,
+            "dest_path": via_link_parent,
+            "egress_tier": EgressTier::InternetRelay,
+            "allow_lan_rfc1918": false,
+            "max_artifact_bytes": 1_048_576u64,
+            "allowed_registries": ["ghcr.io"],
+            "allowed_redirect_hosts": [],
+        });
+        std::fs::write(&spec_path, serde_json::to_vec(&sym_parent_spec)?)?;
+        let out = Command::new(bin)
+            .args(["--oci-pull-json", spec_path.to_str().unwrap_or("")])
+            .output()?;
+        assert!(!out.status.success());
+        let stderr = String::from_utf8_lossy(&out.stderr).to_ascii_lowercase();
+        assert!(
+            stderr.contains("symlink"),
+            "expected symlink parent rejection, got: {stderr}"
+        );
+
+        let real_target = out_dir.join("real.wasm");
+        std::fs::write(&real_target, b"placeholder")?;
+        let dest_link = out_dir.join("dest-link.wasm");
+        std::os::unix::fs::symlink(&real_target, &dest_link)?;
+        let sym_target_spec = serde_json::json!({
+            "oci_ref": pinned_ref,
+            "dest_path": dest_link,
+            "egress_tier": EgressTier::InternetRelay,
+            "allow_lan_rfc1918": false,
+            "max_artifact_bytes": 1_048_576u64,
+            "allowed_registries": ["ghcr.io"],
+            "allowed_redirect_hosts": [],
+        });
+        std::fs::write(&spec_path, serde_json::to_vec(&sym_target_spec)?)?;
+        let out = Command::new(bin)
+            .args(["--oci-pull-json", spec_path.to_str().unwrap_or("")])
+            .output()?;
+        assert!(!out.status.success());
+        let stderr = String::from_utf8_lossy(&out.stderr).to_ascii_lowercase();
+        assert!(
+            stderr.contains("symlink"),
+            "expected symlink target rejection, got: {stderr}"
+        );
+    }
+
+    // 6. Non-existent spec path fails closed.
+    let missing_spec = base.join("does-not-exist.json");
+    let out = Command::new(bin)
+        .args(["--oci-pull-json", missing_spec.to_str().unwrap_or("")])
+        .output()?;
+    assert!(!out.status.success());
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
