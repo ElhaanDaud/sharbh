@@ -380,9 +380,12 @@ impl LoadedGgufModel {
         let mut prompt_ids: Vec<u32> = encoding.get_ids().to_vec();
         let slot_id = KvArena::slot_for_intent(req.intent);
         let prompt_cap = match &mut self.model {
-            QuantizedModel::Native { kv, .. } => {
-                kv.slot_mut(slot_id).max_tokens().saturating_sub(1).max(1)
-            }
+            QuantizedModel::Native { model, kv } => kv
+                .slot_mut(slot_id)
+                .max_tokens()
+                .min(model.max_rope_len())
+                .saturating_sub(1)
+                .max(1),
             _ => {
                 if req.intent == ModelIntent::EditPredict {
                     EDIT_PREDICT_MAX_PROMPT_TOKENS
@@ -407,27 +410,43 @@ impl LoadedGgufModel {
         let is_native = matches!(&self.model, QuantizedModel::Native { .. });
         let mut ephemeral_slot: Option<KvSlot> = None;
 
-        let (reused_tokens, mut pos, mut pending_tokens, cache_miss_reason): (
+        let (reused_tokens, mut pos, mut pending_tokens, cache_miss_reason, slot_token_limit): (
             usize,
             usize,
             Vec<u32>,
             Option<CacheMissReason>,
+            Option<usize>,
         ) = if ephemeral_mode {
-            match &mut self.model {
-                QuantizedModel::Native { kv, .. } => {
-                    let cap = prompt_ids.len().saturating_add(max_steps).max(1);
+            let limit = match &mut self.model {
+                QuantizedModel::Native { model, kv } => {
+                    let rope_cap = model.max_rope_len().max(1);
+                    let cap = prompt_ids
+                        .len()
+                        .saturating_add(max_steps)
+                        .min(rope_cap)
+                        .max(1);
                     ephemeral_slot = Some(kv.new_ephemeral_slot(cap));
+                    Some(cap)
                 }
                 legacy => {
                     legacy.clear_kv_cache();
                     self.cached_prompt_ids.clear();
+                    None
                 }
-            }
-            (0, 0, prompt_ids, Some(CacheMissReason::CacheRetentionNone))
+            };
+            (
+                0,
+                0,
+                prompt_ids,
+                Some(CacheMissReason::CacheRetentionNone),
+                limit,
+            )
         } else {
             match &mut self.model {
-                QuantizedModel::Native { kv, .. } => {
+                QuantizedModel::Native { model, kv } => {
+                    let rope_cap = model.max_rope_len();
                     let slot = kv.slot_mut(slot_id);
+                    let limit = Some(slot.max_tokens().min(rope_cap));
                     let had_prior = slot.valid_len() > 0;
                     let lcp = slot.longest_common_prefix(&prompt_ids);
                     let reused = if lcp == prompt_ids.len() && lcp > 0 {
@@ -441,7 +460,7 @@ impl LoadedGgufModel {
                     } else {
                         None
                     };
-                    (reused, reused, prompt_ids[reused..].to_vec(), miss)
+                    (reused, reused, prompt_ids[reused..].to_vec(), miss, limit)
                 }
                 _ => {
                     let had_prior = !self.cached_prompt_ids.is_empty();
@@ -450,7 +469,7 @@ impl LoadedGgufModel {
                         && prompt_ids.starts_with(&self.cached_prompt_ids)
                     {
                         let reused = self.cached_prompt_ids.len();
-                        (reused, reused, prompt_ids[reused..].to_vec(), None)
+                        (reused, reused, prompt_ids[reused..].to_vec(), None, None)
                     } else {
                         self.model.clear_kv_cache();
                         self.cached_prompt_ids.clear();
@@ -459,7 +478,7 @@ impl LoadedGgufModel {
                         } else {
                             None
                         };
-                        (0, 0, prompt_ids, miss)
+                        (0, 0, prompt_ids, miss, None)
                     }
                 }
             }
@@ -511,6 +530,11 @@ impl LoadedGgufModel {
                             };
                             Some(only)
                         } else {
+                            if slot_token_limit
+                                .is_some_and(|lim| pos.saturating_add(pending_tokens.len()) > lim)
+                            {
+                                break;
+                            }
                             let logits = match self.forward_last_logits(
                                 slot_id,
                                 ephemeral_slot.as_mut(),
@@ -533,6 +557,11 @@ impl LoadedGgufModel {
                             Some(tok)
                         }
                     } else {
+                        if slot_token_limit
+                            .is_some_and(|lim| pos.saturating_add(pending_tokens.len()) > lim)
+                        {
+                            break;
+                        }
                         let logits = match self.forward_last_logits(
                             slot_id,
                             ephemeral_slot.as_mut(),
@@ -606,6 +635,11 @@ impl LoadedGgufModel {
                     });
                     pending_tokens.extend_from_slice(&emitted);
                 } else {
+                    if slot_token_limit
+                        .is_some_and(|lim| pos.saturating_add(pending_tokens.len()) > lim)
+                    {
+                        break;
+                    }
                     let logits = match self.forward_last_logits(
                         slot_id,
                         ephemeral_slot.as_mut(),
@@ -628,7 +662,9 @@ impl LoadedGgufModel {
                     }
                     output_tokens = output_tokens.saturating_add(1);
                     seq = seq.saturating_add(1);
-                    let is_last = step_idx + 1 == max_steps;
+                    let reached_slot_cap =
+                        slot_token_limit.is_some_and(|lim| pos.saturating_add(1) > lim);
+                    let is_last = step_idx + 1 == max_steps || reached_slot_cap;
                     let text_delta = decoder.push_and_take(&self.tokenizer, &[next_tok], is_last);
                     if is_last {
                         emitted_done = true;

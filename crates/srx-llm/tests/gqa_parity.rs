@@ -1023,3 +1023,327 @@ fn gqa_mha_defaults_head_count_kv_when_omitted() {
     assert!(logits.iter().all(|v| v.is_finite()));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn gqa_rejects_indivisible_embedding_and_asymmetric_value_length() {
+    use srx_llm::gqa::ArchSpec;
+
+    let dir = temp_dir("gqa-meta-guards");
+    let cases = [
+        (
+            "indivisible.gguf",
+            vec![
+                (
+                    "general.architecture".to_owned(),
+                    gguf_file::Value::String("llama".to_owned()),
+                ),
+                ("llama.block_count".to_owned(), gguf_file::Value::U32(1)),
+                (
+                    "llama.attention.head_count".to_owned(),
+                    gguf_file::Value::U32(4),
+                ),
+                (
+                    "llama.embedding_length".to_owned(),
+                    gguf_file::Value::U32(30),
+                ),
+            ],
+            "not divisible",
+        ),
+        (
+            "asymmetric.gguf",
+            vec![
+                (
+                    "general.architecture".to_owned(),
+                    gguf_file::Value::String("llama".to_owned()),
+                ),
+                ("llama.block_count".to_owned(), gguf_file::Value::U32(1)),
+                (
+                    "llama.attention.head_count".to_owned(),
+                    gguf_file::Value::U32(2),
+                ),
+                (
+                    "llama.embedding_length".to_owned(),
+                    gguf_file::Value::U32(64),
+                ),
+                (
+                    "llama.attention.key_length".to_owned(),
+                    gguf_file::Value::U32(32),
+                ),
+                (
+                    "llama.attention.value_length".to_owned(),
+                    gguf_file::Value::U32(16),
+                ),
+            ],
+            "asymmetric",
+        ),
+    ];
+
+    for (name, metadata, expected_substr) in cases {
+        let path = dir.join(name);
+        let meta_refs: Vec<(&str, &gguf_file::Value)> =
+            metadata.iter().map(|(k, v)| (k.as_str(), v)).collect();
+        let mut out = std::fs::File::create(&path)
+            .unwrap_or_else(|e| panic!("create {}: {e}", path.display()));
+        gguf_file::write(&mut out, &meta_refs, &[])
+            .unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
+
+        let mut reader =
+            std::fs::File::open(&path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
+        let ct = gguf_file::Content::read(&mut reader)
+            .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        let err = match ArchSpec::from_gguf("llama", &ct) {
+            Ok(spec) => {
+                panic!("{name}: expected error containing '{expected_substr}', got {spec:?}")
+            }
+            Err(e) => e,
+        };
+        let msg = err.to_string();
+        assert!(
+            msg.contains(expected_substr),
+            "{name}: expected '{expected_substr}' in error '{msg}'"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn native_generate_stream_stops_cleanly_at_slot_context_cap_preserving_kv() {
+    const VOCAB: usize = 64;
+    const HEAD_DIM: usize = 32;
+    const HEADS: usize = 2;
+    const KV_HEADS: usize = 1;
+    const Q_DIM: usize = HEADS * HEAD_DIM;
+    const KV_DIM: usize = KV_HEADS * HEAD_DIM;
+    const HIDDEN: usize = 64;
+    const INTER: usize = 128;
+    const CTX_LEN: u32 = 8;
+
+    let dir = temp_dir("context-cap");
+    let path = dir.join("llama-ctx8.gguf");
+    let (vocab_vals, token_types) = tiny_vocab_values(VOCAB);
+
+    let metadata: Vec<(String, gguf_file::Value)> = vec![
+        (
+            "general.architecture".to_owned(),
+            gguf_file::Value::String("llama".to_owned()),
+        ),
+        (
+            "llama.attention.head_count".to_owned(),
+            gguf_file::Value::U32(HEADS as u32),
+        ),
+        (
+            "llama.attention.head_count_kv".to_owned(),
+            gguf_file::Value::U32(KV_HEADS as u32),
+        ),
+        ("llama.block_count".to_owned(), gguf_file::Value::U32(1)),
+        (
+            "llama.embedding_length".to_owned(),
+            gguf_file::Value::U32(HIDDEN as u32),
+        ),
+        (
+            "llama.context_length".to_owned(),
+            gguf_file::Value::U32(CTX_LEN),
+        ),
+        (
+            "llama.attention.layer_norm_rms_epsilon".to_owned(),
+            gguf_file::Value::F32(1e-5),
+        ),
+        (
+            "llama.rope.freq_base".to_owned(),
+            gguf_file::Value::F32(10_000.0),
+        ),
+        (
+            "llama.rope.dimension_count".to_owned(),
+            gguf_file::Value::U32(HEAD_DIM as u32),
+        ),
+        (
+            "tokenizer.ggml.model".to_owned(),
+            gguf_file::Value::String("gpt2".to_owned()),
+        ),
+        (
+            "tokenizer.ggml.pre".to_owned(),
+            gguf_file::Value::String("gpt2".to_owned()),
+        ),
+        (
+            "tokenizer.ggml.tokens".to_owned(),
+            gguf_file::Value::Array(vocab_vals),
+        ),
+        (
+            "tokenizer.ggml.merges".to_owned(),
+            gguf_file::Value::Array(Vec::new()),
+        ),
+        (
+            "tokenizer.ggml.token_type".to_owned(),
+            gguf_file::Value::Array(token_types),
+        ),
+        (
+            "tokenizer.ggml.bos_token_id".to_owned(),
+            gguf_file::Value::U32(0),
+        ),
+        (
+            "tokenizer.ggml.eos_token_id".to_owned(),
+            gguf_file::Value::U32(1),
+        ),
+    ];
+    let metadata_refs: Vec<(&str, &gguf_file::Value)> =
+        metadata.iter().map(|(k, v)| (k.as_str(), v)).collect();
+
+    // Constant embeddings + zero residual projections + lm_head biased strongly to token 2 ("h")
+    // so greedy decode never hits EOS (1) early and deterministically reaches CTX_LEN.
+    let emb_t = Tensor::from_vec(vec![1.0f32; VOCAB * HIDDEN], (VOCAB, HIDDEN), &Device::Cpu)
+        .unwrap_or_else(|e| panic!("emb tensor: {e}"));
+    let emb_q =
+        QTensor::quantize(&emb_t, GgmlDType::Q8_0).unwrap_or_else(|e| panic!("emb quantize: {e}"));
+    let mut lm_data = vec![-1.0f32; VOCAB * HIDDEN];
+    for elem in &mut lm_data[2 * HIDDEN..3 * HIDDEN] {
+        *elem = 1.0;
+    }
+    let lm_t = Tensor::from_vec(lm_data, (VOCAB, HIDDEN), &Device::Cpu)
+        .unwrap_or_else(|e| panic!("lm tensor: {e}"));
+    let lm_q =
+        QTensor::quantize(&lm_t, GgmlDType::Q8_0).unwrap_or_else(|e| panic!("lm quantize: {e}"));
+    let ones_norm = |len: usize| {
+        let t = Tensor::from_vec(vec![1.0f32; len], len, &Device::Cpu)
+            .unwrap_or_else(|e| panic!("ones norm: {e}"));
+        QTensor::quantize(&t, GgmlDType::F32).unwrap_or_else(|e| panic!("ones norm q: {e}"))
+    };
+    let zeros_q8 = |rows: usize, cols: usize| {
+        let t = Tensor::from_vec(vec![0.0f32; rows * cols], (rows, cols), &Device::Cpu)
+            .unwrap_or_else(|e| panic!("zeros tensor: {e}"));
+        QTensor::quantize(&t, GgmlDType::Q8_0).unwrap_or_else(|e| panic!("zeros q8: {e}"))
+    };
+
+    let named: Vec<(&str, QTensor)> = vec![
+        ("token_embd.weight", emb_q),
+        ("output.weight", lm_q),
+        ("output_norm.weight", ones_norm(HIDDEN)),
+        ("blk.0.attn_norm.weight", ones_norm(HIDDEN)),
+        ("blk.0.ffn_norm.weight", ones_norm(HIDDEN)),
+        ("blk.0.attn_q.weight", zeros_q8(Q_DIM, HIDDEN)),
+        ("blk.0.attn_k.weight", zeros_q8(KV_DIM, HIDDEN)),
+        ("blk.0.attn_v.weight", zeros_q8(KV_DIM, HIDDEN)),
+        ("blk.0.attn_output.weight", zeros_q8(HIDDEN, Q_DIM)),
+        ("blk.0.ffn_gate.weight", zeros_q8(INTER, HIDDEN)),
+        ("blk.0.ffn_up.weight", zeros_q8(INTER, HIDDEN)),
+        ("blk.0.ffn_down.weight", zeros_q8(HIDDEN, INTER)),
+    ];
+    let tensor_refs: Vec<(&str, &QTensor)> = named.iter().map(|(k, v)| (*k, v)).collect();
+    let mut file =
+        std::fs::File::create(&path).unwrap_or_else(|e| panic!("create {}: {e}", path.display()));
+    gguf_file::write(&mut file, &metadata_refs, &tensor_refs)
+        .unwrap_or_else(|e| panic!("write gguf {}: {e}", path.display()));
+
+    let mut model = LoadedGgufModel::load_with_backend(&path, KvBackend::Native)
+        .unwrap_or_else(|e| panic!("load ctx8 native: {e}"));
+    let cancel = CancelToken::new();
+
+    // 1. Default retention hits CTX_LEN cleanly (< max_tokens) and preserves Slot 1 KV cache.
+    let mut done1 = Vec::new();
+    model
+        .generate_stream(
+            &WorkerInferReq {
+                req_id: 1,
+                model_label: "ctx8".to_owned(),
+                prompt: "hello".to_owned(),
+                max_tokens: 32,
+                grammar: GrammarConstraint::None,
+                intent: ModelIntent::Quick,
+                cache_retention: CacheRetention::Default,
+                trace_ctx: None,
+            },
+            &cancel,
+            |ch| {
+                if ch.done {
+                    done1.push(ch);
+                }
+            },
+        )
+        .unwrap_or_else(|e| panic!("run1 failed: {e}"));
+    assert_eq!(done1.len(), 1, "expected exactly one terminal chunk");
+    let u1 = done1[0]
+        .usage
+        .as_ref()
+        .unwrap_or_else(|| panic!("missing usage on run1"));
+    assert!(
+        u1.output_tokens > 0 && u1.output_tokens < 32,
+        "expected clean stop at context cap (< 32), got {}",
+        u1.output_tokens
+    );
+    assert!(
+        model.kv_stats().is_some_and(|s| s.kv_cache_bytes > 0),
+        "expected Slot 1 KV cache preserved after context-cap stop"
+    );
+
+    // 2. Repeating the prompt reuses the preserved Slot 1 prefix.
+    let mut done2 = Vec::new();
+    model
+        .generate_stream(
+            &WorkerInferReq {
+                req_id: 2,
+                model_label: "ctx8".to_owned(),
+                prompt: "hello".to_owned(),
+                max_tokens: 2,
+                grammar: GrammarConstraint::None,
+                intent: ModelIntent::Quick,
+                cache_retention: CacheRetention::Default,
+                trace_ctx: None,
+            },
+            &cancel,
+            |ch| {
+                if ch.done {
+                    done2.push(ch);
+                }
+            },
+        )
+        .unwrap_or_else(|e| panic!("run2 failed: {e}"));
+    assert_eq!(done2.len(), 1);
+    let u2 = done2[0]
+        .usage
+        .as_ref()
+        .unwrap_or_else(|| panic!("missing usage on run2"));
+    assert!(
+        u2.cached_input_tokens > 0,
+        "expected prefix cache hit on preserved Slot 1, got {}",
+        u2.cached_input_tokens
+    );
+
+    // 3. Ephemeral CacheRetention::None clamps slot cap to max_rope_len and stops cleanly.
+    let mut done3 = Vec::new();
+    model
+        .generate_stream(
+            &WorkerInferReq {
+                req_id: 3,
+                model_label: "ctx8".to_owned(),
+                prompt: "hello".to_owned(),
+                max_tokens: 32,
+                grammar: GrammarConstraint::None,
+                intent: ModelIntent::Quick,
+                cache_retention: CacheRetention::None,
+                trace_ctx: None,
+            },
+            &cancel,
+            |ch| {
+                if ch.done {
+                    done3.push(ch);
+                }
+            },
+        )
+        .unwrap_or_else(|e| panic!("run3 failed: {e}"));
+    assert_eq!(done3.len(), 1);
+    let u3 = done3[0]
+        .usage
+        .as_ref()
+        .unwrap_or_else(|| panic!("missing usage on run3"));
+    assert!(
+        u3.output_tokens > 0 && u3.output_tokens < 32,
+        "expected ephemeral stop at max_rope_len (< 32), got {}",
+        u3.output_tokens
+    );
+    assert_eq!(
+        u3.cache_miss_reason,
+        Some(CacheMissReason::CacheRetentionNone)
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

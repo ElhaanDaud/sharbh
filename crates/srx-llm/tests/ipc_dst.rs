@@ -3098,3 +3098,111 @@ async fn e2e_serve_local_crash_breaker_rolls_back_to_interop_and_route_explain_r
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn local_worker_edit_predict_preempts_multiple_queued_foreground_streams() {
+    let (mut child, client) = spawn_local_worker();
+    assert!(
+        client
+            .load("nonexistent-stub.gguf".to_owned())
+            .await
+            .unwrap_or_else(|e| panic!("load: {e}"))
+    );
+
+    let (_id1, mut rx1) = client
+        .infer_stream(WorkerInferReq {
+            req_id: 10,
+            model_label: "local".to_owned(),
+            prompt: "fg one".to_owned(),
+            max_tokens: 32,
+            grammar: GrammarConstraint::None,
+            intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::Default,
+            trace_ctx: None,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("infer fg1: {e}"));
+    let (_id2, mut rx2) = client
+        .infer_stream(WorkerInferReq {
+            req_id: 11,
+            model_label: "local".to_owned(),
+            prompt: "fg two".to_owned(),
+            max_tokens: 32,
+            grammar: GrammarConstraint::None,
+            intent: ModelIntent::Standard,
+            cache_retention: CacheRetention::Default,
+            trace_ctx: None,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("infer fg2: {e}"));
+
+    let first1 = tokio::time::timeout(Duration::from_secs(5), rx1.recv())
+        .await
+        .unwrap_or_else(|_| panic!("timeout waiting for fg1 first chunk"))
+        .unwrap_or_else(|| panic!("fg1 closed before first chunk"))
+        .unwrap_or_else(|e| panic!("fg1 first chunk error: {e}"));
+    let first2 = tokio::time::timeout(Duration::from_secs(5), rx2.recv())
+        .await
+        .unwrap_or_else(|_| panic!("timeout waiting for fg2 first chunk"))
+        .unwrap_or_else(|| panic!("fg2 closed before first chunk"))
+        .unwrap_or_else(|e| panic!("fg2 first chunk error: {e}"));
+    assert!(!first1.done);
+    assert!(!first2.done);
+
+    let (_id3, mut rx3) = client
+        .infer_stream(WorkerInferReq {
+            req_id: 12,
+            model_label: "local".to_owned(),
+            prompt: "edit".to_owned(),
+            max_tokens: 4,
+            grammar: GrammarConstraint::None,
+            intent: ModelIntent::EditPredict,
+            cache_retention: CacheRetention::Default,
+            trace_ctx: None,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("infer edit_predict: {e}"));
+
+    let mut fg1_cancelled = false;
+    while let Some(item) = tokio::time::timeout(Duration::from_secs(2), rx1.recv())
+        .await
+        .unwrap_or_else(|_| panic!("timeout draining fg1"))
+    {
+        if matches!(item, Err(LlmError::StreamCancelled)) {
+            fg1_cancelled = true;
+            break;
+        }
+    }
+    let mut fg2_cancelled = false;
+    while let Some(item) = tokio::time::timeout(Duration::from_secs(2), rx2.recv())
+        .await
+        .unwrap_or_else(|_| panic!("timeout draining fg2"))
+    {
+        if matches!(item, Err(LlmError::StreamCancelled)) {
+            fg2_cancelled = true;
+            break;
+        }
+    }
+    let mut edit_done = false;
+    while let Some(item) = tokio::time::timeout(Duration::from_secs(2), rx3.recv())
+        .await
+        .unwrap_or_else(|_| panic!("timeout draining edit_predict"))
+    {
+        match item {
+            Ok(ch) if ch.done => {
+                edit_done = true;
+                break;
+            }
+            Ok(_) => {}
+            Err(e) => panic!("unexpected edit_predict error: {e}"),
+        }
+    }
+
+    assert!(fg1_cancelled, "expected first foreground stream cancelled");
+    assert!(fg2_cancelled, "expected second foreground stream cancelled");
+    assert!(edit_done, "expected EditPredict stream to finish cleanly");
+
+    drop(client);
+    let _ = child.kill();
+    let _ = child.wait();
+}

@@ -121,7 +121,7 @@ struct WorkerState {
     loaded_model: ModelSlot,
     load_epoch: AtomicU64,
     active_streams: Mutex<HashMap<u64, CancelToken>>,
-    slot1_fg: Mutex<Option<(u64, CancelToken)>>,
+    slot1_fg: Mutex<HashMap<u64, CancelToken>>,
     kv_quant: KvQuant,
 }
 
@@ -140,12 +140,11 @@ impl Drop for StreamCleanupGuard {
             g.remove(&self.stream_id);
         }
         if let Ok(mut fg) = self.state.slot1_fg.lock()
-            && fg.as_ref().is_some_and(|(id, tok)| {
-                *id == self.stream_id
-                    && Arc::ptr_eq(tok.notify_handle(), self.cancel.notify_handle())
-            })
+            && fg
+                .get(&self.stream_id)
+                .is_some_and(|tok| Arc::ptr_eq(tok.notify_handle(), self.cancel.notify_handle()))
         {
-            *fg = None;
+            fg.remove(&self.stream_id);
         }
     }
 }
@@ -256,7 +255,7 @@ async fn main() -> ExitCode {
         loaded_model: Arc::new(tokio::sync::Mutex::new(None)),
         load_epoch: AtomicU64::new(0),
         active_streams: Mutex::new(HashMap::new()),
-        slot1_fg: Mutex::new(None),
+        slot1_fg: Mutex::new(HashMap::new()),
         kv_quant,
     });
 
@@ -582,7 +581,7 @@ async fn main() -> ExitCode {
                     // loop then waits for the slot; the generator's cancel checks bound the
                     // wait, and the FIFO lock also waits behind tasks queued earlier.
                     if let Ok(mut fg) = state.slot1_fg.lock() {
-                        *fg = None;
+                        fg.clear();
                     }
                     if let Ok(mut g) = state.active_streams.lock() {
                         for (_, tok) in g.drain() {
@@ -672,10 +671,15 @@ async fn main() -> ExitCode {
                     .await;
                     continue;
                 }
-                // Two-slot priority scheduling: Slot 0 (EditPredict <= 2K) preempts Slot 1.
+                // Two-slot priority scheduling: Slot 0 (EditPredict <= 2K) preempts all Slot 1 streams.
                 if infer.intent == ModelIntent::EditPredict {
-                    let preempt = st.slot1_fg.lock().ok().and_then(|mut g| g.take());
-                    if let Some((fg_id, fg_tok)) = preempt {
+                    let preempted: Vec<(u64, CancelToken)> = st
+                        .slot1_fg
+                        .lock()
+                        .ok()
+                        .map(|mut g| g.drain().collect())
+                        .unwrap_or_default();
+                    for (fg_id, fg_tok) in preempted {
                         let removed = st
                             .active_streams
                             .lock()
@@ -695,7 +699,7 @@ async fn main() -> ExitCode {
                         }
                     }
                 } else if let Ok(mut g) = st.slot1_fg.lock() {
-                    *g = Some((stream_id, cancel.clone()));
+                    g.insert(stream_id, cancel.clone());
                 }
                 if let Ok(mut g) = st.active_streams.lock() {
                     g.insert(stream_id, cancel.clone());
@@ -817,11 +821,6 @@ async fn main() -> ExitCode {
                                 .await;
                             }
                         }
-                        if let Ok(mut fg) = st.slot1_fg.lock()
-                            && fg.as_ref().is_some_and(|(id, _)| *id == stream_id)
-                        {
-                            *fg = None;
-                        }
                         return;
                     }
 
@@ -874,11 +873,6 @@ async fn main() -> ExitCode {
                                     },
                                 )
                                 .await;
-                            }
-                            if let Ok(mut fg) = st.slot1_fg.lock()
-                                && fg.as_ref().is_some_and(|(id, _)| *id == stream_id)
-                            {
-                                *fg = None;
                             }
                             return;
                         }

@@ -90,10 +90,24 @@ impl ArchSpec {
 
         let head_dim = match meta_u32(ct, &format!("{prefix}.attention.key_length")) {
             Some(v) => v as usize,
-            None => embedding_length / head_count,
+            None => {
+                if !embedding_length.is_multiple_of(head_count) {
+                    candle_core::bail!(
+                        "embedding_length={embedding_length} not divisible by head_count={head_count}"
+                    );
+                }
+                embedding_length / head_count
+            }
         };
         if head_dim == 0 || head_dim > MAX_GQA_HEAD_DIM || !head_dim.is_multiple_of(2) {
             candle_core::bail!("invalid head_dim={head_dim} (2..={MAX_GQA_HEAD_DIM}, even)");
+        }
+        if let Some(value_len) = meta_u32(ct, &format!("{prefix}.attention.value_length"))
+            && value_len as usize != head_dim
+        {
+            candle_core::bail!(
+                "asymmetric attention.value_length={value_len} != head_dim={head_dim} unsupported"
+            );
         }
         if head_count.checked_mul(head_dim).is_none() {
             candle_core::bail!("attention output dimension overflow");
@@ -273,6 +287,11 @@ impl GqaModel {
     /// Returns parsed architecture metadata.
     pub fn spec(&self) -> &ArchSpec {
         &self.spec
+    }
+
+    /// Returns the maximum RoPE table length allocated for this model.
+    pub fn max_rope_len(&self) -> usize {
+        self.max_rope_len
     }
 
     /// Allocates a lazy two-slot [`KvArena`] using `SRX_LLM_LOCAL_KV_QUANT`.
@@ -499,6 +518,11 @@ impl GqaStage {
     /// Returns the number of transformer layers held by this stage.
     pub fn local_layer_count(&self) -> usize {
         self.layers.len()
+    }
+
+    /// Returns the maximum RoPE table length allocated for this stage.
+    pub fn max_rope_len(&self) -> usize {
+        self.max_rope_len
     }
 
     /// Allocates a stage-local lazy two-slot [`KvArena`] using `SRX_LLM_LOCAL_KV_QUANT`.
