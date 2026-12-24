@@ -2,8 +2,8 @@
 
 * **Author:** Sarvex ☠ Jatasra
 * **Version:** `0.0.1`
-* **Status:** Proposed
-* **Date:** 2026-12-23
+* **Status:** Implemented
+* **Date:** 2026-12-24
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Design Index](./README.md) | [Feature Freeze](../features/freeze.md) | [Roadmap](./roadmap.md) | [Surfaces Spec](../specs/surfaces.md) | [Settings Matrix](./settings.md) | [T3 Code Dossier](../dossiers/t3code/README.md)
 
@@ -137,7 +137,7 @@ Sharbh mirrors T3 Code environment overrides with fail-closed validation:
 
 All keys are indexed in `search_settings()`. Users can search `3773`, `t3.json`, `steer`, `worktree`, or `device` from the Settings modal.
 
-Sharbh persists all ten keys inside `<state_dir>/antigravity_settings.yaml` through `CMD_SETTINGS_GET` and `CMD_SETTINGS_UPDATE`. Desktop, Web, and TUI synchronize these persisted defaults on each refresh. Untrusted projects cannot weaken hook checks or device approval, and cannot change global port or quota keys.
+Sharbh persists all ten keys inside `<state_dir>/antigravity_settings.yaml` through `CMD_SETTINGS_GET` and `CMD_SETTINGS_UPDATE`. Desktop, Web, and TUI synchronize these persisted defaults on each refresh. Untrusted projects cannot weaken hook checks or device approval, and cannot change global port or quota keys. Live `srxd` RPC handlers enforce `require_approval_for_new_devices`, `default_thread_provider`, `default_pr_base_branch`, and `auto_checkpoint_per_turn` automatically.
 
 ## Mobile, TV Wallboard, and Website Product Pages
 

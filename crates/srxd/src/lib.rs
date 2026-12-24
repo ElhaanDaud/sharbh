@@ -1294,7 +1294,39 @@ impl DaemonRuntime {
             }
             CMD_THREAD_QUEUE_PUSH => {
                 let req: srx_proto::ThreadQueuePushReq = decode_json(&env.body_bytes)?;
-                encode_json(&self.orch.thread_queue_push(&req)?)
+                let item = self.orch.thread_queue_push(&req)?;
+                let auto_cp = self
+                    .handle_settings_get()
+                    .map(|s| s.auto_checkpoint_per_turn)
+                    .unwrap_or(true);
+                if auto_cp {
+                    let next_turn = self
+                        .orch
+                        .thread_list()
+                        .ok()
+                        .and_then(|list| list.into_iter().find(|t| t.id == req.thread_id))
+                        .map(|t| t.turn_count.saturating_add(1))
+                        .unwrap_or(1);
+                    let cp_req = srx_proto::ThreadCheckpointCreateReq {
+                        thread_id: req.thread_id.clone(),
+                        turn_index: next_turn,
+                        label: Some(format!("auto-turn-{next_turn}")),
+                    };
+                    if let Ok(cp) = self.orch.thread_checkpoint_create(&cp_req) {
+                        self.record_t3_audit(
+                            "operator",
+                            "thread_auto_checkpoint",
+                            &serde_json::json!({
+                                "thread_id": cp.thread_id,
+                                "checkpoint_id": cp.id,
+                                "turn_index": cp.turn_index,
+                                "queue_item_id": item.id
+                            })
+                            .to_string(),
+                        );
+                    }
+                }
+                encode_json(&item)
             }
             CMD_THREAD_QUEUE_LIST => {
                 let req: srx_proto::ThreadQueueListReq = decode_json(&env.body_bytes)?;

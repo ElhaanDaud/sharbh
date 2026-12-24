@@ -209104,14 +209104,14 @@ items:
     origin: dossier
     origin_ref: dossiers/t3code/README.md#L37
     sharbh_owner: srx-oracle
-    sharbh_spec: ""
-    status: pending-approval
+    sharbh_spec: design/t3code.md
+    status: approved
     priority: high
     first_seen: 2026-12-23
     last_seen: 2026-12-24
-    approved_by: null
-    approved_at: null
-    decision_note: null
+    approved_by: Sarvex
+    approved_at: 2026-12-24
+    decision_note: Implemented in Sharbh v0.1.0 Checkpoint 0J T3 Code parity.
     fingerprint: 656811e9a1fa85b2
   - id: FEAT-T3CODE-011
     kind: feature
@@ -209124,14 +209124,14 @@ items:
     origin: dossier
     origin_ref: dossiers/t3code/README.md#L38
     sharbh_owner: srx-oracle
-    sharbh_spec: ""
-    status: pending-approval
+    sharbh_spec: design/t3code.md
+    status: approved
     priority: high
     first_seen: 2026-12-23
     last_seen: 2026-12-24
-    approved_by: null
-    approved_at: null
-    decision_note: null
+    approved_by: Sarvex
+    approved_at: 2026-12-24
+    decision_note: Implemented in Sharbh v0.1.0 Checkpoint 0J T3 Code parity.
     fingerprint: e0ef7059e2dbe99d
   - id: FEAT-T3CODE-012
     kind: feature
@@ -209144,14 +209144,14 @@ items:
     origin: dossier
     origin_ref: dossiers/t3code/README.md#L39
     sharbh_owner: srx-oracle
-    sharbh_spec: ""
-    status: pending-approval
+    sharbh_spec: design/t3code.md
+    status: approved
     priority: high
     first_seen: 2026-12-23
     last_seen: 2026-12-24
-    approved_by: null
-    approved_at: null
-    decision_note: null
+    approved_by: Sarvex
+    approved_at: 2026-12-24
+    decision_note: Implemented in Sharbh v0.1.0 Checkpoint 0J T3 Code parity.
     fingerprint: a778d1363e0daf53
   - id: FEAT-T3CODE-013
     kind: feature
@@ -209164,14 +209164,14 @@ items:
     origin: dossier
     origin_ref: dossiers/t3code/README.md#L40
     sharbh_owner: srx-oracle
-    sharbh_spec: ""
-    status: pending-approval
+    sharbh_spec: design/t3code.md
+    status: approved
     priority: high
     first_seen: 2026-12-23
     last_seen: 2026-12-24
-    approved_by: null
-    approved_at: null
-    decision_note: null
+    approved_by: Sarvex
+    approved_at: 2026-12-24
+    decision_note: Implemented in Sharbh v0.1.0 Checkpoint 0J T3 Code parity.
     fingerprint: 00b0188cf47d4586
   - id: FEAT-T3CODE-014
     kind: feature
@@ -209184,14 +209184,14 @@ items:
     origin: dossier
     origin_ref: dossiers/t3code/README.md#L41
     sharbh_owner: srx-oracle
-    sharbh_spec: ""
-    status: pending-approval
+    sharbh_spec: design/t3code.md
+    status: approved
     priority: high
     first_seen: 2026-12-23
     last_seen: 2026-12-24
-    approved_by: null
-    approved_at: null
-    decision_note: null
+    approved_by: Sarvex
+    approved_at: 2026-12-24
+    decision_note: Implemented in Sharbh v0.1.0 Checkpoint 0J T3 Code parity.
     fingerprint: 2b056e91c0959ac6
   - id: FEAT-T3CODE-015
     kind: feature
@@ -209204,14 +209204,14 @@ items:
     origin: dossier
     origin_ref: dossiers/t3code/README.md#L42
     sharbh_owner: srx-oracle
-    sharbh_spec: ""
-    status: pending-approval
+    sharbh_spec: design/t3code.md
+    status: approved
     priority: high
     first_seen: 2026-12-23
     last_seen: 2026-12-24
-    approved_by: null
-    approved_at: null
-    decision_note: null
+    approved_by: Sarvex
+    approved_at: 2026-12-24
+    decision_note: Implemented in Sharbh v0.1.0 Checkpoint 0J T3 Code parity.
     fingerprint: b298f743f3fa3e6e
   - id: FEAT-T3CODE-016
     kind: feature
@@ -209224,14 +209224,14 @@ items:
     origin: dossier
     origin_ref: dossiers/t3code/README.md#L43
     sharbh_owner: srx-oracle
-    sharbh_spec: ""
-    status: pending-approval
+    sharbh_spec: design/t3code.md
+    status: approved
     priority: high
     first_seen: 2026-12-23
     last_seen: 2026-12-24
-    approved_by: null
-    approved_at: null
-    decision_note: null
+    approved_by: Sarvex
+    approved_at: 2026-12-24
+    decision_note: Implemented in Sharbh v0.1.0 Checkpoint 0J T3 Code parity.
     fingerprint: cf275605cbde0f8a
   - id: FEAT-T3CODE-017
     kind: feature
@@ -209244,14 +209244,14 @@ items:
     origin: dossier
     origin_ref: dossiers/t3code/README.md#L45
     sharbh_owner: srx-oracle
-    sharbh_spec: ""
-    status: pending-approval
+    sharbh_spec: design/t3code.md
+    status: approved
     priority: high
     first_seen: 2026-12-23
     last_seen: 2026-12-24
-    approved_by: null
-    approved_at: null
-    decision_note: null
+    approved_by: Sarvex
+    approved_at: 2026-12-24
+    decision_note: Implemented in Sharbh v0.1.0 Checkpoint 0J T3 Code parity.
     fingerprint: 7cbb8928c87eaa7f
   - id: FEAT-T3CODE-018
     kind: feature
@@ -209264,14 +209264,14 @@ items:
     origin: dossier
     origin_ref: dossiers/t3code/README.md#L46
     sharbh_owner: srx-oracle
-    sharbh_spec: ""
-    status: pending-approval
+    sharbh_spec: design/t3code.md
+    status: approved
     priority: high
     first_seen: 2026-12-23
     last_seen: 2026-12-24
-    approved_by: null
-    approved_at: null
-    decision_note: null
+    approved_by: Sarvex
+    approved_at: 2026-12-24
+    decision_note: Implemented in Sharbh v0.1.0 Checkpoint 0J T3 Code parity.
     fingerprint: 605395b61bdac308
   - id: FEAT-T3CODE-019
     kind: feature
@@ -209284,14 +209284,14 @@ items:
     origin: dossier
     origin_ref: dossiers/t3code/README.md#L47
     sharbh_owner: srx-oracle
-    sharbh_spec: ""
-    status: pending-approval
+    sharbh_spec: design/t3code.md
+    status: approved
     priority: high
     first_seen: 2026-12-23
     last_seen: 2026-12-24
-    approved_by: null
-    approved_at: null
-    decision_note: null
+    approved_by: Sarvex
+    approved_at: 2026-12-24
+    decision_note: Implemented in Sharbh v0.1.0 Checkpoint 0J T3 Code parity.
     fingerprint: e0a6ac72f9321830
   - id: FEAT-TABBY-001
     kind: feature

@@ -3350,6 +3350,43 @@ mod tests {
                 .map_err(|e| DaemonError::Io(e.to_string()))?;
         assert_eq!(draft.base_branch, "develop");
 
+        // 5. auto_checkpoint_per_turn creates a checkpoint on CMD_THREAD_QUEUE_PUSH when enabled.
+        let q1 = serde_json::to_vec(&srx_proto::ThreadQueuePushReq {
+            thread_id: thr.id.clone(),
+            mode: srx_proto::ThreadQueueMode::Steer,
+            prompt: "Auto checkpoint turn 1".to_owned(),
+        })
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let _ = rpc(srx_proto::CMD_THREAD_QUEUE_PUSH, q1)?;
+        let cp_list_req = serde_json::to_vec(&srx_proto::ThreadCheckpointListReq {
+            thread_id: thr.id.clone(),
+        })
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let cps: Vec<srx_proto::ThreadCheckpointRecord> = serde_json::from_slice(&rpc(
+            srx_proto::CMD_THREAD_CHECKPOINT_LIST,
+            cp_list_req.clone(),
+        )?)
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        assert_eq!(cps.len(), 1);
+        assert_eq!(cps[0].label, "auto-turn-1");
+
+        // Disabling auto_checkpoint_per_turn skips automatic checkpoint capture.
+        runtime.handle_settings_update(&AntigravitySettingsUpdateReq {
+            auto_checkpoint_per_turn: Some(false),
+            ..AntigravitySettingsUpdateReq::default()
+        })?;
+        let q2 = serde_json::to_vec(&srx_proto::ThreadQueuePushReq {
+            thread_id: thr.id,
+            mode: srx_proto::ThreadQueueMode::Queue,
+            prompt: "Manual checkpoint turn 2".to_owned(),
+        })
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let _ = rpc(srx_proto::CMD_THREAD_QUEUE_PUSH, q2)?;
+        let cps_after: Vec<srx_proto::ThreadCheckpointRecord> =
+            serde_json::from_slice(&rpc(srx_proto::CMD_THREAD_CHECKPOINT_LIST, cp_list_req)?)
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+        assert_eq!(cps_after.len(), 1);
+
         let _ = std::fs::remove_dir_all(&base);
         Ok(())
     }

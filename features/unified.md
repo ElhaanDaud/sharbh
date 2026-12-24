@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 5889 | 3587 | 0 | 0 | 1875 | 158 | 11509 |
+| `feature` | 5879 | 3597 | 0 | 0 | 1875 | 158 | 11509 |
 | `pain-point` | 1810 | 4821 | 0 | 0 | 1 | 39 | 6671 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **7699** | **8568** | **0** | **0** | **1961** | **233** | **18461** |
+| **Total** | **7689** | **8578** | **0** | **0** | **1961** | **233** | **18461** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-7699 items wait for maintainer approval before implementation.
+7689 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -1808,16 +1808,6 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-SUPERSET-PARADEV-018` | `feature` | [superset-paradev](../dossiers/superset-paradev/README.md) | Local contributor isolation | `dossier` | `cargo xtask track approve FEAT-SUPERSET-PARADEV-018` |
 | `FEAT-SUPERSET-PARADEV-019` | `feature` | [superset-paradev](../dossiers/superset-paradev/README.md) | Legacy compatibility alias | `dossier` | `cargo xtask track approve FEAT-SUPERSET-PARADEV-019` |
 | `FEAT-SUPERSET-PARADEV-020` | `feature` | [superset-paradev](../dossiers/superset-paradev/README.md) | Companion mobile sync (desktop-v2.0.21) | `dossier` | `cargo xtask track approve FEAT-SUPERSET-PARADEV-020` |
-| `FEAT-T3CODE-010` | `feature` | [t3code](../dossiers/t3code/README.md) | Multi-agent thread hub | `dossier` | `cargo xtask track approve FEAT-T3CODE-010` |
-| `FEAT-T3CODE-011` | `feature` | [t3code](../dossiers/t3code/README.md) | Backend server (apps/server) | `dossier` | `cargo xtask track approve FEAT-T3CODE-011` |
-| `FEAT-T3CODE-012` | `feature` | [t3code](../dossiers/t3code/README.md) | Shared protocol contracts (packages/contracts) | `dossier` | `cargo xtask track approve FEAT-T3CODE-012` |
-| `FEAT-T3CODE-013` | `feature` | [t3code](../dossiers/t3code/README.md) | Web and desktop clients (apps/web, apps/desktop) | `dossier` | `cargo xtask track approve FEAT-T3CODE-013` |
-| `FEAT-T3CODE-014` | `feature` | [t3code](../dossiers/t3code/README.md) | Cross-device live sync | `dossier` | `cargo xtask track approve FEAT-T3CODE-014` |
-| `FEAT-T3CODE-015` | `feature` | [t3code](../dossiers/t3code/README.md) | Lifecycle CLI (t3) | `dossier` | `cargo xtask track approve FEAT-T3CODE-015` |
-| `FEAT-T3CODE-016` | `feature` | [t3code](../dossiers/t3code/README.md) | Port and service config | `dossier` | `cargo xtask track approve FEAT-T3CODE-016` |
-| `FEAT-T3CODE-017` | `feature` | [t3code](../dossiers/t3code/README.md) | Repository worktree hooks (t3.json) | `dossier` | `cargo xtask track approve FEAT-T3CODE-017` |
-| `FEAT-T3CODE-018` | `feature` | [t3code](../dossiers/t3code/README.md) | BYO-subscription and telemetry | `dossier` | `cargo xtask track approve FEAT-T3CODE-018` |
-| `FEAT-T3CODE-019` | `feature` | [t3code](../dossiers/t3code/README.md) | Remote transport options | `dossier` | `cargo xtask track approve FEAT-T3CODE-019` |
 | `FEAT-TASK-001` | `feature` | [task](../dossiers/task/README.md) | Declarative Taskfile.yml runner | `dossier` | `cargo xtask track approve FEAT-TASK-001` |
 | `FEAT-TASK-002` | `feature` | [task](../dossiers/task/README.md) | Cross-platform built-in coreutils (v3.55.0) | `dossier` | `cargo xtask track approve FEAT-TASK-002` |
 | `FEAT-TASK-003` | `feature` | [task](../dossiers/task/README.md) | Event-deduplicated --watch loop | `dossier` | `cargo xtask track approve FEAT-TASK-003` |
@@ -10700,14 +10690,14 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-T3CODE-006` | [t3code](../dossiers/t3code/README.md) | Remote link options | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-T3CODE-007` | [t3code](../dossiers/t3code/README.md) | Unifies five popular agent CLIs (Claude Code, Codex, Cursor, Grok Build, OpenCode) with... | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-T3CODE-008` | [t3code](../dossiers/t3code/README.md) | Keeps Desktop, Web, iOS, and Android synchronized to one host server with clean usage a... | `Supersede` | `approved` | `srx-oracle` |
-| `FEAT-T3CODE-010` | [t3code](../dossiers/t3code/README.md) | Multi-agent thread hub | `Supersede` | `pending-approval` | `srx-oracle` |
-| `FEAT-T3CODE-011` | [t3code](../dossiers/t3code/README.md) | Backend server (apps/server) | `Supersede` | `pending-approval` | `srx-oracle` |
-| `FEAT-T3CODE-012` | [t3code](../dossiers/t3code/README.md) | Shared protocol contracts (packages/contracts) | `Supersede` | `pending-approval` | `srx-oracle` |
-| `FEAT-T3CODE-013` | [t3code](../dossiers/t3code/README.md) | Web and desktop clients (apps/web, apps/desktop) | `Supersede` | `pending-approval` | `srx-oracle` |
-| `FEAT-T3CODE-014` | [t3code](../dossiers/t3code/README.md) | Cross-device live sync | `Supersede` | `pending-approval` | `srx-oracle` |
-| `FEAT-T3CODE-015` | [t3code](../dossiers/t3code/README.md) | Lifecycle CLI (t3) | `Supersede` | `pending-approval` | `srx-oracle` |
-| `FEAT-T3CODE-016` | [t3code](../dossiers/t3code/README.md) | Port and service config | `Supersede` | `pending-approval` | `srx-oracle` |
-| `FEAT-T3CODE-019` | [t3code](../dossiers/t3code/README.md) | Remote transport options | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-T3CODE-010` | [t3code](../dossiers/t3code/README.md) | Multi-agent thread hub | `Supersede` | `approved` | `srx-oracle` |
+| `FEAT-T3CODE-011` | [t3code](../dossiers/t3code/README.md) | Backend server (apps/server) | `Supersede` | `approved` | `srx-oracle` |
+| `FEAT-T3CODE-012` | [t3code](../dossiers/t3code/README.md) | Shared protocol contracts (packages/contracts) | `Supersede` | `approved` | `srx-oracle` |
+| `FEAT-T3CODE-013` | [t3code](../dossiers/t3code/README.md) | Web and desktop clients (apps/web, apps/desktop) | `Supersede` | `approved` | `srx-oracle` |
+| `FEAT-T3CODE-014` | [t3code](../dossiers/t3code/README.md) | Cross-device live sync | `Supersede` | `approved` | `srx-oracle` |
+| `FEAT-T3CODE-015` | [t3code](../dossiers/t3code/README.md) | Lifecycle CLI (t3) | `Supersede` | `approved` | `srx-oracle` |
+| `FEAT-T3CODE-016` | [t3code](../dossiers/t3code/README.md) | Port and service config | `Supersede` | `approved` | `srx-oracle` |
+| `FEAT-T3CODE-019` | [t3code](../dossiers/t3code/README.md) | Remote transport options | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-TEMPEST-002` | [tempest](../dossiers/tempest/README.md) | Atlas code-knowledge graph | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-TEMPEST-003` | [tempest](../dossiers/tempest/README.md) | Visual knowledge canvas | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-TEMPEST-007` | [tempest](../dossiers/tempest/README.md) | Links user notes and specs straight to code symbols inside a visual graph view. | `Supersede` | `approved` | `srx-agent` |
@@ -11200,7 +11190,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-STRIMZI-005` | [strimzi](../dossiers/strimzi/README.md) | delegation.token. ban (1.4.0) | `Interop` | `pending-approval` | `srx-policy` |
 | `FEAT-SUPABASE-MCP-009` | [supabase-mcp](../dossiers/supabase-mcp/README.md) | Dynamic OAuth client registration | `Interop` | `deferred` | `srx-telemetry` |
 | `FEAT-T3CODE-005` | [t3code](../dossiers/t3code/README.md) | Usage and quota telemetry | `Supersede` | `approved` | `srx-oracle` |
-| `FEAT-T3CODE-018` | [t3code](../dossiers/t3code/README.md) | BYO-subscription and telemetry | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-T3CODE-018` | [t3code](../dossiers/t3code/README.md) | BYO-subscription and telemetry | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-TANTIVY-001` | [tantivy](../dossiers/tantivy/README.md) | Pure-Rust Lucene-style inverted index | `Foundation` | `pending-approval` | `srx-index` |
 | `FEAT-TASKMASTER-014` | [taskmaster](../dossiers/taskmaster/README.md) | Pioneered practical MCP tool-tiering (7 / 15 / 36 tools) to manage prompt token budgets. | `Disqualified` | `approved` | `srx-oracle` |
 | `FEAT-TEAR-004` | [tear](../dossiers/tear/README.md) | Exact replay tokens | `Foundation` | `approved` | `srx-verify` |
@@ -14797,7 +14787,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-SUPERSET-PARADEV-020` | [superset-paradev](../dossiers/superset-paradev/README.md) | Companion mobile sync (desktop-v2.0.21) | `Supersede` | `pending-approval` | `srx-mobile` |
 | `FEAT-T3CODE-004` | [t3code](../dossiers/t3code/README.md) | Per-thread Git worktrees | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-T3CODE-009` | [t3code](../dossiers/t3code/README.md) | Pairs per-thread Git worktrees with inline diffs and fast commit/PR buttons. | `Supersede` | `approved` | `srx-oracle` |
-| `FEAT-T3CODE-017` | [t3code](../dossiers/t3code/README.md) | Repository worktree hooks (t3.json) | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-T3CODE-017` | [t3code](../dossiers/t3code/README.md) | Repository worktree hooks (t3.json) | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-TEAR-008` | [tear](../dossiers/tear/README.md) | [v0.4.0] pbt: replay lines name the test file and loader; skill names gen.bool() by @jl... | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-TEAR-009` | [tear](../dossiers/tear/README.md) | [v0.4.0] init: never point a scaffold at a checkout in cargo's source cache by @jlongst... | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-TEAR-010` | [tear](../dossiers/tear/README.md) | [v0.4.0] pbt: stop leaking serde_json features into consumers by @jlongster in https://... | `Foundation` | `deferred` | `unassigned` |
@@ -26937,7 +26927,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [swe-smith](../dossiers/swe-smith/README.md) | `Interop` | [SWE-bench/SWE-smith](https://github.com/SWE-bench/SWE-smith) | `tier4-interop` | 23 | 10 | 0 | 11 | 9 |
 | [syft](../dossiers/syft/README.md) | `Interop` | [anchore/syft](https://github.com/anchore/syft) | `tier4-interop` | 7 | 3 | 0 | 10 | 0 |
 | [syft-grype](../dossiers/syft-grype/README.md) | `Interop` | [anchore/syft](https://github.com/anchore/syft) | `tier4-interop` | 23 | 14 | 5 | 13 | 11 |
-| [t3code](../dossiers/t3code/README.md) | `Supersede` | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | `tier2-supersede` | 19 | 9 | 0 | 10 | 17 |
+| [t3code](../dossiers/t3code/README.md) | `Supersede` | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | `tier2-supersede` | 19 | 9 | 0 | 0 | 27 |
 | [tabby](../dossiers/tabby/README.md) | `Disqualified` | [Eugeny/tabby](https://github.com/Eugeny/tabby) | `none` | 15 | 14 | 0 | 0 | 28 |
 | [tabbyml](../dossiers/tabbyml/README.md) | `Supersede` | [TabbyML/tabby](https://github.com/TabbyML/tabby) | `tier2-supersede` | 15 | 13 | 5 | 0 | 29 |
 | [tantivy](../dossiers/tantivy/README.md) | `Foundation` | [quickwit-oss/tantivy](https://github.com/quickwit-oss/tantivy) | `tier3-foundation` | 7 | 3 | 0 | 10 | 0 |
