@@ -313,10 +313,35 @@ mod unix_ui_opencode_tests {
         assert!(desk.toggle_resolve_comment(&comment.annotation_id));
         assert!(!desk.toggle_resolve_comment(&comment.annotation_id));
         assert_eq!(desk.filtered_sessions().len(), 1);
+        desk.session_query = sid.clone();
+        assert_eq!(desk.filtered_sessions().len(), 1);
+        desk.session_query = "no-such-session-wave8".to_owned();
+        assert!(desk.filtered_sessions().is_empty());
+        desk.session_query.clear();
         assert!(desk.toggle_archive_session(&sid));
         assert!(desk.filtered_sessions().is_empty());
         assert!(!desk.toggle_archive_session(&sid));
         assert_eq!(desk.filtered_sessions().len(), 1);
+
+        // Wave 8: auth switch and logout round-trip against live srxd.
+        let switched = client
+            .auth_provider(&AuthProviderReq {
+                action: "switch".to_owned(),
+                provider_id: Some("openai".to_owned()),
+                account_label: Some("work".to_owned()),
+                keyring_ref: None,
+            })
+            .unwrap_or_else(|e| panic!("auth_provider switch: {e}"));
+        assert_eq!(switched.accounts.len(), 1);
+        let logged_out = client
+            .auth_provider(&AuthProviderReq {
+                action: "logout".to_owned(),
+                provider_id: Some("openai".to_owned()),
+                account_label: Some("work".to_owned()),
+                keyring_ref: None,
+            })
+            .unwrap_or_else(|e| panic!("auth_provider logout: {e}"));
+        assert!(logged_out.accounts.is_empty());
 
         client
             .delete_chat_session(&sid)

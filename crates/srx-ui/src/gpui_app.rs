@@ -1490,6 +1490,50 @@ impl SharbhDesktopView {
             "Offline: connect with --state-dir to register keychain refs.".to_owned();
     }
 
+    pub(crate) fn oc_switch_auth(&mut self, provider: String, label: String) {
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            match client.auth_provider(&srx_proto::AuthProviderReq {
+                action: "switch".to_owned(),
+                provider_id: Some(provider.clone()),
+                account_label: Some(label.clone()),
+                keyring_ref: None,
+            }) {
+                Ok(resp) => {
+                    self.oc.auth_accounts = resp.accounts;
+                    self.status_message = format!("Switched keychain ref {provider}/{label}.");
+                }
+                Err(e) => self.status_message = format!("Switch keychain ref failed: {e}"),
+            }
+            return;
+        }
+        self.status_message =
+            "Offline: connect with --state-dir to switch keychain refs.".to_owned();
+    }
+
+    pub(crate) fn oc_logout_auth(&mut self, provider: String, label: String) {
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            match client.auth_provider(&srx_proto::AuthProviderReq {
+                action: "logout".to_owned(),
+                provider_id: Some(provider.clone()),
+                account_label: Some(label.clone()),
+                keyring_ref: None,
+            }) {
+                Ok(resp) => {
+                    self.oc.auth_accounts = resp.accounts;
+                    self.status_message = format!("Logged out keychain ref {provider}/{label}.");
+                }
+                Err(e) => self.status_message = format!("Logout keychain ref failed: {e}"),
+            }
+            return;
+        }
+        self.status_message =
+            "Offline: connect with --state-dir to logout keychain refs.".to_owned();
+    }
+
     pub(crate) fn oc_export_session(&mut self) {
         #[cfg(unix)]
         if let (Some(sd), Some(sid)) = (
@@ -2570,6 +2614,14 @@ impl SharbhDesktopView {
             ("OpenCode: Cycle Reasoning Effort", "Model", "cpu"),
             ("OpenCode: Stage / Clear Revert", "Revert", "undo"),
             ("OpenCode: Next DX Tip", "DX", "alert"),
+            ("OpenCode: New Chat Session", "Session", "chat"),
+            ("OpenCode: Fork Active Session", "Session", "chat"),
+            ("OpenCode: Compact Session (20% Buffer)", "Session", "layers"),
+            ("OpenCode: Interrupt Active Turn", "Session", "alert"),
+            ("OpenCode: Export Sanitized Snapshot", "Session", "arrow-right"),
+            ("OpenCode: Move Session to Repo", "Session", "arrow-right"),
+            ("OpenCode: Archive Active Session", "Session", "alert"),
+            ("OpenCode: Sync srxd State", "Daemon", "refresh"),
             ("OpenCode Settings: Providers", "42 Providers", "settings"),
             ("OpenCode Settings: Models", "Models", "settings"),
             ("OpenCode Settings: Permissions", "Cedar", "shield"),
@@ -3086,6 +3138,30 @@ impl SharbhDesktopView {
             }
             "OpenCode: Next DX Tip" => {
                 self.status_message = self.oc.next_dx_tip().to_owned();
+            }
+            "OpenCode: New Chat Session" => {
+                self.oc_create_session();
+            }
+            "OpenCode: Fork Active Session" => {
+                self.oc_fork_session();
+            }
+            "OpenCode: Compact Session (20% Buffer)" => {
+                self.oc_compact();
+            }
+            "OpenCode: Interrupt Active Turn" => {
+                self.oc_interrupt();
+            }
+            "OpenCode: Export Sanitized Snapshot" => {
+                self.oc_export_session();
+            }
+            "OpenCode: Move Session to Repo" => {
+                self.oc_move_session("repo-alt".to_owned());
+            }
+            "OpenCode: Archive Active Session" => {
+                self.oc_archive_session();
+            }
+            "OpenCode: Sync srxd State" => {
+                self.oc_refresh_all();
             }
             "OpenCode Settings: Providers" => {
                 self.oc.settings.active_page =

@@ -3496,8 +3496,18 @@ mod gpui_views {
                 .when(!self.oc.auth_accounts.is_empty(), |el| {
                     let mut auth_row = div().flex().flex_row().flex_wrap().items_center().gap_1();
                     for acct in self.oc.auth_accounts.iter().take(8) {
+                        let sw_prov = acct.provider.clone();
+                        let sw_lbl = acct.handle_label.clone();
+                        let lo_prov = acct.provider.clone();
+                        let lo_lbl = acct.handle_label.clone();
+                        let sw_id = SharedString::from(format!("oc-auth-sw-{sw_prov}-{sw_lbl}"));
+                        let lo_id = SharedString::from(format!("oc-auth-lo-{lo_prov}-{lo_lbl}"));
                         auth_row = auth_row.child(
                             div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
                                 .px_2()
                                 .py_1()
                                 .rounded_sm()
@@ -3509,7 +3519,29 @@ mod gpui_views {
                                 .child(format!(
                                     "keychain: {}/{} ({} · {})",
                                     acct.provider, acct.handle_label, acct.auth_kind, acct.status
-                                )),
+                                ))
+                                .child(
+                                    div()
+                                        .id(sw_id)
+                                        .cursor_pointer()
+                                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.oc_switch_auth(sw_prov.clone(), sw_lbl.clone());
+                                            cx.notify();
+                                        }))
+                                        .child("Switch"),
+                                )
+                                .child(
+                                    div()
+                                        .id(lo_id)
+                                        .cursor_pointer()
+                                        .text_color(rgba8_to_gpui(chrome.status_warn))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.oc_logout_auth(lo_prov.clone(), lo_lbl.clone());
+                                            cx.notify();
+                                        }))
+                                        .child("Logout"),
+                                ),
                         );
                     }
                     el.child(auth_row)

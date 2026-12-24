@@ -9220,7 +9220,18 @@ fn dispatch(
             let dir = form.get("dir").map(String::as_str).unwrap_or("");
             let session_id = form.get("session_id").cloned().unwrap_or_default();
             let query = form.get("q").map(String::as_str).unwrap_or("");
-            let daemon = load_daemon(cfg);
+            let session_q = form
+                .get("session_q")
+                .map(|s| s.trim().to_ascii_lowercase())
+                .unwrap_or_default();
+            let mut daemon = load_daemon(cfg);
+            if !session_q.is_empty() {
+                daemon.chat_sessions.retain(|s| {
+                    s.session_id.to_ascii_lowercase().contains(&session_q)
+                        || s.agent_mode.to_ascii_lowercase().contains(&session_q)
+                        || s.repo_id.to_ascii_lowercase().contains(&session_q)
+                });
+            }
             let active_detail = cfg
                 .state_dir
                 .as_deref()

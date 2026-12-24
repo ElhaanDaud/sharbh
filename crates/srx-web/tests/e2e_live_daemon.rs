@@ -3589,6 +3589,63 @@ done\n",
         );
         assert!(fork_ok.body.contains("Session Stats:"), "{}", fork_ok.body);
 
+        // Wave 8 SSR session search and auth switch/logout lifecycle.
+        for tok in [&obs_tok, &op_tok] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let filt = send_http(
+                addr,
+                "POST",
+                "/workspace/daemon/chat/select",
+                &[("Content-Type", "application/x-www-form-urlencoded")],
+                &format!("session_token={tok}&dir=&session_q={sid}"),
+            );
+            let _ = h.join();
+            assert_eq!(filt.status, 200, "{}", filt.body);
+            assert!(filt.body.contains(&sid), "{}", filt.body);
+        }
+        let h = spawn_one_shot(Arc::clone(&server));
+        let filt_miss = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/select",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={obs_tok}&dir=&session_q=no-such-session-wave8"),
+        );
+        let _ = h.join();
+        assert_eq!(filt_miss.status, 200, "{}", filt_miss.body);
+        assert!(filt_miss.body.contains("Sessions 0"), "{}", filt_miss.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let sw_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/auth/provider",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&action=switch&provider=openai&label=work"),
+        );
+        let _ = h.join();
+        assert_eq!(sw_ok.status, 200, "{}", sw_ok.body);
+        assert!(
+            sw_ok.body.contains("OS-Keychain Provider Refs (1)"),
+            "{}",
+            sw_ok.body
+        );
+        let h = spawn_one_shot(Arc::clone(&server));
+        let lo_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/auth/provider",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&action=logout&provider=openai&label=work"),
+        );
+        let _ = h.join();
+        assert_eq!(lo_ok.status, 200, "{}", lo_ok.body);
+        assert!(
+            lo_ok.body.contains("OS-Keychain Provider Refs (0)"),
+            "{}",
+            lo_ok.body
+        );
+
         let h = spawn_one_shot(Arc::clone(&server));
         let del_ok = send_http(
             addr,

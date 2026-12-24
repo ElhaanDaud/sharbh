@@ -3951,8 +3951,20 @@ pub fn render_opencode_hub_live(
 
     let mut auth_html = String::new();
     for a in &daemon.auth_accounts {
+        let auth_btns = if is_operator {
+            let p_esc = html_escape(&a.provider);
+            let l_esc = html_escape(&a.handle_label);
+            format!(
+                "<div class=\"btn-row\">\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/auth/provider\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"action\" value=\"switch\"><input type=\"hidden\" name=\"provider\" value=\"{p_esc}\"><input type=\"hidden\" name=\"label\" value=\"{l_esc}\"><button class=\"btn\" type=\"submit\">Switch</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/auth/provider\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"action\" value=\"logout\"><input type=\"hidden\" name=\"provider\" value=\"{p_esc}\"><input type=\"hidden\" name=\"label\" value=\"{l_esc}\"><button class=\"btn\" type=\"submit\">Logout</button></form>\
+</div>"
+            )
+        } else {
+            String::new()
+        };
         auth_html.push_str(&format!(
-            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{} ({}) [{}]</span></span></div>",
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{} ({}) [{}]</span></span>{auth_btns}</div>",
             html_escape(&a.provider),
             html_escape(&a.handle_label),
             html_escape(&a.auth_kind),
@@ -4129,6 +4141,12 @@ pub fn render_opencode_hub_live(
 <a class=\"btn\" href=\"#oc-dx\">Slash &amp; DX (16)</a>\
 </nav>\
 <p class=\"badge\">Session Stats: Sessions {} &middot; Pins {} &middot; Diff Comments {} &middot; Machines {} &middot; Auth Refs {}</p>\
+<form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/chat/select\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"text\" name=\"session_q\" placeholder=\"Filter sessions by id, mode, or repo...\">\
+<button class=\"btn\" type=\"submit\">Filter Sessions</button>\
+</form>\
 <div id=\"oc-workflows\">{op_forms}</div>\
 <details id=\"oc-settings\" class=\"card card-spacer\" open><summary><strong>Settings &amp; Security Hub (14 Categories)</strong></summary>\
 <table class=\"code-table\"><tbody>{settings_rows}</tbody></table>\
