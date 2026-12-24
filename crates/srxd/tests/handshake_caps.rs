@@ -601,3 +601,161 @@ fn mesh_supervisor_hydrates_persisted_peer_trust_across_daemon_restart()
     let _ = std::fs::remove_dir_all(&state_dir);
     Ok(())
 }
+
+#[test]
+fn mesh_supervisor_blocks_local_origin_spoofed_hb_flag_injection_and_hardlinks()
+-> Result<(), String> {
+    use srx_kernel::LeaseOrigin;
+    use srx_proto::{EgressTier, HoldReason, TryReserveReq};
+    use srx_store::KernelStore;
+    use srxd::mesh::{MeshSupervisor, verify_staged_blob_atomic};
+    use std::fs;
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+    let store = KernelStore::open_in_memory().map_err(|e| e.to_string())?;
+    let mut sup = MeshSupervisor::new();
+    let now_mono = Instant::now();
+    let now_ns = 1_000_000_000_000i64;
+    let _ = sup.enable(EgressTier::LanVpnMesh, now_ns, None)?;
+
+    // try_reserve denies LeaseOrigin::Local, zero lease_id, and ttl_ms == 0.
+    for bad_req in [
+        TryReserveReq {
+            lease_id: [0x11u8; 16],
+            peer_device_id: [0x22u8; 16],
+            origin: LeaseOrigin::Local,
+            cpu_rss_bytes: 1024,
+            gpu_vram_bytes: 0,
+            ttl_ms: 10_000,
+            model_id: None,
+        },
+        TryReserveReq {
+            lease_id: [0u8; 16],
+            peer_device_id: [0x22u8; 16],
+            origin: LeaseOrigin::PersonalMesh,
+            cpu_rss_bytes: 1024,
+            gpu_vram_bytes: 0,
+            ttl_ms: 10_000,
+            model_id: None,
+        },
+        TryReserveReq {
+            lease_id: [0x11u8; 16],
+            peer_device_id: [0x22u8; 16],
+            origin: LeaseOrigin::PersonalMesh,
+            cpu_rss_bytes: 1024,
+            gpu_vram_bytes: 0,
+            ttl_ms: 0,
+            model_id: None,
+        },
+    ] {
+        let resp = sup.try_reserve(&store, bad_req, now_mono, now_ns, None)?;
+        assert!(!resp.granted);
+        assert_eq!(resp.hold_reason, Some(HoldReason::PolicyDenied));
+    }
+
+    // record_heartbeat returns acked=false for unknown/zero lease IDs; cancel_lease rejects zero.
+    assert_eq!(sup.record_heartbeat([0u8; 16], now_ns)["acked"], false);
+    assert_eq!(sup.record_heartbeat([0x99u8; 16], now_ns)["acked"], false);
+    assert!(sup.cancel_lease(&store, [0u8; 16], now_ns, None).is_err());
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root = std::env::temp_dir().join(format!("srxd-mesh-hard-{}-{nanos}", std::process::id()));
+    let store_dir = root.join("store");
+    let data_dir = root.join("data");
+    let staging = root.join("staging");
+    let verified = root.join("verified");
+    fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+    let fake_bin = root.join("srx-mesh");
+    fs::write(&fake_bin, b"stub").map_err(|e| e.to_string())?;
+
+    // Flag injection and all-zero peer hex rejected by spawn_worker_if_present.
+    assert!(
+        sup.spawn_worker_if_present(
+            &fake_bin,
+            &store_dir,
+            &data_dir,
+            &staging,
+            &root.join("w.sock"),
+            EgressTier::LanVpnMesh,
+            &["--enable-tensor".to_owned()],
+            false,
+        )
+        .is_err()
+    );
+    assert!(
+        sup.spawn_worker_if_present(
+            &fake_bin,
+            &store_dir,
+            &data_dir,
+            &staging,
+            &root.join("w.sock"),
+            EgressTier::LanVpnMesh,
+            &["00".repeat(32)],
+            false,
+        )
+        .is_err()
+    );
+
+    // All-zero digest and pre-existing destination blob rejected.
+    let staged_ok = staging.join("ok.part");
+    let payload = b"mesh-hardening-blob";
+    fs::write(&staged_ok, payload).map_err(|e| e.to_string())?;
+    assert!(verify_staged_blob_atomic(&staged_ok, &verified, &"00".repeat(32)).is_err());
+
+    let expected = blake3::hash(payload).to_hex().to_string();
+    fs::create_dir_all(&verified).map_err(|e| e.to_string())?;
+    fs::write(verified.join(format!("{expected}.blob")), b"existing").map_err(|e| e.to_string())?;
+    assert!(verify_staged_blob_atomic(&staged_ok, &verified, &expected).is_err());
+    assert!(staged_ok.exists());
+
+    #[cfg(unix)]
+    {
+        // Symlink bin_path and staging_dir rejected.
+        let sym_bin = root.join("sym-mesh");
+        std::os::unix::fs::symlink(&fake_bin, &sym_bin).map_err(|e| e.to_string())?;
+        assert!(
+            sup.spawn_worker_if_present(
+                &sym_bin,
+                &store_dir,
+                &data_dir,
+                &staging,
+                &root.join("w.sock"),
+                EgressTier::LanVpnMesh,
+                &[],
+                false,
+            )
+            .is_err()
+        );
+        let sym_staging = root.join("sym-staging");
+        std::os::unix::fs::symlink(&staging, &sym_staging).map_err(|e| e.to_string())?;
+        assert!(
+            sup.spawn_worker_if_present(
+                &fake_bin,
+                &store_dir,
+                &data_dir,
+                &sym_staging,
+                &root.join("w.sock"),
+                EgressTier::LanVpnMesh,
+                &[],
+                false,
+            )
+            .is_err()
+        );
+
+        // Hardlinked staged blob (nlink > 1) rejected before entering verified_dir.
+        let hl_payload = b"hardlinked-blob-bytes";
+        let hl_expected = blake3::hash(hl_payload).to_hex().to_string();
+        let hl_src = staging.join("hl.part");
+        let hl_alias = staging.join("hl.alias");
+        fs::write(&hl_src, hl_payload).map_err(|e| e.to_string())?;
+        fs::hard_link(&hl_src, &hl_alias).map_err(|e| e.to_string())?;
+        assert!(verify_staged_blob_atomic(&hl_src, &verified, &hl_expected).is_err());
+        assert!(!verified.join(format!("{hl_expected}.blob")).exists());
+    }
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}

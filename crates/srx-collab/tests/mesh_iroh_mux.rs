@@ -480,8 +480,7 @@ mod tests {
             Some(allow.clone()),
             Arc::new(DefaultMeshFrameHandler),
         );
-        let tensor_handler =
-            TensorProtocolHandler::new(allow, Arc::new(DefaultTensorFrameHandler));
+        let tensor_handler = TensorProtocolHandler::new(allow, Arc::new(DefaultTensorFrameHandler));
         let donor = IrohBlobNode::start_with_mesh_and_tensor(
             &donor_dir,
             mesh_handler,
@@ -636,11 +635,71 @@ mod tests {
             .map_err(|e| format!("run srx-mesh bad peer: {e}"))?;
         assert_eq!(bad.status.code(), Some(2));
 
+        let zero_peer = Command::new(bin_path)
+            .args(["--allow-peer", &"00".repeat(32)])
+            .output()
+            .map_err(|e| format!("run srx-mesh zero peer: {e}"))?;
+        assert_eq!(zero_peer.status.code(), Some(2));
+
+        let dup_flag = Command::new(bin_path)
+            .args(["--egress", "lan-vpn-mesh", "--egress", "internet-relay"])
+            .output()
+            .map_err(|e| format!("run srx-mesh dup flag: {e}"))?;
+        assert_eq!(dup_flag.status.code(), Some(2));
+
+        let bad_relay_scheme = Command::new(bin_path)
+            .args([
+                "--egress",
+                "internet-relay",
+                "--relay-url",
+                "http://relay.example.com",
+            ])
+            .output()
+            .map_err(|e| format!("run srx-mesh http relay: {e}"))?;
+        assert_eq!(bad_relay_scheme.status.code(), Some(2));
+
+        let relay_on_lan = Command::new(bin_path)
+            .args([
+                "--egress",
+                "lan-vpn-mesh",
+                "--relay-url",
+                "https://relay.example.com",
+            ])
+            .output()
+            .map_err(|e| format!("run srx-mesh relay on lan: {e}"))?;
+        assert_eq!(relay_on_lan.status.code(), Some(2));
+
         let root = unique_temp_dir("bin-tensor")?;
         let store_dir = root.join("store");
         let data_dir = root.join("data");
         let staging_dir = root.join("staging");
         let peer_hex = "ab".repeat(32);
+
+        #[cfg(unix)]
+        {
+            let real_dir = root.join("real-staging");
+            fs::create_dir_all(&real_dir).map_err(|e| e.to_string())?;
+            let sym_staging = root.join("sym-staging");
+            std::os::unix::fs::symlink(&real_dir, &sym_staging).map_err(|e| e.to_string())?;
+            let sym_out = Command::new(bin_path)
+                .args([
+                    "--store-dir",
+                    &store_dir.to_string_lossy(),
+                    "--data-dir",
+                    &data_dir.to_string_lossy(),
+                    "--staging-dir",
+                    &sym_staging.to_string_lossy(),
+                    "--egress",
+                    "lan-vpn-mesh",
+                    "--allow-peer",
+                    &peer_hex,
+                    "--idle-timeout-s",
+                    "1",
+                ])
+                .output()
+                .map_err(|e| format!("run srx-mesh symlink staging: {e}"))?;
+            assert!(!sym_out.status.success());
+        }
         let output = Command::new(bin_path)
             .args([
                 "--store-dir",
@@ -849,6 +908,66 @@ mod tests {
         let hb_resp = read_mesh_frame(&mut r).await?;
         assert_eq!(hb_resp.flags, 1);
         assert_eq!(hb_hits.load(Ordering::Acquire), 1);
+
+        // 2b. Bridge rejects LeaseOrigin::Local and cross-peer Heartbeat/Cancel without hitting UDS.
+        {
+            use srx_collab::compute::MeshFrameHandler;
+            let direct_ledger =
+                RelayUsageLedger::with_caps(root.join("direct-relay.json"), 1024, 2048);
+            let direct_bridge =
+                DaemonBridgeMeshFrameHandler::new(worker_sock.clone(), Some(direct_ledger), false);
+            let other_peer = [0x55u8; 32];
+            let local_req = TryReserveReq {
+                lease_id: [0x66u8; 16],
+                peer_device_id: [0x88u8; 16],
+                origin: LeaseOrigin::Local,
+                cpu_rss_bytes: 1024,
+                gpu_vram_bytes: 0,
+                ttl_ms: 15_000,
+                model_id: None,
+            };
+            let denied_local = direct_bridge.handle_frame(
+                other_peer,
+                MeshFrame {
+                    kind: MeshFrameKind::TryReserve,
+                    flags: 0,
+                    payload: serde_json::to_vec(&local_req)?,
+                },
+                &leases,
+            );
+            let denied_resp: TryReserveResp = serde_json::from_slice(&denied_local.payload)?;
+            assert!(!denied_resp.granted);
+            assert_eq!(
+                denied_resp.hold_reason,
+                Some(srx_proto::HoldReason::PolicyDenied)
+            );
+
+            let spoof_hb = direct_bridge.handle_frame(
+                other_peer,
+                MeshFrame {
+                    kind: MeshFrameKind::Heartbeat,
+                    flags: 0,
+                    payload: lease_id.to_vec(),
+                },
+                &leases,
+            );
+            assert_eq!(spoof_hb.flags, 0);
+
+            let spoof_cancel = direct_bridge.handle_frame(
+                other_peer,
+                MeshFrame {
+                    kind: MeshFrameKind::Cancel,
+                    flags: 0,
+                    payload: lease_id.to_vec(),
+                },
+                &leases,
+            );
+            assert_eq!(spoof_cancel.flags, 0);
+            assert!(leases.is_active(lease_id));
+            assert_eq!(reserve_hits.load(Ordering::Acquire), 1);
+            assert_eq!(hb_hits.load(Ordering::Acquire), 1);
+            assert_eq!(cancel_hits.load(Ordering::Acquire), 0);
+        }
 
         // 3. Cancel forwarded over SocketPlane::Worker.
         let (mut s, mut r) = conn.open_bi().await?;

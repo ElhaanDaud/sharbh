@@ -19,8 +19,10 @@ use srx_proto::{
 };
 use srx_remote::{FederatedDispatchRouter, MeshRetryTracker, PeerRateLimiter};
 use srx_store::{AuditStore, KernelStore};
+use srx_sys::{ConfinedDir, NativeFs};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{ErrorKind, Read};
 use std::path::{Component, Path, PathBuf};
 use std::process::Child;
 use std::time::{Duration, Instant};
@@ -29,6 +31,27 @@ use crate::sup::{MESH_DONOR_COOLDOWN_SECS, WORKER_ID_MESH_NET};
 
 /// Maximum donor pause duration accepted by `CMD_MESH_PAUSE` (`24 h`).
 pub const MAX_MESH_PAUSE_SECS: u64 = 86_400;
+
+/// Maximum staged mesh blob size accepted by [`verify_staged_blob_atomic`] (`256 MiB`).
+pub const MAX_VERIFIED_STAGED_BLOB_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Maximum paired peer keys accepted in allowlists and peer-trust maps.
+pub const MAX_ALLOWED_MESH_PEERS: usize = 256;
+
+/// Maximum requested mesh lease TTL in milliseconds (`1 h`).
+pub const MAX_MESH_LEASE_TTL_MS: u32 = 3_600_000;
+
+/// Maximum active heartbeat entries tracked by [`MeshSupervisor`].
+pub const MAX_ACTIVE_HEARTBEATS: usize = 4_096;
+
+/// Maximum distinct job IDs retained by [`MeshSupervisor::record_job_hop`].
+pub const MAX_RECORDED_JOB_HOPS_JOBS: usize = 1_024;
+
+/// Maximum hop trailers retained per job ID.
+pub const MAX_HOPS_PER_JOB: usize = 64;
+
+const BLOB_HASH_BUF_BYTES: usize = 64 * 1024;
+const MAX_JOB_ID_BYTES: usize = 128;
 
 /// Safe-Rust snapshot of donor host battery, thermal, and memory pressure headroom.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,15 +97,72 @@ pub fn probe_donor_health() -> DonorHostHealth {
     }
 }
 
+fn is_invisible_or_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+        )
+}
+
 fn validate_clean_abs_or_rel_path(path: &Path, label: &str) -> Result<(), String> {
     let text = path.to_string_lossy();
     if path.as_os_str().is_empty()
         || path.components().any(|c| matches!(c, Component::ParentDir))
-        || text.chars().any(char::is_control)
+        || text.chars().any(is_invisible_or_control)
     {
         return Err(format!("invalid {label} path"));
     }
     Ok(())
+}
+
+fn is_valid_peer_hex(raw: &str) -> bool {
+    if raw.len() != 64 || !raw.is_ascii() {
+        return false;
+    }
+    let bytes = raw.as_bytes();
+    let mut out = [0u8; 32];
+    for (idx, slot) in out.iter_mut().enumerate() {
+        let Some(hi) = decode_hex_nibble(bytes[idx * 2]) else {
+            return false;
+        };
+        let Some(lo) = decode_hex_nibble(bytes[idx * 2 + 1]) else {
+            return false;
+        };
+        *slot = (hi << 4) | lo;
+    }
+    if out.iter().all(|&b| b == 0) {
+        return false;
+    }
+    if let Ok(vk) = ed25519_dalek::VerifyingKey::from_bytes(&out)
+        && vk.is_weak()
+    {
+        return false;
+    }
+    true
+}
+
+fn decode_hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
 }
 
 /// Atomically renames `staged_path` out of `srx-mesh`'s writable directory BEFORE computing
@@ -98,8 +178,9 @@ pub fn verify_staged_blob_atomic(
         || !expected_blake3_hex
             .bytes()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        || !expected_blake3_hex.bytes().any(|b| b != b'0')
     {
-        return Err("expected_blake3_hex must be 64 lowercase hex chars".to_owned());
+        return Err("expected_blake3_hex must be 64 non-zero lowercase hex chars".to_owned());
     }
 
     let staged_meta = fs::symlink_metadata(staged_path)
@@ -107,32 +188,111 @@ pub fn verify_staged_blob_atomic(
     if staged_meta.file_type().is_symlink() || !staged_meta.file_type().is_file() {
         return Err("staged blob must be a non-symlink regular file".to_owned());
     }
-
-    if let Ok(meta) = fs::symlink_metadata(verified_dir)
-        && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
-    {
-        return Err("verified_dir must be a non-symlink directory".to_owned());
+    if staged_meta.len() > MAX_VERIFIED_STAGED_BLOB_BYTES {
+        return Err(format!(
+            "staged blob exceeds {MAX_VERIFIED_STAGED_BLOB_BYTES} bytes"
+        ));
     }
-    fs::create_dir_all(verified_dir)
-        .map_err(|e| format!("create verified_dir {}: {e}", verified_dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if staged_meta.nlink() != 1 {
+            return Err("staged blob must not have multiple hardlinks".to_owned());
+        }
+    }
 
-    let dest = verified_dir.join(format!("{expected_blake3_hex}.blob"));
+    match fs::symlink_metadata(verified_dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err("verified_dir must be a non-symlink directory".to_owned());
+            }
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            fs::create_dir_all(verified_dir)
+                .map_err(|err| format!("create verified_dir {}: {err}", verified_dir.display()))?;
+            let meta = fs::symlink_metadata(verified_dir)
+                .map_err(|err| format!("stat verified_dir {}: {err}", verified_dir.display()))?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err("verified_dir must be a non-symlink directory".to_owned());
+            }
+        }
+        Err(e) => return Err(format!("stat verified_dir {}: {e}", verified_dir.display())),
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(verified_dir, fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("chmod 0700 verified_dir: {e}"))?;
+    }
+
+    let dest_name = format!("{expected_blake3_hex}.blob");
+    let dest = verified_dir.join(&dest_name);
+    match fs::symlink_metadata(&dest) {
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Ok(_) => return Err("verified destination blob already exists".to_owned()),
+        Err(e) => return Err(format!("stat destination blob {}: {e}", dest.display())),
+    }
+
     fs::rename(staged_path, &dest)
         .map_err(|e| format!("atomic rename out of staging dir failed: {e}"))?;
 
-    let data = match fs::read(&dest) {
-        Ok(b) => b,
-        Err(e) => {
-            let _ = fs::remove_file(&dest);
-            return Err(format!("read renamed blob {}: {e}", dest.display()));
+    let verify_res = (|| -> Result<(), String> {
+        let root = ConfinedDir::open(verified_dir).map_err(|e| e.to_string())?;
+        let mut file = NativeFs
+            .open_read_nofollow_under(&root, &dest_name)
+            .map_err(|e| format!("open renamed blob {}: {e}", dest.display()))?;
+        let fmeta = file
+            .metadata()
+            .map_err(|e| format!("fstat renamed blob {}: {e}", dest.display()))?;
+        if !fmeta.is_file() {
+            return Err("renamed blob is not a regular file".to_owned());
         }
-    };
-    let actual_hex = blake3::hash(&data).to_hex();
-    if actual_hex.as_str() != expected_blake3_hex {
+        if fmeta.len() > MAX_VERIFIED_STAGED_BLOB_BYTES {
+            return Err(format!(
+                "renamed blob exceeds {MAX_VERIFIED_STAGED_BLOB_BYTES} bytes"
+            ));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            if fmeta.nlink() != 1 {
+                return Err("renamed blob must not have multiple hardlinks".to_owned());
+            }
+            let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+        }
+
+        let mut hasher = blake3::Hasher::new();
+        let mut buf = vec![0u8; BLOB_HASH_BUF_BYTES];
+        let mut total = 0u64;
+        loop {
+            let n = file
+                .read(&mut buf)
+                .map_err(|e| format!("read renamed blob {}: {e}", dest.display()))?;
+            if n == 0 {
+                break;
+            }
+            total = total
+                .checked_add(n as u64)
+                .ok_or_else(|| "renamed blob length overflow".to_owned())?;
+            if total > MAX_VERIFIED_STAGED_BLOB_BYTES {
+                return Err(format!(
+                    "renamed blob exceeds {MAX_VERIFIED_STAGED_BLOB_BYTES} bytes"
+                ));
+            }
+            hasher.update(&buf[..n]);
+        }
+        let actual_hex = hasher.finalize().to_hex();
+        if actual_hex.as_str() != expected_blake3_hex {
+            return Err(format!(
+                "BLAKE3 digest mismatch after atomic rename: expected {expected_blake3_hex}, got {actual_hex}"
+            ));
+        }
+        Ok(())
+    })();
+
+    if let Err(err) = verify_res {
         let _ = fs::remove_file(&dest);
-        return Err(format!(
-            "BLAKE3 digest mismatch after atomic rename: expected {expected_blake3_hex}, got {actual_hex}"
-        ));
+        return Err(err);
     }
     Ok(dest)
 }
@@ -336,6 +496,14 @@ impl MeshSupervisor {
         now_ns: i64,
         audit: Option<&AuditStore>,
     ) {
+        if req.device_id == [0u8; 16] {
+            return;
+        }
+        if self.peer_trust.len() >= MAX_ALLOWED_MESH_PEERS
+            && !self.peer_trust.contains_key(&req.device_id)
+        {
+            return;
+        }
         let short_id = format!(
             "{:02x}{:02x}{:02x}{:02x}",
             req.device_id[0], req.device_id[1], req.device_id[2], req.device_id[3]
@@ -347,6 +515,14 @@ impl MeshSupervisor {
     /// Hydrates persisted `mesh_peer_trust` rows at daemon startup without emitting audit noise.
     pub fn hydrate_peer_trust(&mut self, rows: Vec<MeshPeerTrustUpdateReq>) {
         for req in rows {
+            if req.device_id == [0u8; 16] {
+                continue;
+            }
+            if self.peer_trust.len() >= MAX_ALLOWED_MESH_PEERS
+                && !self.peer_trust.contains_key(&req.device_id)
+            {
+                break;
+            }
             self.peer_trust.insert(req.device_id, req);
         }
     }
@@ -380,8 +556,50 @@ impl MeshSupervisor {
         validate_clean_abs_or_rel_path(data_dir, "data_dir")?;
         validate_clean_abs_or_rel_path(staging_dir, "staging_dir")?;
         validate_clean_abs_or_rel_path(worker_sock, "worker_sock")?;
-        if !bin_path.is_file() {
-            return Ok(false);
+        if allowed_peers_hex.len() > MAX_ALLOWED_MESH_PEERS {
+            return Err(format!(
+                "allowed_peers count {} exceeds cap {MAX_ALLOWED_MESH_PEERS}",
+                allowed_peers_hex.len()
+            ));
+        }
+        for hex in allowed_peers_hex {
+            if !is_valid_peer_hex(hex) {
+                return Err("invalid allowed_peer hex entry".to_owned());
+            }
+        }
+        match fs::symlink_metadata(bin_path) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    return Err(format!(
+                        "srx-mesh bin_path must be a regular non-symlink file: {}",
+                        bin_path.display()
+                    ));
+                }
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(format!("stat bin_path {}: {e}", bin_path.display())),
+        }
+        for (dir_path, label) in [
+            (store_dir, "store_dir"),
+            (data_dir, "data_dir"),
+            (staging_dir, "staging_dir"),
+        ] {
+            if let Ok(meta) = fs::symlink_metadata(dir_path)
+                && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+            {
+                return Err(format!(
+                    "{label} must be a regular non-symlink directory: {}",
+                    dir_path.display()
+                ));
+            }
+        }
+        if let Ok(meta) = fs::symlink_metadata(worker_sock)
+            && meta.file_type().is_symlink()
+        {
+            return Err(format!(
+                "worker_sock must not be a symlink: {}",
+                worker_sock.display()
+            ));
         }
         self.stop_worker();
         let egress_str = match egress {
@@ -543,6 +761,43 @@ impl MeshSupervisor {
                 cooldown_remaining_ms: rem,
             });
         }
+        if req.origin == LeaseOrigin::Local
+            || req.lease_id == [0u8; 16]
+            || req.peer_device_id == [0u8; 16]
+            || req.ttl_ms == 0
+            || req.ttl_ms > MAX_MESH_LEASE_TTL_MS
+        {
+            record_mesh_audit(
+                audit,
+                "reserve_denied_invalid",
+                Some(&short_id),
+                Some("PolicyDenied"),
+                now_ns,
+            );
+            return Ok(TryReserveResp {
+                lease_id: req.lease_id,
+                granted: false,
+                hold_reason: Some(HoldReason::PolicyDenied),
+                cooldown_remaining_ms: 0,
+            });
+        }
+        if self.heartbeats.len() >= MAX_ACTIVE_HEARTBEATS
+            && !self.heartbeats.contains_key(&req.lease_id)
+        {
+            record_mesh_audit(
+                audit,
+                "reserve_denied_heartbeat_cap",
+                Some(&short_id),
+                Some("PoolSaturated"),
+                now_ns,
+            );
+            return Ok(TryReserveResp {
+                lease_id: req.lease_id,
+                granted: false,
+                hold_reason: Some(HoldReason::PoolSaturated),
+                cooldown_remaining_ms: 0,
+            });
+        }
         let ttl_ns = i64::from(req.ttl_ms).saturating_mul(1_000_000);
         let res_req = ResourceRequest {
             holder_id: WorkerId(uuid::Uuid::from_bytes(req.lease_id)),
@@ -597,6 +852,9 @@ impl MeshSupervisor {
         now_ns: i64,
         audit: Option<&AuditStore>,
     ) -> Result<serde_json::Value, String> {
+        if lease_id == [0u8; 16] {
+            return Err("invalid zero lease_id".to_owned());
+        }
         self.heartbeats.remove(&lease_id);
         store
             .release_slot(uuid::Uuid::from_bytes(lease_id), now_ns)
@@ -608,8 +866,15 @@ impl MeshSupervisor {
 
     /// Records a liveness heartbeat for `CMD_MESH_HEARTBEAT` (`0x0B0F`).
     pub fn record_heartbeat(&mut self, lease_id: [u8; 16], now_ns: i64) -> serde_json::Value {
-        self.heartbeats.insert(lease_id, now_ns);
-        serde_json::json!({ "acked": true, "ttl_ms": 15_000 })
+        if lease_id == [0u8; 16] {
+            return serde_json::json!({ "acked": false, "ttl_ms": 0 });
+        }
+        if let Some(slot) = self.heartbeats.get_mut(&lease_id) {
+            *slot = now_ns;
+            serde_json::json!({ "acked": true, "ttl_ms": 15_000 })
+        } else {
+            serde_json::json!({ "acked": false, "ttl_ms": 0 })
+        }
     }
 
     /// Evicts all active guest leases, clears heartbeats, and starts the `60 s` cooldown.
@@ -722,10 +987,20 @@ impl MeshSupervisor {
 
     /// Records one `MeshHopTrailer` for `srx mesh explain <job_id>`.
     pub fn record_job_hop(&mut self, job_id: &str, trailer: MeshHopTrailer) {
-        self.job_hops
-            .entry(job_id.to_owned())
-            .or_default()
-            .push(trailer);
+        if job_id.is_empty()
+            || job_id.len() > MAX_JOB_ID_BYTES
+            || job_id.chars().any(is_invisible_or_control)
+        {
+            return;
+        }
+        if self.job_hops.len() >= MAX_RECORDED_JOB_HOPS_JOBS && !self.job_hops.contains_key(job_id)
+        {
+            return;
+        }
+        let hops = self.job_hops.entry(job_id.to_owned()).or_default();
+        if hops.len() < MAX_HOPS_PER_JOB {
+            hops.push(trailer);
+        }
     }
 
     /// Returns a JSON explanation view for `job_id`.

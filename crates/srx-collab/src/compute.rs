@@ -495,10 +495,21 @@ impl RelayUsageLedger {
     }
 }
 
+/// Maximum active lease entries retained by [`MeshLeaseTracker`].
+pub const MAX_ACTIVE_MESH_LEASES: usize = 4_096;
+
+/// Maximum paired peer keys accepted in allowlists.
+pub const MAX_ALLOWED_MESH_PEERS: usize = 256;
+
+/// Maximum requested mesh lease TTL in milliseconds (`1 h`).
+pub const MAX_MESH_LEASE_TTL_MS: u32 = 3_600_000;
+
+type LeaseEntry = (u64, Option<[u8; 32]>);
+
 /// Thread-safe active lease and heartbeat tracker for `srx-mesh`.
 #[derive(Debug, Default)]
 pub struct MeshLeaseTracker {
-    leases: Mutex<BTreeMap<[u8; 16], u64>>,
+    leases: Mutex<BTreeMap<[u8; 16], LeaseEntry>>,
 }
 
 impl MeshLeaseTracker {
@@ -509,17 +520,76 @@ impl MeshLeaseTracker {
 
     /// Registers `lease_id` with an initial heartbeat timestamp `now_ms`.
     pub fn register(&self, lease_id: [u8; 16], now_ms: u64) {
-        if let Ok(mut guard) = self.leases.lock() {
-            guard.insert(lease_id, now_ms);
+        if lease_id == [0u8; 16] {
+            return;
         }
+        if let Ok(mut guard) = self.leases.lock() {
+            if guard.len() >= MAX_ACTIVE_MESH_LEASES && !guard.contains_key(&lease_id) {
+                return;
+            }
+            guard.insert(lease_id, (now_ms, None));
+        }
+    }
+
+    /// Registers or refreshes `lease_id` bound to authenticated `peer`.
+    ///
+    /// Rejects zero IDs, cross-peer collisions, and inserts past [`MAX_ACTIVE_MESH_LEASES`].
+    pub fn try_register_for_peer(&self, peer: [u8; 32], lease_id: [u8; 16], now_ms: u64) -> bool {
+        if lease_id == [0u8; 16] {
+            return false;
+        }
+        let Ok(mut guard) = self.leases.lock() else {
+            return false;
+        };
+        if let Some((last, owner)) = guard.get_mut(&lease_id) {
+            if *owner != Some(peer) {
+                return false;
+            }
+            *last = now_ms;
+            return true;
+        }
+        if guard.len() >= MAX_ACTIVE_MESH_LEASES {
+            return false;
+        }
+        guard.insert(lease_id, (now_ms, Some(peer)));
+        true
+    }
+
+    /// Returns whether `lease_id` is active and owned by `peer`.
+    pub fn is_owned_by(&self, peer: [u8; 32], lease_id: [u8; 16]) -> bool {
+        if lease_id == [0u8; 16] {
+            return false;
+        }
+        self.leases
+            .lock()
+            .map(|g| {
+                g.get(&lease_id)
+                    .is_some_and(|(_, owner)| *owner == Some(peer))
+            })
+            .unwrap_or(false)
     }
 
     /// Refreshes the heartbeat timestamp for an active `lease_id`.
     pub fn heartbeat(&self, lease_id: [u8; 16], now_ms: u64) -> bool {
         if let Ok(mut guard) = self.leases.lock()
-            && let Some(slot) = guard.get_mut(&lease_id)
+            && let Some((last, _)) = guard.get_mut(&lease_id)
         {
-            *slot = now_ms;
+            *last = now_ms;
+            return true;
+        }
+        false
+    }
+
+    /// Refreshes the heartbeat timestamp for `lease_id` only if owned by `peer`.
+    pub fn heartbeat_for_peer(&self, peer: [u8; 32], lease_id: [u8; 16], now_ms: u64) -> bool {
+        if lease_id == [0u8; 16] {
+            return false;
+        }
+        if let Ok(mut guard) = self.leases.lock()
+            && let Some((last, owner)) = guard.get_mut(&lease_id)
+            && *owner == Some(peer)
+        {
+            *last = now_ms;
             return true;
         }
         false
@@ -533,6 +603,23 @@ impl MeshLeaseTracker {
         false
     }
 
+    /// Cancels and removes `lease_id` only if owned by `peer`.
+    pub fn cancel_for_peer(&self, peer: [u8; 32], lease_id: [u8; 16]) -> bool {
+        if lease_id == [0u8; 16] {
+            return false;
+        }
+        let Ok(mut guard) = self.leases.lock() else {
+            return false;
+        };
+        if guard
+            .get(&lease_id)
+            .is_some_and(|(_, owner)| *owner == Some(peer))
+        {
+            return guard.remove(&lease_id).is_some();
+        }
+        false
+    }
+
     /// Removes and returns all leases whose heartbeat age is at least `ttl_ms`.
     pub fn reap_expired(&self, now_ms: u64, ttl_ms: u64) -> Vec<[u8; 16]> {
         let Ok(mut guard) = self.leases.lock() else {
@@ -540,7 +627,7 @@ impl MeshLeaseTracker {
         };
         let expired: Vec<[u8; 16]> = guard
             .iter()
-            .filter_map(|(id, last)| (now_ms.saturating_sub(*last) >= ttl_ms).then_some(*id))
+            .filter_map(|(id, (last, _))| (now_ms.saturating_sub(*last) >= ttl_ms).then_some(*id))
             .collect();
         for id in &expired {
             guard.remove(id);
@@ -573,6 +660,8 @@ pub trait MeshFrameHandler: Send + Sync + fmt::Debug + 'static {
 }
 
 /// Parses a 64-character ASCII hex Ed25519 public key into `[u8; 32]`.
+///
+/// Rejects all-zero and weak small-order Ed25519 points.
 pub fn parse_ed25519_hex(raw: &str) -> Result<[u8; 32], CollabError> {
     if raw.len() != 64 || !raw.is_ascii() {
         return Err(CollabError::Transport(
@@ -586,7 +675,75 @@ pub fn parse_ed25519_hex(raw: &str) -> Result<[u8; 32], CollabError> {
         let lo = decode_hex_nibble(bytes[idx * 2 + 1])?;
         *slot = (hi << 4) | lo;
     }
+    if out.iter().all(|&b| b == 0) {
+        return Err(CollabError::Transport(
+            "peer Ed25519 key must not be all zeros".to_owned(),
+        ));
+    }
+    if let Ok(vk) = ed25519_dalek::VerifyingKey::from_bytes(&out)
+        && vk.is_weak()
+    {
+        return Err(CollabError::Transport(
+            "peer Ed25519 key must not be a weak small-order point".to_owned(),
+        ));
+    }
     Ok(out)
+}
+
+fn validate_try_reserve_req(req: &TryReserveReq) -> Result<(), HoldReason> {
+    if req.lease_id == [0u8; 16]
+        || req.peer_device_id == [0u8; 16]
+        || req.origin == srx_proto::LeaseOrigin::Local
+        || req.ttl_ms == 0
+        || req.ttl_ms > MAX_MESH_LEASE_TTL_MS
+    {
+        return Err(HoldReason::PolicyDenied);
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn is_invisible_or_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+        )
+}
+
+#[cfg(unix)]
+fn validate_worker_sock_path(path: &Path) -> Result<(), CollabError> {
+    let text = path.to_string_lossy();
+    if path.as_os_str().is_empty()
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+        || text.chars().any(is_invisible_or_control)
+    {
+        return Err(CollabError::Transport(
+            "invalid worker socket path".to_owned(),
+        ));
+    }
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(CollabError::Transport(
+            "worker socket path must not be a symlink".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn decode_hex_nibble(b: u8) -> Result<u8, CollabError> {
@@ -625,6 +782,7 @@ impl DaemonBridgeMeshFrameHandler {
 
     #[cfg(unix)]
     fn forward_worker_rpc(&self, kind: u16, payload: Vec<u8>) -> Result<Vec<u8>, CollabError> {
+        validate_worker_sock_path(&self.worker_sock)?;
         let mut client =
             srx_proto::LocalRpcClient::connect(&self.worker_sock, srx_proto::SocketPlane::Worker)
                 .map_err(|e| CollabError::Transport(format!("connect worker socket: {e}")))?;
@@ -662,47 +820,102 @@ impl MeshFrameHandler for DaemonBridgeMeshFrameHandler {
             let now_ms = current_unix_ms();
             match frame.kind {
                 MeshFrameKind::TryReserve => {
-                    match self.forward_worker_rpc(
-                        srx_proto::rpc_kind::CMD_MESH_TRY_RESERVE,
-                        frame.payload,
-                    ) {
-                        Ok(resp_bytes) => {
-                            if let Ok(resp) = serde_json::from_slice::<TryReserveResp>(&resp_bytes)
-                                && resp.granted
-                            {
-                                leases.register(resp.lease_id, now_ms);
-                            }
-                            MeshFrame {
-                                kind: MeshFrameKind::TryReserve,
-                                flags: 1,
-                                payload: resp_bytes,
-                            }
-                        }
+                    let req = match serde_json::from_slice::<TryReserveReq>(&frame.payload) {
+                        Ok(r) => r,
                         Err(_) => {
-                            let resp = TryReserveResp {
-                                lease_id: [0u8; 16],
-                                granted: false,
-                                hold_reason: Some(HoldReason::PlatformUnavailable),
-                                cooldown_remaining_ms: 0,
+                            return deny_try_reserve([0u8; 16], HoldReason::PolicyDenied);
+                        }
+                    };
+                    if let Err(reason) = validate_try_reserve_req(&req) {
+                        return deny_try_reserve(req.lease_id, reason);
+                    }
+                    if leases.is_active(req.lease_id)
+                        && !leases.is_owned_by(remote_peer, req.lease_id)
+                    {
+                        return deny_try_reserve(req.lease_id, HoldReason::PolicyDenied);
+                    }
+                    let Ok(encoded) = serde_json::to_vec(&req) else {
+                        return deny_try_reserve(req.lease_id, HoldReason::PolicyDenied);
+                    };
+                    match self
+                        .forward_worker_rpc(srx_proto::rpc_kind::CMD_MESH_TRY_RESERVE, encoded)
+                    {
+                        Ok(resp_bytes) => {
+                            if resp_bytes.len() > MAX_MESH_CONTROL_BYTES {
+                                return deny_try_reserve(
+                                    req.lease_id,
+                                    HoldReason::PlatformUnavailable,
+                                );
+                            }
+                            let Ok(mut resp) =
+                                serde_json::from_slice::<TryReserveResp>(&resp_bytes)
+                            else {
+                                return deny_try_reserve(
+                                    req.lease_id,
+                                    HoldReason::PlatformUnavailable,
+                                );
                             };
+                            if resp.granted {
+                                if resp.lease_id != req.lease_id {
+                                    return deny_try_reserve(
+                                        req.lease_id,
+                                        HoldReason::PolicyDenied,
+                                    );
+                                }
+                                if !leases.try_register_for_peer(remote_peer, resp.lease_id, now_ms)
+                                {
+                                    resp.granted = false;
+                                    resp.hold_reason = Some(HoldReason::PoolSaturated);
+                                }
+                            }
+                            let payload = serde_json::to_vec(&resp).unwrap_or_default();
+                            if let Some(ref ledger) = self.relay_ledger
+                                && ledger
+                                    .check_and_record(
+                                        payload.len() as u64,
+                                        &current_utc_day(),
+                                        self.allow_relay_bulk,
+                                    )
+                                    .is_err()
+                            {
+                                if resp.granted {
+                                    let _ = leases.cancel_for_peer(remote_peer, resp.lease_id);
+                                }
+                                return MeshFrame {
+                                    kind: MeshFrameKind::TrailerOrAbort,
+                                    flags: 1,
+                                    payload: br#"{"hold":"RelayCapExceeded"}"#.to_vec(),
+                                };
+                            }
                             MeshFrame {
                                 kind: MeshFrameKind::TryReserve,
                                 flags: 1,
-                                payload: serde_json::to_vec(&resp).unwrap_or_default(),
+                                payload,
                             }
                         }
+                        Err(_) => deny_try_reserve(req.lease_id, HoldReason::PlatformUnavailable),
                     }
                 }
                 MeshFrameKind::Heartbeat => {
                     let ok = if frame.payload.len() == 16 {
                         let mut id = [0u8; 16];
                         id.copy_from_slice(&frame.payload);
-                        let body = serde_json::json!({ "lease_id": id });
-                        let encoded = serde_json::to_vec(&body).unwrap_or_default();
-                        let forwarded = self
-                            .forward_worker_rpc(srx_proto::rpc_kind::CMD_MESH_HEARTBEAT, encoded)
-                            .is_ok();
-                        forwarded && leases.heartbeat(id, now_ms)
+                        if id == [0u8; 16] || !leases.is_owned_by(remote_peer, id) {
+                            false
+                        } else if let Ok(encoded) =
+                            serde_json::to_vec(&serde_json::json!({ "lease_id": id }))
+                            && let Ok(resp_bytes) = self.forward_worker_rpc(
+                                srx_proto::rpc_kind::CMD_MESH_HEARTBEAT,
+                                encoded,
+                            )
+                            && let Ok(val) =
+                                serde_json::from_slice::<serde_json::Value>(&resp_bytes)
+                            && val.get("acked").and_then(serde_json::Value::as_bool) == Some(true)
+                        {
+                            leases.heartbeat_for_peer(remote_peer, id, now_ms)
+                        } else {
+                            false
+                        }
                     } else {
                         false
                     };
@@ -716,12 +929,23 @@ impl MeshFrameHandler for DaemonBridgeMeshFrameHandler {
                     let ok = if frame.payload.len() == 16 {
                         let mut id = [0u8; 16];
                         id.copy_from_slice(&frame.payload);
-                        let body = serde_json::json!({ "lease_id": id });
-                        let encoded = serde_json::to_vec(&body).unwrap_or_default();
-                        let forwarded = self
-                            .forward_worker_rpc(srx_proto::rpc_kind::CMD_MESH_CANCEL_LEASE, encoded)
-                            .is_ok();
-                        leases.cancel(id) && forwarded
+                        if id == [0u8; 16] || !leases.is_owned_by(remote_peer, id) {
+                            false
+                        } else if let Ok(encoded) =
+                            serde_json::to_vec(&serde_json::json!({ "lease_id": id }))
+                            && let Ok(resp_bytes) = self.forward_worker_rpc(
+                                srx_proto::rpc_kind::CMD_MESH_CANCEL_LEASE,
+                                encoded,
+                            )
+                            && let Ok(val) =
+                                serde_json::from_slice::<serde_json::Value>(&resp_bytes)
+                            && val.get("cancelled").and_then(serde_json::Value::as_bool)
+                                == Some(true)
+                        {
+                            leases.cancel_for_peer(remote_peer, id)
+                        } else {
+                            false
+                        }
                     } else {
                         false
                     };
@@ -747,6 +971,20 @@ impl MeshFrameHandler for DaemonBridgeMeshFrameHandler {
     }
 }
 
+fn deny_try_reserve(lease_id: [u8; 16], reason: HoldReason) -> MeshFrame {
+    let resp = TryReserveResp {
+        lease_id,
+        granted: false,
+        hold_reason: Some(reason),
+        cooldown_remaining_ms: 0,
+    };
+    MeshFrame {
+        kind: MeshFrameKind::TryReserve,
+        flags: 1,
+        payload: serde_json::to_vec(&resp).unwrap_or_default(),
+    }
+}
+
 /// Built-in fail-closed handler implementing `CapacityProbe`, `TryReserve`, `Heartbeat`, and `Cancel`.
 #[derive(Debug, Default)]
 pub struct DefaultMeshFrameHandler;
@@ -754,7 +992,7 @@ pub struct DefaultMeshFrameHandler;
 impl MeshFrameHandler for DefaultMeshFrameHandler {
     fn handle_frame(
         &self,
-        _remote_peer: [u8; 32],
+        remote_peer: [u8; 32],
         frame: MeshFrame,
         leases: &MeshLeaseTracker,
     ) -> MeshFrame {
@@ -784,7 +1022,12 @@ impl MeshFrameHandler for DefaultMeshFrameHandler {
             MeshFrameKind::TryReserve => {
                 match serde_json::from_slice::<TryReserveReq>(&frame.payload) {
                     Ok(req) => {
-                        leases.register(req.lease_id, now_ms);
+                        if let Err(reason) = validate_try_reserve_req(&req) {
+                            return deny_try_reserve(req.lease_id, reason);
+                        }
+                        if !leases.try_register_for_peer(remote_peer, req.lease_id, now_ms) {
+                            return deny_try_reserve(req.lease_id, HoldReason::PoolSaturated);
+                        }
                         let resp = TryReserveResp {
                             lease_id: req.lease_id,
                             granted: true,
@@ -797,26 +1040,14 @@ impl MeshFrameHandler for DefaultMeshFrameHandler {
                             payload: serde_json::to_vec(&resp).unwrap_or_default(),
                         }
                     }
-                    Err(_) => {
-                        let resp = TryReserveResp {
-                            lease_id: [0u8; 16],
-                            granted: false,
-                            hold_reason: Some(HoldReason::PolicyDenied),
-                            cooldown_remaining_ms: 0,
-                        };
-                        MeshFrame {
-                            kind: MeshFrameKind::TryReserve,
-                            flags: 1,
-                            payload: serde_json::to_vec(&resp).unwrap_or_default(),
-                        }
-                    }
+                    Err(_) => deny_try_reserve([0u8; 16], HoldReason::PolicyDenied),
                 }
             }
             MeshFrameKind::Heartbeat => {
                 let ok = if frame.payload.len() == 16 {
                     let mut id = [0u8; 16];
                     id.copy_from_slice(&frame.payload);
-                    leases.heartbeat(id, now_ms)
+                    leases.heartbeat_for_peer(remote_peer, id, now_ms)
                 } else {
                     false
                 };
@@ -830,7 +1061,7 @@ impl MeshFrameHandler for DefaultMeshFrameHandler {
                 let ok = if frame.payload.len() == 16 {
                     let mut id = [0u8; 16];
                     id.copy_from_slice(&frame.payload);
-                    leases.cancel(id)
+                    leases.cancel_for_peer(remote_peer, id)
                 } else {
                     false
                 };
@@ -904,8 +1135,14 @@ impl MeshProtocolHandler {
 
     /// Adds a paired peer Ed25519 public key to the allowlist.
     pub fn allow_peer(&self, peer_id: [u8; 32]) {
+        if peer_id == [0u8; 32] {
+            return;
+        }
         if let Ok(mut guard) = self.allowed_peers.lock() {
-            guard.get_or_insert_with(BTreeSet::new).insert(peer_id);
+            let set = guard.get_or_insert_with(BTreeSet::new);
+            if set.len() < MAX_ALLOWED_MESH_PEERS || set.contains(&peer_id) {
+                set.insert(peer_id);
+            }
         }
     }
 
@@ -1317,7 +1554,12 @@ impl TensorProtocolHandler {
 
     /// Adds a paired `PersonalFleet` peer Ed25519 public key to the allowlist.
     pub fn allow_peer(&self, peer_id: [u8; 32]) {
-        if let Ok(mut guard) = self.allowed_peers.lock() {
+        if peer_id == [0u8; 32] {
+            return;
+        }
+        if let Ok(mut guard) = self.allowed_peers.lock()
+            && (guard.len() < MAX_ALLOWED_MESH_PEERS || guard.contains(&peer_id))
+        {
             guard.insert(peer_id);
         }
     }
@@ -1453,6 +1695,117 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn parse_ed25519_hex_rejects_zero_and_weak_keys() {
+        assert!(parse_ed25519_hex(&"00".repeat(32)).is_err());
+        let mut weak = [0u8; 32];
+        weak[0] = 1;
+        let mut weak_hex = String::with_capacity(64);
+        for b in weak {
+            weak_hex.push_str(&format!("{b:02x}"));
+        }
+        assert!(parse_ed25519_hex(&weak_hex).is_err());
+        assert!(parse_ed25519_hex(&"ab".repeat(32)).is_ok());
+    }
+
+    #[test]
+    fn lease_tracker_enforces_zero_id_cap_and_peer_isolation() {
+        let tracker = MeshLeaseTracker::new();
+        let peer_a = [0x11u8; 32];
+        let peer_b = [0x22u8; 32];
+        let lease = [0x33u8; 16];
+
+        assert!(!tracker.try_register_for_peer(peer_a, [0u8; 16], 100));
+        assert!(tracker.try_register_for_peer(peer_a, lease, 100));
+        assert!(!tracker.try_register_for_peer(peer_b, lease, 101));
+        assert!(!tracker.heartbeat_for_peer(peer_b, lease, 102));
+        assert!(!tracker.cancel_for_peer(peer_b, lease));
+        assert!(tracker.is_owned_by(peer_a, lease));
+        assert!(tracker.heartbeat_for_peer(peer_a, lease, 103));
+        assert!(tracker.cancel_for_peer(peer_a, lease));
+        assert_eq!(tracker.active_count(), 0);
+
+        for i in 1..=(MAX_ACTIVE_MESH_LEASES as u128) {
+            tracker.register(i.to_le_bytes(), 1_000);
+        }
+        assert_eq!(tracker.active_count(), MAX_ACTIVE_MESH_LEASES);
+        assert!(!tracker.try_register_for_peer(peer_a, u128::MAX.to_le_bytes(), 1_000));
+    }
+
+    #[test]
+    fn default_mesh_handler_rejects_local_origin_zero_ids_and_bad_ttl() -> Result<(), String> {
+        let handler = DefaultMeshFrameHandler;
+        let leases = MeshLeaseTracker::new();
+        let peer = [0x44u8; 32];
+
+        let cases = [
+            TryReserveReq {
+                lease_id: [0x55u8; 16],
+                peer_device_id: [0x66u8; 16],
+                origin: srx_proto::LeaseOrigin::Local,
+                cpu_rss_bytes: 1024,
+                gpu_vram_bytes: 0,
+                ttl_ms: 10_000,
+                model_id: None,
+            },
+            TryReserveReq {
+                lease_id: [0u8; 16],
+                peer_device_id: [0x66u8; 16],
+                origin: srx_proto::LeaseOrigin::PersonalMesh,
+                cpu_rss_bytes: 1024,
+                gpu_vram_bytes: 0,
+                ttl_ms: 10_000,
+                model_id: None,
+            },
+            TryReserveReq {
+                lease_id: [0x55u8; 16],
+                peer_device_id: [0u8; 16],
+                origin: srx_proto::LeaseOrigin::PersonalMesh,
+                cpu_rss_bytes: 1024,
+                gpu_vram_bytes: 0,
+                ttl_ms: 10_000,
+                model_id: None,
+            },
+            TryReserveReq {
+                lease_id: [0x55u8; 16],
+                peer_device_id: [0x66u8; 16],
+                origin: srx_proto::LeaseOrigin::PersonalMesh,
+                cpu_rss_bytes: 1024,
+                gpu_vram_bytes: 0,
+                ttl_ms: 0,
+                model_id: None,
+            },
+            TryReserveReq {
+                lease_id: [0x55u8; 16],
+                peer_device_id: [0x66u8; 16],
+                origin: srx_proto::LeaseOrigin::PersonalMesh,
+                cpu_rss_bytes: 1024,
+                gpu_vram_bytes: 0,
+                ttl_ms: MAX_MESH_LEASE_TTL_MS + 1,
+                model_id: None,
+            },
+        ];
+
+        for req in cases {
+            let payload = serde_json::to_vec(&req).map_err(|e| e.to_string())?;
+            let resp_frame = handler.handle_frame(
+                peer,
+                MeshFrame {
+                    kind: MeshFrameKind::TryReserve,
+                    flags: 0,
+                    payload,
+                },
+                &leases,
+            );
+            let resp: TryReserveResp =
+                serde_json::from_slice(&resp_frame.payload).map_err(|e| e.to_string())?;
+            assert!(!resp.granted);
+            assert_eq!(resp.hold_reason, Some(HoldReason::PolicyDenied));
+        }
+        assert_eq!(leases.active_count(), 0);
         Ok(())
     }
 }

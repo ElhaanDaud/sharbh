@@ -10,13 +10,15 @@
 use iroh::{RelayMap, RelayUrl};
 use srx_collab::compute::{
     DaemonBridgeMeshFrameHandler, DefaultMeshFrameHandler, DefaultTensorFrameHandler,
-    MESH_HEARTBEAT_INTERVAL_MS, MESH_HEARTBEAT_TTL_MS, MeshFrameHandler, MeshLeaseTracker,
-    MeshProtocolHandler, RelayUsageLedger, TensorProtocolHandler, current_unix_ms,
-    parse_ed25519_hex,
+    MAX_ALLOWED_MESH_PEERS, MESH_HEARTBEAT_INTERVAL_MS, MESH_HEARTBEAT_TTL_MS, MeshFrameHandler,
+    MeshLeaseTracker, MeshProtocolHandler, RelayUsageLedger, TensorProtocolHandler,
+    current_unix_ms, parse_ed25519_hex,
 };
 use srx_collab::iroh::{IrohBlobNode, relay_mode_for_egress};
 use srx_proto::{EgressTier, MESH_ALPN, TENSOR_ALPN};
 use std::collections::BTreeSet;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
@@ -24,6 +26,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const MAX_IDLE_TIMEOUT_SECS: u64 = 86_400;
+const MAX_CLI_ARGS: usize = 1_024;
+const MAX_RELAY_URL_BYTES: usize = 512;
 
 struct MeshCli {
     store_dir: PathBuf,
@@ -38,15 +42,81 @@ struct MeshCli {
     idle_timeout_s: Option<u64>,
 }
 
+fn is_invisible_or_control(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+        )
+}
+
 fn validate_clean_dir(raw: &str, flag: &str) -> Result<PathBuf, String> {
     let path = Path::new(raw);
     if raw.is_empty()
         || path.components().any(|c| matches!(c, Component::ParentDir))
-        || raw.chars().any(char::is_control)
+        || raw.chars().any(is_invisible_or_control)
     {
         return Err(format!("invalid {flag} path"));
     }
     Ok(path.to_path_buf())
+}
+
+fn ensure_private_dir(path: &Path, label: &str) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "{label} must be a regular non-symlink directory: {}",
+                    path.display()
+                ));
+            }
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            fs::create_dir_all(path).map_err(|err| format!("create {label}: {err}"))?;
+            let meta = fs::symlink_metadata(path).map_err(|err| format!("stat {label}: {err}"))?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "{label} must be a regular non-symlink directory: {}",
+                    path.display()
+                ));
+            }
+        }
+        Err(e) => return Err(format!("stat {label}: {e}")),
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("chmod 0700 {label}: {e}"))?;
+    }
+    Ok(())
+}
+
+fn validate_relay_url(raw: &str) -> Result<String, String> {
+    if raw.is_empty()
+        || raw.len() > MAX_RELAY_URL_BYTES
+        || raw
+            .chars()
+            .any(|c| is_invisible_or_control(c) || c.is_whitespace())
+        || !raw.starts_with("https://")
+    {
+        return Err("invalid --relay-url: must be clean https:// URL <= 512 bytes".to_owned());
+    }
+    Ok(raw.to_owned())
 }
 
 fn print_help() {
@@ -71,6 +141,9 @@ fn parse_egress(raw: &str) -> Result<EgressTier, String> {
 
 fn parse_args() -> Result<Option<MeshCli>, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() > MAX_CLI_ARGS {
+        return Err(format!("too many CLI arguments (max {MAX_CLI_ARGS})"));
+    }
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print_help();
         return Ok(None);
@@ -84,7 +157,7 @@ fn parse_args() -> Result<Option<MeshCli>, String> {
     let mut data_dir: Option<PathBuf> = None;
     let mut staging_dir: Option<PathBuf> = None;
     let mut worker_sock: Option<PathBuf> = None;
-    let mut egress = EgressTier::AirgapLocal;
+    let mut egress: Option<EgressTier> = None;
     let mut relay_url: Option<String> = None;
     let mut allow_relay_bulk = false;
     let mut allowed_peers = BTreeSet::new();
@@ -95,33 +168,51 @@ fn parse_args() -> Result<Option<MeshCli>, String> {
     while i < args.len() {
         match args[i].as_str() {
             "--store-dir" => {
+                if store_dir.is_some() {
+                    return Err("duplicate --store-dir flag".to_owned());
+                }
                 let v = args.get(i + 1).ok_or("missing value for --store-dir")?;
                 store_dir = Some(validate_clean_dir(v, "--store-dir")?);
                 i += 2;
             }
             "--data-dir" => {
+                if data_dir.is_some() {
+                    return Err("duplicate --data-dir flag".to_owned());
+                }
                 let v = args.get(i + 1).ok_or("missing value for --data-dir")?;
                 data_dir = Some(validate_clean_dir(v, "--data-dir")?);
                 i += 2;
             }
             "--staging-dir" => {
+                if staging_dir.is_some() {
+                    return Err("duplicate --staging-dir flag".to_owned());
+                }
                 let v = args.get(i + 1).ok_or("missing value for --staging-dir")?;
                 staging_dir = Some(validate_clean_dir(v, "--staging-dir")?);
                 i += 2;
             }
             "--worker-sock" => {
+                if worker_sock.is_some() {
+                    return Err("duplicate --worker-sock flag".to_owned());
+                }
                 let v = args.get(i + 1).ok_or("missing value for --worker-sock")?;
                 worker_sock = Some(validate_clean_dir(v, "--worker-sock")?);
                 i += 2;
             }
             "--egress" => {
+                if egress.is_some() {
+                    return Err("duplicate --egress flag".to_owned());
+                }
                 let v = args.get(i + 1).ok_or("missing value for --egress")?;
-                egress = parse_egress(v)?;
+                egress = Some(parse_egress(v)?);
                 i += 2;
             }
             "--relay-url" => {
+                if relay_url.is_some() {
+                    return Err("duplicate --relay-url flag".to_owned());
+                }
                 let v = args.get(i + 1).ok_or("missing value for --relay-url")?;
-                relay_url = Some(v.clone());
+                relay_url = Some(validate_relay_url(v)?);
                 i += 2;
             }
             "--allow-relay-bulk" => {
@@ -132,6 +223,11 @@ fn parse_args() -> Result<Option<MeshCli>, String> {
                 let v = args.get(i + 1).ok_or("missing value for --allow-peer")?;
                 let key = parse_ed25519_hex(v).map_err(|e| format!("invalid --allow-peer: {e}"))?;
                 allowed_peers.insert(key);
+                if allowed_peers.len() > MAX_ALLOWED_MESH_PEERS {
+                    return Err(format!(
+                        "--allow-peer count exceeds cap {MAX_ALLOWED_MESH_PEERS}"
+                    ));
+                }
                 i += 2;
             }
             "--enable-tensor" => {
@@ -139,6 +235,9 @@ fn parse_args() -> Result<Option<MeshCli>, String> {
                 i += 1;
             }
             "--idle-timeout-s" => {
+                if idle_timeout_s.is_some() {
+                    return Err("duplicate --idle-timeout-s flag".to_owned());
+                }
                 let v = args
                     .get(i + 1)
                     .ok_or("missing value for --idle-timeout-s")?;
@@ -155,6 +254,11 @@ fn parse_args() -> Result<Option<MeshCli>, String> {
             }
             other => return Err(format!("unknown flag '{other}'")),
         }
+    }
+
+    let egress = egress.unwrap_or(EgressTier::AirgapLocal);
+    if relay_url.is_some() && egress != EgressTier::InternetRelay {
+        return Err("--relay-url is only valid with --egress internet-relay".to_owned());
     }
 
     if egress == EgressTier::AirgapLocal {
@@ -205,9 +309,22 @@ async fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    if let Err(err) = std::fs::create_dir_all(&cli.staging_dir) {
-        eprintln!("ERROR: create staging dir: {err}");
-        return ExitCode::FAILURE;
+    for (path, label) in [
+        (&cli.store_dir, "--store-dir"),
+        (&cli.data_dir, "--data-dir"),
+        (&cli.staging_dir, "--staging-dir"),
+    ] {
+        if let Err(err) = ensure_private_dir(path, label) {
+            eprintln!("ERROR: {err}");
+            return ExitCode::FAILURE;
+        }
+    }
+    if let Some(ref sock) = cli.worker_sock
+        && let Ok(meta) = fs::symlink_metadata(sock)
+        && meta.file_type().is_symlink()
+    {
+        eprintln!("ERROR: --worker-sock must not be a symlink");
+        return ExitCode::from(2);
     }
 
     let relay_ledger =
@@ -278,21 +395,29 @@ async fn main() -> ExitCode {
         }
     };
 
-    let addr_json =
-        serde_json::to_string(&node.endpoint_addr()).unwrap_or_else(|_| "{}".to_owned());
     let alpn = String::from_utf8_lossy(MESH_ALPN);
     let allowed_count = cli.allowed_peers.len();
-    if cli.enable_tensor {
-        let tensor_alpn = String::from_utf8_lossy(TENSOR_ALPN);
-        println!(
-            "{{\"endpoint_id\":\"{}\",\"endpoint_addr\":{addr_json},\"alpn\":\"{alpn}\",\"tensor_alpn\":\"{tensor_alpn}\",\"allowed_peer_count\":{allowed_count}}}",
-            node.endpoint_id()
+    let mut ready = serde_json::json!({
+        "endpoint_id": node.endpoint_id().to_string(),
+        "endpoint_addr": node.endpoint_addr(),
+        "alpn": alpn,
+        "allowed_peer_count": allowed_count,
+    });
+    if cli.enable_tensor
+        && let Some(obj) = ready.as_object_mut()
+    {
+        obj.insert(
+            "tensor_alpn".to_owned(),
+            serde_json::Value::String(String::from_utf8_lossy(TENSOR_ALPN).into_owned()),
         );
-    } else {
-        println!(
-            "{{\"endpoint_id\":\"{}\",\"endpoint_addr\":{addr_json},\"alpn\":\"{alpn}\",\"allowed_peer_count\":{allowed_count}}}",
-            node.endpoint_id()
-        );
+    }
+    match serde_json::to_string(&ready) {
+        Ok(line) => println!("{line}"),
+        Err(err) => {
+            eprintln!("ERROR: serialize readiness JSON: {err}");
+            let _ = node.shutdown().await;
+            return ExitCode::FAILURE;
+        }
     }
 
     let reaper_leases = leases.clone();
