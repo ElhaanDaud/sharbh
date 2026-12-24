@@ -496,3 +496,235 @@ fn proximity_supervisor_hardening_ttl_paths_queue_caps_sync_and_audit()
     let _ = fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[cfg(unix)]
+fn find_sibling_bin(name: &str) -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    for ancestor in exe.ancestors() {
+        let candidate = ancestor.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+#[cfg(unix)]
+#[test]
+fn live_multiprocess_srxd_cli_and_srx_proximity_worker_e2e()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::process::{Child, Command};
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    struct ChildGuard(Child);
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let require = std::env::var("SRX_REQUIRE_LIVE_PROX_E2E").as_deref() == Ok("1");
+    let (Some(srxd_bin), Some(srx_bin), Some(prox_bin)) = (
+        find_sibling_bin("srxd"),
+        find_sibling_bin("srx"),
+        find_sibling_bin("srx-proximity"),
+    ) else {
+        if require {
+            return Err("missing srxd, srx, or srx-proximity sibling binary".into());
+        }
+        eprintln!(
+            "skipping live_multiprocess_srxd_cli_and_srx_proximity_worker_e2e: build srxd, srx, and srx-proximity first"
+        );
+        return Ok(());
+    };
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() % 1_000_000)
+        .unwrap_or(0);
+    let pid = std::process::id();
+    let work_dir = PathBuf::from(format!("/tmp/spx-w-{pid}-{nanos}"));
+    let ag_dir = PathBuf::from(format!("/tmp/spx-ag-{pid}-{nanos}"));
+    let lan_dir = PathBuf::from(format!("/tmp/spx-lan-{pid}-{nanos}"));
+    for d in [&work_dir, &ag_dir, &lan_dir] {
+        let _ = fs::remove_dir_all(d);
+        fs::create_dir_all(d)?;
+    }
+
+    // 1. AirgapLocal srxd rejects `srx proximity enable` fail-closed.
+    let ag_child = ChildGuard(
+        Command::new(&srxd_bin)
+            .args([
+                "--state-dir",
+                &ag_dir.to_string_lossy(),
+                "--workspace",
+                &work_dir.to_string_lossy(),
+            ])
+            .spawn()?,
+    );
+    let ag_sock = ag_dir.join("client.sock");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !ag_sock.exists() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(ag_sock.exists(), "airgap srxd client.sock missing");
+
+    let ag_enable = Command::new(&srx_bin)
+        .args(["proximity", "enable", "--ttl", "600", "--state-dir"])
+        .arg(&ag_dir)
+        .output()?;
+    assert!(
+        !ag_enable.status.success(),
+        "AirgapLocal must reject proximity enable"
+    );
+    drop(ag_child);
+
+    // 2. LanVpnMesh multi-process flow: srxd <-> srx CLI <-> srx-proximity worker.
+    let lan_child = ChildGuard(
+        Command::new(&srxd_bin)
+            .args([
+                "--state-dir",
+                &lan_dir.to_string_lossy(),
+                "--workspace",
+                &work_dir.to_string_lossy(),
+                "--egress",
+                "lan",
+            ])
+            .spawn()?,
+    );
+    let lan_client_sock = lan_dir.join("client.sock");
+    let lan_worker_sock = lan_dir.join("worker.sock");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while (!lan_client_sock.exists() || !lan_worker_sock.exists()) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        lan_client_sock.exists() && lan_worker_sock.exists(),
+        "lan srxd sockets missing"
+    );
+
+    let enable_out = Command::new(&srx_bin)
+        .args(["proximity", "enable", "--ttl", "900", "--state-dir"])
+        .arg(&lan_dir)
+        .arg("--json")
+        .output()?;
+    assert!(
+        enable_out.status.success(),
+        "enable failed: {}",
+        String::from_utf8_lossy(&enable_out.stderr)
+    );
+    let enable_json: serde_json::Value = serde_json::from_slice(&enable_out.stdout)?;
+    assert_eq!(enable_json["active"], true);
+    let session_id = enable_json["session_id"]
+        .as_str()
+        .ok_or("missing session_id")?
+        .to_owned();
+
+    let pair_id = "ab".repeat(32);
+    let pair_out = Command::new(&srx_bin)
+        .args([
+            "proximity",
+            "pair",
+            "--peer-id",
+            &pair_id,
+            "--label",
+            "peer-alpha",
+            "--state-dir",
+        ])
+        .arg(&lan_dir)
+        .arg("--json")
+        .output()?;
+    assert!(
+        pair_out.status.success(),
+        "pair failed: {}",
+        String::from_utf8_lossy(&pair_out.stderr)
+    );
+    let pair_json: serde_json::Value = serde_json::from_slice(&pair_out.stdout)?;
+    assert_eq!(pair_json["active"], true);
+    assert_eq!(pair_json["paired_peers"], 1);
+
+    let payload_path = work_dir.join("delta.bin");
+    fs::write(&payload_path, vec![0x42u8; 2048])?;
+    let enq_out = Command::new(&srx_bin)
+        .args(["proximity", "enqueue"])
+        .arg(&payload_path)
+        .args(["--change", "chg-e2e-1", "--state-dir"])
+        .arg(&lan_dir)
+        .arg("--json")
+        .output()?;
+    assert!(
+        enq_out.status.success(),
+        "enqueue failed: {}",
+        String::from_utf8_lossy(&enq_out.stderr)
+    );
+
+    let worker_out = Command::new(&prox_bin)
+        .args(["--adapter", "mock", "--worker-sock"])
+        .arg(&lan_worker_sock)
+        .args(["--session-id", &session_id, "--sync-once", "--json"])
+        .output()?;
+    assert!(
+        worker_out.status.success(),
+        "srx-proximity worker sync-once failed: {}",
+        String::from_utf8_lossy(&worker_out.stderr)
+    );
+
+    let status_out = Command::new(&srx_bin)
+        .args(["proximity", "status", "--state-dir"])
+        .arg(&lan_dir)
+        .arg("--json")
+        .output()?;
+    assert!(status_out.status.success());
+    let status_json: serde_json::Value = serde_json::from_slice(&status_out.stdout)?;
+    assert_eq!(status_json["active"], true);
+
+    // Verify srx-audit.db stays frozen at user_version = 1 and records worker_sync_rollup.
+    let audit = AuditStore::open(&lan_dir.join("srx-audit.db"), BreakerConfig::default())?;
+    let events = audit.recent_events(50, Some(AuditCategory::ProximityDtn))?;
+    assert!(
+        events
+            .iter()
+            .any(|ev| ev.payload_jcs.contains("worker_sync_rollup")),
+        "expected worker_sync_rollup audit row, got: {events:?}"
+    );
+    let conn = rusqlite::Connection::open_with_flags(
+        lan_dir.join("srx-audit.db"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    let user_version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    assert_eq!(user_version, 1);
+
+    // Disable session and confirm worker sync-once fails closed / requests stop.
+    let disable_out = Command::new(&srx_bin)
+        .args(["proximity", "disable", "--state-dir"])
+        .arg(&lan_dir)
+        .arg("--json")
+        .output()?;
+    assert!(disable_out.status.success());
+
+    let post_disable = Command::new(&prox_bin)
+        .args(["--adapter", "mock", "--worker-sock"])
+        .arg(&lan_worker_sock)
+        .args(["--session-id", &session_id, "--sync-once", "--json"])
+        .output()?;
+    let post_out = format!(
+        "{}{}",
+        String::from_utf8_lossy(&post_disable.stdout),
+        String::from_utf8_lossy(&post_disable.stderr)
+    );
+    assert!(
+        !post_disable.status.success()
+            || post_out.contains("should_stop")
+            || post_out.contains("\"accepted\":false"),
+        "expected worker rejection after disable, got status={} out={post_out}",
+        post_disable.status
+    );
+
+    drop(lan_child);
+    for d in [&work_dir, &ag_dir, &lan_dir] {
+        let _ = fs::remove_dir_all(d);
+    }
+    Ok(())
+}
