@@ -1152,7 +1152,11 @@ fn readme_and_support_sync_blocks_have_no_duplicate_links() {
     for block_id in [
         "readme_docs_table",
         "readme_research_drawer",
+        "contributing_start",
         "support_docs",
+        "adr_index_summary",
+        "readme_adr_drawer",
+        "principles_index_summary",
     ] {
         let rendered = srx_docgen::render::render_block(block_id, &facts)
             .unwrap_or_else(|| panic!("missing block {block_id}"));
@@ -1213,4 +1217,91 @@ fn readme_and_support_cover_all_active_design_docs() {
         missing_support.is_empty(),
         "active design docs missing from SUPPORT sync block: {missing_support:?}"
     );
+}
+
+fn slice_between<'a>(text: &'a str, start_marker: &str, end_marker: &str) -> &'a str {
+    let Some(start) = text.find(start_marker) else {
+        panic!("missing start marker '{start_marker}'");
+    };
+    let rest = &text[start + start_marker.len()..];
+    let end = rest.find(end_marker).unwrap_or(rest.len());
+    &rest[..end]
+}
+
+#[test]
+fn specs_adr_features_and_principles_indexes_cover_all_docs() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cases: &[(&str, &str, &str, &str, bool)] = &[
+        (
+            "specs",
+            "specs/README.md",
+            "## 1. Normative Specification Catalog",
+            "## 2.",
+            false,
+        ),
+        (
+            "adr",
+            "adr/README.md",
+            "<!-- srx:sync:start:adr_index_summary -->",
+            "<!-- srx:sync:end:adr_index_summary -->",
+            true,
+        ),
+        (
+            "features",
+            "features/README.md",
+            "## Feature Catalog",
+            "## Feature Architecture Map",
+            false,
+        ),
+        (
+            "principles",
+            "principles/README.md",
+            "<!-- srx:sync:start:principles_index_summary -->",
+            "<!-- srx:sync:end:principles_index_summary -->",
+            false,
+        ),
+    ];
+
+    for &(dir, index_rel, start_marker, end_marker, only_numbered_adr) in cases {
+        let index_text = fs::read_to_string(root.join(index_rel))
+            .unwrap_or_else(|e| panic!("read {index_rel} failed: {e}"));
+        let section = slice_between(&index_text, start_marker, end_marker);
+        let rel_links = extract_rel_links(section);
+        let mut seen = std::collections::BTreeSet::new();
+        for link in &rel_links {
+            assert!(
+                seen.insert(link.clone()),
+                "duplicate catalog link '{link}' in {index_rel}"
+            );
+        }
+
+        let mut missing = Vec::new();
+        let entries =
+            fs::read_dir(root.join(dir)).unwrap_or_else(|e| panic!("read {dir}/ failed: {e}"));
+        for entry in entries {
+            let entry = entry.unwrap_or_else(|e| panic!("dir entry error: {e}"));
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("md") {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if name == "README.md" {
+                continue;
+            }
+            if only_numbered_adr && !name.starts_with('0') {
+                continue;
+            }
+            let needle = format!("./{name}");
+            if !seen.contains(&needle) {
+                missing.push(format!("{dir}/{name}"));
+            }
+        }
+        missing.sort();
+        assert!(
+            missing.is_empty(),
+            "{index_rel} missing catalog entries: {missing:?}"
+        );
+    }
 }

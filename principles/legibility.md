@@ -24,7 +24,7 @@ All canonical human-facing specifications, decisions, CLI help text, UI labels, 
 
 * **Owned crates (`>= 2`):** `srx-lint` (runtime workspace crate) and `srx-docgen` (standalone tooling crate), plus `.srx/ste-glossary.toml` (`technical_names`, `technical_verbs`, `banned_terms`, `preferred_replacements`).
 * **Synchronized headers and blocks:** Guard derived counts, versions, and tables inside `<!-- srx:sync:start:<id> -->` and `<!-- srx:sync:end:<id> -->` markers rendered automatically by `srx-docgen`.
-* **Public-doc jargon gate:** Exclude internal workflow terms (`egm`, `goldfish`, `full vision induction`) from public docs (`README.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `SECURITY.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CONDUCT.md`).
+* **Public-doc jargon gate:** Exclude internal authoring workflow terms listed in `crates/srx-docgen/src/check.rs` from public docs (`README.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `SECURITY.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CONDUCT.md`).
 * **Normative anchors:** [AGENTS.md](../AGENTS.md) Section 4, [specs/verify.md](../specs/verify.md) (`V-INV-09`), and `.srx/ste-glossary.toml`.
 
 ## 3. Enforcement Gates

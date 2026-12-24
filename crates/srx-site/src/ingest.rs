@@ -265,6 +265,7 @@ pub struct SiteData {
     pub six_framework_tool_count: usize,
     pub scenarios: Vec<GameScenario>,
     pub contain_catalog: ContainCatalog,
+    pub principles_docs: Vec<DocPage>,
     pub specs_docs: Vec<DocPage>,
     pub adr_docs: Vec<DocPage>,
     pub feature_docs: Vec<DocPage>,
@@ -484,6 +485,7 @@ pub fn ingest_repo(
 
     let scenarios = load_scenarios(root)?;
     let contain_catalog = load_contain_catalog(root)?;
+    let principles_docs = scan_dir_md_docs(root, "principles", false, false)?;
     let specs_docs = scan_dir_md_docs(root, "specs", true, false)?;
     let adr_docs = scan_dir_md_docs(root, "adr", false, true)?;
     let feature_docs = scan_dir_md_docs(root, "features", true, false)?;
@@ -529,6 +531,7 @@ pub fn ingest_repo(
         six_framework_tool_count,
         scenarios,
         contain_catalog,
+        principles_docs,
         specs_docs,
         adr_docs,
         feature_docs,
@@ -1623,7 +1626,6 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("venture", "design/venture.md"),
         ("diligence", "design/diligence.md"),
         ("proof", "design/proof.md"),
-        ("benchmarks", "design/benchmarks.md"),
         ("faq", "design/faq.md"),
         ("pilot", "design/pilot.md"),
         ("sovereignty", "design/sovereignty.md"),
@@ -2298,5 +2300,69 @@ mod tests {
             missing.is_empty(),
             "curated guide slugs missing dedicated docs hub eyebrow in routes::guide_eyebrow: {missing:?}"
         );
+    }
+
+    #[test]
+    fn scan_dir_collections_cover_all_specs_adrs_features_and_principles() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let cases: &[(&str, bool, bool)] = &[
+            ("specs", true, false),
+            ("adr", false, true),
+            ("features", true, false),
+            ("principles", false, false),
+        ];
+        for &(subdir, skip_non_briefs, only_numbered_adr) in cases {
+            let docs = super::scan_dir_md_docs(&root, subdir, skip_non_briefs, only_numbered_adr)
+                .unwrap_or_else(|e| panic!("scan_dir_md_docs({subdir}) failed: {e}"));
+            let mut seen = std::collections::BTreeSet::new();
+            let mut loaded = std::collections::BTreeSet::new();
+            for doc in &docs {
+                assert!(
+                    seen.insert(doc.slug.as_str()),
+                    "duplicate slug '{}' in {subdir}/",
+                    doc.slug
+                );
+                loaded.insert(doc.rel_path.as_str());
+            }
+
+            let mut expected = Vec::new();
+            let entries = std::fs::read_dir(root.join(subdir))
+                .unwrap_or_else(|e| panic!("read {subdir}/ failed: {e}"));
+            for entry in entries {
+                let entry = entry.unwrap_or_else(|e| panic!("dir entry error: {e}"));
+                let path = entry.path();
+                if path.extension().and_then(|s| s.to_str()) != Some("md") {
+                    continue;
+                }
+                let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                if name == "README.md" {
+                    continue;
+                }
+                if only_numbered_adr && !name.starts_with('0') {
+                    continue;
+                }
+                if skip_non_briefs && subdir == "features" && name == "unified.md" {
+                    continue;
+                }
+                expected.push(format!("{subdir}/{name}"));
+            }
+            expected.sort();
+            let missing: Vec<&str> = expected
+                .iter()
+                .map(String::as_str)
+                .filter(|rel| !loaded.contains(rel))
+                .collect();
+            assert!(
+                missing.is_empty(),
+                "{subdir}/ files missing from scan_dir_md_docs: {missing:?}"
+            );
+            assert_eq!(
+                docs.len(),
+                expected.len(),
+                "{subdir}/ doc count mismatch with disk files"
+            );
+        }
     }
 }

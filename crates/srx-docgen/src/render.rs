@@ -75,6 +75,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.\n\
              * [design/gtm.md](./design/gtm.md) — Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, and 16-track displacement playbook.\n\
              * [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent Apache-2.0 pledge.\n\
+             * [design/enterprise.md](./design/enterprise.md) — Staged 5-horizon Trinity enterprise architecture, Regime 1/2 operating gates, and commercial SKU boundary.\n\
              * [design/venture.md](./design/venture.md) — Trinity 90/10 priority, `M0`–`M4` proof gates, and angel-readiness controls.\n\
              * [design/narrative.md](./design/narrative.md) — Canonical problem-led narrative, `brand/narrative.yaml` schema, and honesty gates.\n\
              * [design/platforms.md](./design/platforms.md) — Dedicated platforms (`hub.sharbh.dev`, `api.sharbh.dev`, `ADR-0014`), manifest trust, and aggregator interop.\n\
@@ -95,6 +96,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/diligence.md](./design/diligence.md) — M0 CISO discovery guide and 90-second technical angel diligence brief.\n\
              * [design/faq.md](./design/faq.md) — Enterprise security, zero-custody, licensing, and Design Partner pilot FAQ.\n\
              * [design/proof.md](./design/proof.md) — Offline 4-layer security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`).\n\
+             * [design/benchmarks.md](./design/benchmarks.md) — Independent open-source cross-ADE benchmark suite, neutral external repo boundary, and paper plan.\n\
              * [design/pilot.md](./design/pilot.md) — 15-minute offline CISO Design Partner pilot kit and `SOC 2` evidence crosswalk.\n\
              * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.\n\
              * [design/pitch.md](./design/pitch.md) — Trinity pitch deck and `/investors/` structure.\n\
@@ -148,6 +150,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Concept brief:** [design/sharbh.md](./design/sharbh.md)\n\
              * **Go-to-Market (GTM) strategy:** [design/gtm.md](./design/gtm.md)\n\
              * **Business model and commercial boundary:** [design/business.md](./design/business.md)\n\
+             * **Trinity enterprise architecture:** [design/enterprise.md](./design/enterprise.md)\n\
              * **Venture readiness and proof gates:** [design/venture.md](./design/venture.md)\n\
              * **Unified narrative and messaging:** [design/narrative.md](./design/narrative.md)\n\
              * **Dedicated platforms (`Sharbh Hub` and `Sharbh Gateway`):** [design/platforms.md](./design/platforms.md)\n\
@@ -168,6 +171,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **M0 CISO and angel diligence brief:** [design/diligence.md](./design/diligence.md)\n\
              * **Enterprise security and pilot FAQ:** [design/faq.md](./design/faq.md)\n\
              * **Offline 4-layer containment proof:** [design/proof.md](./design/proof.md)\n\
+             * **Cross-ADE benchmark suite design:** [design/benchmarks.md](./design/benchmarks.md)\n\
              * **15-minute CISO pilot kit:** [design/pilot.md](./design/pilot.md)\n\
              * **Distributed compute and inference mesh:** [design/mesh.md](./design/mesh.md)\n\
              * **Trinity pitch deck specification:** [design/pitch.md](./design/pitch.md)\n\

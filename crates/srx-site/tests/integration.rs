@@ -3481,3 +3481,141 @@ fn standardized_nx_components_render_zero_js_on_both_targets() {
         let _ = fs::remove_dir_all(&out);
     }
 }
+
+#[test]
+fn dual_targets_emit_all_specs_adrs_features_and_principles() {
+    let root = repo_root();
+    let collect_slugs = |dir: &str, only_numbered_adr: bool, skip_unified: bool| -> Vec<String> {
+        let mut slugs = Vec::new();
+        let entries =
+            fs::read_dir(root.join(dir)).unwrap_or_else(|e| panic!("read {dir}/ failed: {e}"));
+        for entry in entries {
+            let entry = entry.unwrap_or_else(|e| panic!("dir entry error: {e}"));
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("md") {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if name == "README.md" {
+                continue;
+            }
+            if only_numbered_adr && !name.starts_with('0') {
+                continue;
+            }
+            if skip_unified && name == "unified.md" {
+                continue;
+            }
+            slugs.push(name.trim_end_matches(".md").to_owned());
+        }
+        slugs.sort();
+        slugs
+    };
+
+    let specs = collect_slugs("specs", false, false);
+    let adrs = collect_slugs("adr", true, false);
+    let features = collect_slugs("features", false, true);
+    let principles = collect_slugs("principles", false, false);
+
+    assert!(!specs.is_empty());
+    assert!(!adrs.is_empty());
+    assert!(!features.is_empty());
+    assert_eq!(principles.len(), 15);
+
+    for (target, origin, base_path, out_name) in [
+        (
+            SiteTarget::GhPages,
+            "https://sharbhdev.github.io",
+            "/sharbh/",
+            "corpus-gh",
+        ),
+        (SiteTarget::Website, "https://sharbh.dev", "/", "corpus-web"),
+    ] {
+        let out = temp_dir(out_name);
+        build_site(&BuildOptions {
+            target,
+            repo: root.clone(),
+            out: out.clone(),
+            origin: origin.to_owned(),
+            base_path: base_path.to_owned(),
+            mode: BuildMode::Slim,
+            release_manifest: None,
+            bench_receipt: None,
+            attack_proof: None,
+            arcade_dir: None,
+            pitch_media_dir: None,
+        })
+        .unwrap_or_else(|e| panic!("{out_name} build_site failed: {e}"));
+
+        let doc_prefix = match target {
+            SiteTarget::GhPages => "",
+            SiteTarget::Website => "docs/",
+        };
+        let href_prefix = match target {
+            SiteTarget::GhPages => "/sharbh/",
+            SiteTarget::Website => "/docs/",
+        };
+        let docs_hub = fs::read_to_string(out.join("docs/index.html"))
+            .unwrap_or_else(|e| panic!("read {out_name} docs/index.html failed: {e}"));
+        let llms_txt = fs::read_to_string(out.join("llms.txt"))
+            .unwrap_or_else(|e| panic!("read {out_name} llms.txt failed: {e}"));
+        let search_rel = match target {
+            SiteTarget::GhPages => "search/index.html",
+            SiteTarget::Website => "docs/search/index.html",
+        };
+        let search_html = fs::read_to_string(out.join(search_rel))
+            .unwrap_or_else(|e| panic!("read {out_name} {search_rel} failed: {e}"));
+        assert!(
+            search_html.contains(">Principle</span>"),
+            "{out_name} search directory missing Principle rows"
+        );
+
+        for (section, slugs) in [
+            ("specs", &specs),
+            ("adr", &adrs),
+            ("features", &features),
+            ("principles", &principles),
+        ] {
+            let index_path = out.join(format!("{doc_prefix}{section}/index.html"));
+            let index_html = fs::read_to_string(&index_path)
+                .unwrap_or_else(|e| panic!("read {} failed: {e}", index_path.display()));
+            for slug in slugs {
+                let (page_rel, expected_href) =
+                    if target == SiteTarget::Website && section == "features" && slug == "matrix" {
+                        ("matrix/index.html".to_owned(), "/matrix/".to_owned())
+                    } else {
+                        (
+                            format!("{doc_prefix}{section}/{slug}/index.html"),
+                            format!("{href_prefix}{section}/{slug}/"),
+                        )
+                    };
+                let page_html = fs::read_to_string(out.join(&page_rel))
+                    .unwrap_or_else(|e| panic!("read {out_name} {page_rel} failed: {e}"));
+                assert!(
+                    page_html.contains("<article class=\"doc-article"),
+                    "{out_name} {page_rel} missing doc-article"
+                );
+                assert!(
+                    index_html.contains(&expected_href),
+                    "{out_name} {section}/index.html missing '{expected_href}'"
+                );
+                assert!(
+                    docs_hub.contains(&expected_href),
+                    "{out_name} docs/index.html missing '{expected_href}'"
+                );
+                if section == "principles" {
+                    assert!(
+                        llms_txt.contains(&expected_href),
+                        "{out_name} llms.txt missing '{expected_href}'"
+                    );
+                    assert!(
+                        search_html.contains(&expected_href),
+                        "{out_name} {search_rel} missing '{expected_href}'"
+                    );
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(&out);
+    }
+}

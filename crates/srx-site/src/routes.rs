@@ -114,6 +114,7 @@ impl UrlResolver {
 #[derive(Debug, Clone)]
 struct DocPrefix {
     guides: &'static str,
+    principles: &'static str,
     specs: &'static str,
     adr: &'static str,
     features: &'static str,
@@ -124,6 +125,7 @@ fn doc_prefix_for(target: SiteTarget) -> DocPrefix {
     match target {
         SiteTarget::Website => DocPrefix {
             guides: "/docs/guides",
+            principles: "/docs/principles",
             specs: "/docs/specs",
             adr: "/docs/adr",
             features: "/docs/features",
@@ -131,6 +133,7 @@ fn doc_prefix_for(target: SiteTarget) -> DocPrefix {
         },
         SiteTarget::GhPages => DocPrefix {
             guides: "/guides",
+            principles: "/principles",
             specs: "/specs",
             adr: "/adr",
             features: "/features",
@@ -153,6 +156,9 @@ fn build_doc_route_map(
     p: &DocPrefix,
 ) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
+    for d in &data.principles_docs {
+        map.insert(d.rel_path.clone(), format!("{}/{}/", p.principles, d.slug));
+    }
     for d in &data.specs_docs {
         map.insert(d.rel_path.clone(), format!("{}/{}/", p.specs, d.slug));
     }
@@ -168,6 +174,10 @@ fn build_doc_route_map(
     for d in &data.guide_docs {
         map.insert(d.rel_path.clone(), format!("{}/{}/", p.guides, d.slug));
     }
+    map.insert(
+        "principles/README.md".to_owned(),
+        format!("{}/", p.principles),
+    );
     map.insert("specs/README.md".to_owned(), format!("{}/", p.specs));
     map.insert("adr/README.md".to_owned(), format!("{}/", p.adr));
     map.insert("features/README.md".to_owned(), format!("{}/", p.features));
@@ -1176,6 +1186,7 @@ fn render_doc_sidebar(
     let mut s = String::from("<aside class=\"doc-sidebar\" aria-label=\"Documentation\">\n");
     let groups: &[(&str, &str, &[DocPage])] = &[
         ("Core Guides", p.guides, &data.guide_docs),
+        ("Core Principles", p.principles, &data.principles_docs),
         ("Crate Specs", p.specs, &data.specs_docs),
         ("ADRs", p.adr, &data.adr_docs),
         ("Features", p.features, &data.feature_docs),
@@ -1315,6 +1326,7 @@ fn render_docs_hub(
     resolver: &UrlResolver,
 ) -> String {
     let total_docs = data.guide_docs.len()
+        + data.principles_docs.len()
         + data.specs_docs.len()
         + data.adr_docs.len()
         + data.feature_docs.len()
@@ -1327,7 +1339,7 @@ fn render_docs_hub(
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Docs</p>\n\
 <div class=\"eyebrow\">{} FULL IN-SITE DOCUMENTATION &middot; {total_docs} RENDERED PAGES</div>\n\
 <h1>Sharbh Documentation Hub</h1>\n\
-<p class=\"lead\">Filter by role lens below. Every guide, crate spec, ADR, feature spec, and research brief renders in-site with syntax highlighting, compiled Mermaid SVGs, and TOC sidebars.</p>\n\
+<p class=\"lead\">Filter by role lens below. Every guide, core principle, crate spec, ADR, feature spec, and research brief renders in-site with syntax highlighting, compiled Mermaid SVGs, and TOC sidebars.</p>\n\
 <div class=\"btn-row docs-search-cta\"><a class=\"btn btn-primary\" href=\"{}\">{} Search All Corpora</a></div>\n\
 <input class=\"filter-input\" type=\"radio\" name=\"rl\" id=\"rl-all\" checked>\
 <input class=\"filter-input\" type=\"radio\" name=\"rl\" id=\"rl-intern\">\
@@ -1348,6 +1360,12 @@ fn render_docs_hub(
     );
     let sections: &[(&str, &str, &str, &[DocPage])] = &[
         ("Guide", p.guides, "intern dev arch pm", &data.guide_docs),
+        (
+            "Principle",
+            p.principles,
+            "arch dev intern pm",
+            &data.principles_docs,
+        ),
         ("Spec", p.specs, "dev arch", &data.specs_docs),
         ("ADR", p.adr, "arch dev", &data.adr_docs),
         ("Feature", p.features, "dev pm intern", &data.feature_docs),
@@ -1418,7 +1436,6 @@ pub(crate) fn guide_eyebrow(slug: &str) -> Option<&'static str> {
         "workbench" => Some("Guide &middot; Desktop Workbench"),
         "diligence" => Some("Guide &middot; Diligence Brief"),
         "proof" => Some("Guide &middot; Containment Proof"),
-        "benchmarks" => Some("Guide &middot; ADE Benchmarks"),
         "faq" => Some("Guide &middot; Enterprise FAQ"),
         "pilot" => Some("Guide &middot; Pilot Kit"),
         "mesh" => Some("Guide &middot; Compute Mesh"),
@@ -1559,9 +1576,17 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
         .map(|n| n.positioning.tagline.as_str())
         .unwrap_or("Local-first pure-Rust runtime that isolates code agents with OS sandboxes, Cedar policies, scoped credential proxies, and instant /undo rollback.");
     let mut llms = format!(
-        "# Sharbh\n\n> {tagline} Version: {}.\n\n## Normative Specs\n",
+        "# Sharbh\n\n> {tagline} Version: {}.\n\n## Core Principles\n",
         data.facts.version
     );
+    for d in &data.principles_docs {
+        llms.push_str(&format!(
+            "- [{}]({})\n",
+            d.title,
+            resolver.canonical(&format!("{}/{}/", p.principles, d.slug))
+        ));
+    }
+    llms.push_str("\n## Normative Specs\n");
     for d in &data.specs_docs {
         llms.push_str(&format!(
             "- [{}]({})\n",
@@ -1602,6 +1627,7 @@ fn build_llms_full_txt(data: &SiteData) -> String {
     );
     let groups: &[&[DocPage]] = &[
         &data.guide_docs,
+        &data.principles_docs,
         &data.specs_docs,
         &data.adr_docs,
         &data.feature_docs,
@@ -1786,6 +1812,7 @@ fn build_gh_pages(
     };
 
     let total_docs = data.guide_docs.len()
+        + data.principles_docs.len()
         + data.specs_docs.len()
         + data.adr_docs.len()
         + data.feature_docs.len()
@@ -1950,6 +1977,19 @@ fn build_gh_pages(
         ),
     );
     insert(
+        "/principles/",
+        "Core Principles",
+        "Normative Sharbh core principles.",
+        &render_doc_index_table(
+            SiteTarget::GhPages,
+            "Core Principles",
+            "Normative constitution across clean-room licensing, confinement, verification, and ergonomics.",
+            &data.principles_docs,
+            p.principles,
+            resolver,
+        ),
+    );
+    insert(
         "/specs/",
         "Crate Specs",
         "Normative Rust crate specifications.",
@@ -2101,6 +2141,16 @@ fn build_gh_pages(
         data,
         &p,
         &route_map,
+        "Principles",
+        p.principles,
+        &data.principles_docs,
+        pages,
+    );
+    emit_doc_section(
+        &ctx,
+        data,
+        &p,
+        &route_map,
         "Specs",
         p.specs,
         &data.specs_docs,
@@ -2179,6 +2229,7 @@ fn build_website(
     };
 
     let total_docs = data.guide_docs.len()
+        + data.principles_docs.len()
         + data.specs_docs.len()
         + data.adr_docs.len()
         + data.feature_docs.len()
@@ -2547,6 +2598,19 @@ fn build_website(
             "Essential overview, architecture, renderer, roadmap, brand system, and rules.",
             &data.guide_docs,
             p.guides,
+            resolver,
+        ),
+    );
+    insert(
+        &format!("{}/", p.principles),
+        "Core Principles",
+        "Normative Sharbh core principles.",
+        &render_doc_index_table(
+            SiteTarget::Website,
+            "Core Principles",
+            "Normative constitution across clean-room licensing, confinement, verification, and ergonomics.",
+            &data.principles_docs,
+            p.principles,
             resolver,
         ),
     );
@@ -3417,6 +3481,16 @@ fn build_website(
         data,
         &p,
         &route_map,
+        "Principles",
+        p.principles,
+        &data.principles_docs,
+        pages,
+    );
+    emit_doc_section(
+        &ctx,
+        data,
+        &p,
+        &route_map,
         "Specs",
         p.specs,
         &data.specs_docs,
@@ -3597,6 +3671,7 @@ fn render_search_directory(
         data.tools.len()
             + data.adr_docs.len()
             + data.specs_docs.len()
+            + data.principles_docs.len()
             + data.guide_docs.len()
             + data.feature_docs.len()
             + data.research_briefs.len()
@@ -3644,6 +3719,17 @@ fn render_search_directory(
             title: d.title.clone(),
             meta: truncate_chars(&d.summary, 64),
             href: resolver.href(&format!("{}/{}/", p.specs, d.slug)),
+            external: false,
+        });
+    }
+    for d in &data.principles_docs {
+        entries.push(SearchEntry {
+            kind_code: "gui",
+            kind_label: "Principle",
+            pill_class: "status-pill--accent",
+            title: d.title.clone(),
+            meta: truncate_chars(&d.summary, 64),
+            href: resolver.href(&format!("{}/{}/", p.principles, d.slug)),
             external: false,
         });
     }
@@ -3736,7 +3822,11 @@ fn render_search_directory(
         ("dos", "Dossiers", data.tools.len()),
         ("adr", "ADRs", data.adr_docs.len()),
         ("spc", "Specs", data.specs_docs.len()),
-        ("gui", "Guides", data.guide_docs.len()),
+        (
+            "gui",
+            "Guides & Principles",
+            data.guide_docs.len() + data.principles_docs.len(),
+        ),
         ("fea", "Features", data.feature_docs.len()),
         ("res", "Briefs", data.research_briefs.len()),
         ("pap", "Papers", data.catalog.papers.len()),
