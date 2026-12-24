@@ -1509,4 +1509,282 @@ done\n",
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test]
+    async fn live_gateway_plugin_lifecycle_and_kiosk_rbac_e2e() {
+        let Some(srxd_bin) = find_srxd() else {
+            eprintln!("skipping e2e_live_daemon plugin test: sibling srxd binary not yet built");
+            return;
+        };
+
+        let state_dir = temp_dir("plug-st");
+        let work_dir = temp_dir("plug-wk");
+        let state_str = state_dir.to_string_lossy().into_owned();
+        let work_str = work_dir.to_string_lossy().into_owned();
+
+        let child = Command::new(&srxd_bin)
+            .args([
+                "--egress",
+                "lan",
+                "--state-dir",
+                &state_str,
+                "--workspace",
+                &work_str,
+            ])
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn srxd: {e}"));
+        let _srxd = ChildGuard(child);
+
+        let sock = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline && !sock.exists() {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(sock.exists(), "srxd did not bind {}", sock.display());
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind http: {e}"));
+        let port = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("local addr: {e}"))
+            .port();
+        let root_token = "plugin-e2e-root-token";
+        let mut cfg = GatewayConfig::loopback(state_dir.clone());
+        cfg.listen_addr = format!("127.0.0.1:{port}");
+        cfg.bearer_token = Some(root_token.to_owned());
+        let shutdown = Arc::new(Notify::new());
+        let srv = tokio::spawn(serve_gateway(cfg, listener, Arc::clone(&shutdown)));
+
+        // Pair read-only TV kiosk token.
+        let (tv_head, tv_body) = http_post(
+            port,
+            "/api/v1/pairs",
+            root_token,
+            r#"{"surface":"tv","ttl_secs":120}"#,
+        )
+        .await;
+        assert!(
+            tv_head.starts_with("HTTP/1.1 200 OK"),
+            "tv pair head={tv_head} body={tv_body}"
+        );
+        let tv_json: Value = serde_json::from_str(&tv_body).unwrap_or_else(|e| panic!("{e}"));
+        let tv_id = tv_json["id"].as_str().unwrap_or("");
+        let tv_token = tv_json["ticket_code"].as_str().unwrap_or("");
+        assert!(!tv_token.is_empty(), "empty tv token: {tv_body}");
+        let (ap_head, ap_body) = http_post(
+            port,
+            "/api/v1/pairs/approve",
+            root_token,
+            &format!(r#"{{"device_id":"{tv_id}","approve":true,"actor":"operator"}}"#),
+        )
+        .await;
+        assert!(
+            ap_head.starts_with("HTTP/1.1 200 OK"),
+            "pair approve head={ap_head} body={ap_body}"
+        );
+
+        // 1. Unauthenticated access rejected with 401.
+        let (unauth_head, _) = http_get(port, "/api/v1/plugins", None).await;
+        assert!(
+            unauth_head.starts_with("HTTP/1.1 401 Unauthorized"),
+            "{unauth_head}"
+        );
+
+        // 2. Install Dormant repo-scoped plugin.
+        let cas_digest = format!("blake3:{}", "aa".repeat(32));
+        let manifest_sha = format!("sha256:{}", "bb".repeat(32));
+        let repo_hash = "cc".repeat(32);
+        let cap_sha = format!("sha256:{}", "dd".repeat(32));
+        let install_body = serde_json::to_string(&srx_proto::PluginInstallReq {
+            plugin_id: "acme/relay-plug".to_owned(),
+            bundle_cas_digest: cas_digest.clone(),
+            manifest_jcs_sha256: manifest_sha,
+            scope: "TrustedRepoHead".to_owned(),
+            trust_rank: srx_proto::TrustRank::RepoUnverified,
+            license_spdx: "Apache-2.0".to_owned(),
+            source_uri: "file:///tmp/relay-plug".to_owned(),
+            tap_id: None,
+            activate: false,
+        })
+        .unwrap_or_else(|e| panic!("serialize install: {e}"));
+        let (inst_head, inst_body) =
+            http_post(port, "/api/v1/plugins/install", root_token, &install_body).await;
+        assert!(
+            inst_head.starts_with("HTTP/1.1 200 OK"),
+            "install head={inst_head} body={inst_body}"
+        );
+        let inst_json: Value = serde_json::from_str(&inst_body).unwrap_or_default();
+        assert_eq!(inst_json["state"], "Dormant", "{inst_body}");
+
+        // 3. TV kiosk token can read plugin list, explain, and slots.
+        let (kl_head, kl_body) = http_get(port, "/api/v1/plugins", Some(tv_token)).await;
+        assert!(
+            kl_head.starts_with("HTTP/1.1 200 OK"),
+            "kiosk list={kl_head} {kl_body}"
+        );
+        assert!(kl_body.contains("acme/relay-plug"), "{kl_body}");
+
+        let (ke_head, ke_body) = http_get(
+            port,
+            "/api/v1/plugins/explain?id=acme/relay-plug",
+            Some(tv_token),
+        )
+        .await;
+        assert!(
+            ke_head.starts_with("HTTP/1.1 200 OK"),
+            "kiosk explain={ke_head} {ke_body}"
+        );
+        assert!(ke_body.contains("acme/relay-plug"), "{ke_body}");
+
+        let (ks_head, ks_body) = http_get(port, "/api/v1/plugins/slots", Some(tv_token)).await;
+        assert!(
+            ks_head.starts_with("HTTP/1.1 200 OK"),
+            "kiosk slots={ks_head} {ks_body}"
+        );
+        let ks_json: Value = serde_json::from_str(&ks_body).unwrap_or_default();
+        assert!(ks_json["slots"].is_array(), "{ks_body}");
+
+        // 4. TV kiosk token blocked with 403 on all mutating plugin endpoints.
+        for blocked_path in [
+            "/api/v1/plugins/approve",
+            "/api/v1/plugins/enable",
+            "/api/v1/plugins/disable",
+            "/api/v1/plugins/revoke",
+            "/api/v1/plugins/remove",
+        ] {
+            let (k_head, _) = http_post(port, blocked_path, tv_token, "{}").await;
+            assert!(
+                k_head.starts_with("HTTP/1.1 403"),
+                "expected kiosk {blocked_path} 403, got {k_head}"
+            );
+        }
+
+        // 5. Gateway-level approval guards block TvKiosk surface and non-User principals.
+        let tv_approve = serde_json::to_string(&srx_proto::PluginApproveReq {
+            repo_root_hash_hex: repo_hash.clone(),
+            plugin_id: "acme/relay-plug".to_owned(),
+            bundle_cas_digest: cas_digest.clone(),
+            capability_set_sha256: cap_sha.clone(),
+            signer_key_pin: None,
+            approval_surface: srx_proto::SurfaceKind::TvKiosk,
+            approved_by: "alice".to_owned(),
+            principal_kind: "User".to_owned(),
+        })
+        .unwrap_or_else(|e| panic!("serialize tv approve: {e}"));
+        let (tva_head, _) =
+            http_post(port, "/api/v1/plugins/approve", root_token, &tv_approve).await;
+        assert!(
+            tva_head.starts_with("HTTP/1.1 403"),
+            "expected TvKiosk approve 403, got {tva_head}"
+        );
+
+        let agent_approve = serde_json::to_string(&srx_proto::PluginApproveReq {
+            repo_root_hash_hex: repo_hash.clone(),
+            plugin_id: "acme/relay-plug".to_owned(),
+            bundle_cas_digest: cas_digest.clone(),
+            capability_set_sha256: cap_sha.clone(),
+            signer_key_pin: None,
+            approval_surface: srx_proto::SurfaceKind::Mobile,
+            approved_by: "agent-0".to_owned(),
+            principal_kind: "Agent".to_owned(),
+        })
+        .unwrap_or_else(|e| panic!("serialize agent approve: {e}"));
+        let (aa_head, _) =
+            http_post(port, "/api/v1/plugins/approve", root_token, &agent_approve).await;
+        assert!(
+            aa_head.starts_with("HTTP/1.1 403"),
+            "expected Agent approve 403, got {aa_head}"
+        );
+
+        // 6. Valid Mobile User approval records the grant; enable activates the plugin.
+        let ok_approve = serde_json::to_string(&srx_proto::PluginApproveReq {
+            repo_root_hash_hex: repo_hash,
+            plugin_id: "acme/relay-plug".to_owned(),
+            bundle_cas_digest: cas_digest,
+            capability_set_sha256: cap_sha,
+            signer_key_pin: None,
+            approval_surface: srx_proto::SurfaceKind::Mobile,
+            approved_by: "alice".to_owned(),
+            principal_kind: "User".to_owned(),
+        })
+        .unwrap_or_else(|e| panic!("serialize ok approve: {e}"));
+        let (ap_ok_head, ap_ok_body) =
+            http_post(port, "/api/v1/plugins/approve", root_token, &ok_approve).await;
+        assert!(
+            ap_ok_head.starts_with("HTTP/1.1 200 OK"),
+            "approve head={ap_ok_head} body={ap_ok_body}"
+        );
+        let ap_ok_json: Value = serde_json::from_str(&ap_ok_body).unwrap_or_default();
+        assert_eq!(ap_ok_json["state"], "Dormant", "{ap_ok_body}");
+
+        // 7. Enable -> Disable -> Enable -> Revoke -> Enable fails closed -> Remove.
+        let action_body = r#"{"plugin_id":"acme/relay-plug"}"#;
+        let (en1_head, en1_body) =
+            http_post(port, "/api/v1/plugins/enable", root_token, action_body).await;
+        assert!(
+            en1_head.starts_with("HTTP/1.1 200 OK"),
+            "initial enable head={en1_head} body={en1_body}"
+        );
+        let en1_json: Value = serde_json::from_str(&en1_body).unwrap_or_default();
+        assert_eq!(en1_json["state"], "Active", "{en1_body}");
+
+        let (dis_head, dis_body) =
+            http_post(port, "/api/v1/plugins/disable", root_token, action_body).await;
+        assert!(
+            dis_head.starts_with("HTTP/1.1 200 OK"),
+            "disable head={dis_head} body={dis_body}"
+        );
+        let dis_json: Value = serde_json::from_str(&dis_body).unwrap_or_default();
+        assert_eq!(dis_json["state"], "Disabled", "{dis_body}");
+
+        let (en_head, en_body) =
+            http_post(port, "/api/v1/plugins/enable", root_token, action_body).await;
+        assert!(
+            en_head.starts_with("HTTP/1.1 200 OK"),
+            "enable head={en_head} body={en_body}"
+        );
+        let en_json: Value = serde_json::from_str(&en_body).unwrap_or_default();
+        assert_eq!(en_json["state"], "Active", "{en_body}");
+
+        let revoke_body = serde_json::to_string(&srx_proto::PluginRevokeReq {
+            target_kind: srx_proto::PluginRevocationTargetKind::PluginId,
+            target_value: "acme/relay-plug".to_owned(),
+            epoch: 1,
+            reason: "gateway-e2e".to_owned(),
+            tap_id: "local".to_owned(),
+            expires_ns: None,
+        })
+        .unwrap_or_else(|e| panic!("serialize revoke: {e}"));
+        let (rev_head, rev_body) =
+            http_post(port, "/api/v1/plugins/revoke", root_token, &revoke_body).await;
+        assert!(
+            rev_head.starts_with("HTTP/1.1 200 OK"),
+            "revoke head={rev_head} body={rev_body}"
+        );
+        let rev_json: Value = serde_json::from_str(&rev_body).unwrap_or_default();
+        assert_eq!(rev_json["state"], "Revoked", "{rev_body}");
+
+        let (re_en_head, _) =
+            http_post(port, "/api/v1/plugins/enable", root_token, action_body).await;
+        assert!(
+            re_en_head.starts_with("HTTP/1.1 502 Bad Gateway"),
+            "expected revoked re-enable 502, got {re_en_head}"
+        );
+
+        let (rm_head, rm_body) =
+            http_post(port, "/api/v1/plugins/remove", root_token, action_body).await;
+        assert!(
+            rm_head.starts_with("HTTP/1.1 200 OK"),
+            "remove head={rm_head} body={rm_body}"
+        );
+        let rm_json: Value = serde_json::from_str(&rm_body).unwrap_or_default();
+        assert_eq!(rm_json["state"], "Purged", "{rm_body}");
+
+        shutdown.notify_waiters();
+        let _ = tokio::time::timeout(Duration::from_secs(2), srv).await;
+        drop(_srxd);
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }

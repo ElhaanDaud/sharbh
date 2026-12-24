@@ -28,9 +28,9 @@ use srx_proto::{
     CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
     CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS,
     CMD_WORKTREE_UPDATE_CARD, DiffCommentListReq, GateListReq, McpGrantsListReq,
-    PairedDeviceRecord, PinSyncReq, PlanGetRequest, SessionReadReq, SessionReadResp,
-    SessionResizeReq, SessionWriteReq, SwarmPushEvent, TaskListReq, ThreadCheckpointListReq,
-    ThreadQueueListReq, rpc_kind,
+    PairedDeviceRecord, PinSyncReq, PlanGetRequest, PluginActionReq, PluginApproveReq,
+    SessionReadReq, SessionReadResp, SessionResizeReq, SessionWriteReq, SurfaceKind,
+    SwarmPushEvent, TaskListReq, ThreadCheckpointListReq, ThreadQueueListReq, rpc_kind,
 };
 #[cfg(unix)]
 use srx_proto::{LocalRpcClient, SocketPlane, SwarmEventSubscribeRequest};
@@ -69,6 +69,16 @@ fn sanitize_gateway_error(raw: &str) -> String {
         out.push(ch);
     }
     out
+}
+
+fn is_valid_plugin_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id.contains('/')
+        && !id.contains("..")
+        && !id
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
 }
 
 fn validate_gateway_state_dir(dir: &Path) -> Result<(), RelayError> {
@@ -734,6 +744,58 @@ async fn handle_client(
         }
     }
 
+    if req.method == "POST" && req.path == "/api/v1/plugins/approve" {
+        let approve_req: PluginApproveReq = match serde_json::from_slice(&req.body) {
+            Ok(v) => v,
+            Err(_) => {
+                let err = serde_json::json!({ "error": "invalid plugin approval payload" });
+                return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
+            }
+        };
+        if !is_valid_plugin_id(&approve_req.plugin_id) {
+            let err = serde_json::json!({ "error": "invalid plugin_id" });
+            return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
+        }
+        if approve_req.approval_surface == SurfaceKind::TvKiosk {
+            let err = serde_json::json!({ "error": "TV kiosk cannot approve plugins" });
+            return write_json(&mut stream, 403, "Forbidden", &err, origin.as_deref()).await;
+        }
+        if approve_req.principal_kind != "User" {
+            let err = serde_json::json!({ "error": "only User principals can approve plugins" });
+            return write_json(&mut stream, 403, "Forbidden", &err, origin.as_deref()).await;
+        }
+        let forward_bytes = match serde_json::to_vec(&approve_req) {
+            Ok(b) => b,
+            Err(e) => {
+                let err = serde_json::json!({ "error": sanitize_gateway_error(&e.to_string()) });
+                return write_json(
+                    &mut stream,
+                    500,
+                    "Internal Server Error",
+                    &err,
+                    origin.as_deref(),
+                )
+                .await;
+            }
+        };
+        return match daemon_rpc(
+            config.state_dir.clone(),
+            rpc_kind::PLUGIN_APPROVE,
+            forward_bytes,
+        )
+        .await
+        {
+            Ok(resp_bytes) => {
+                write_raw_json(&mut stream, 200, "OK", &resp_bytes, origin.as_deref()).await
+            }
+            Err(err) => {
+                let payload =
+                    serde_json::json!({ "error": sanitize_gateway_error(&err.to_string()) });
+                write_json(&mut stream, 502, "Bad Gateway", &payload, origin.as_deref()).await
+            }
+        };
+    }
+
     let (cmd, payload) = match route_rest(&req) {
         Some(pair) => pair,
         None => {
@@ -929,6 +991,25 @@ fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {
         ("POST", "/api/v1/mcp/grant") => Some((CMD_MCP_GRANT, req.body.clone())),
         ("POST", "/api/v1/mcp/revoke") => Some((CMD_MCP_REVOKE, req.body.clone())),
         ("POST", "/api/v1/mcp/call") => Some((CMD_MCP_CALL, req.body.clone())),
+        ("GET", "/api/v1/plugins") => Some((rpc_kind::PLUGIN_LIST, Vec::new())),
+        ("GET", "/api/v1/plugins/explain") => {
+            let plugin_id = req.query.get("id")?.clone();
+            if !is_valid_plugin_id(&plugin_id) {
+                return None;
+            }
+            let bytes = serde_json::to_vec(&PluginActionReq { plugin_id }).ok()?;
+            Some((rpc_kind::PLUGIN_EXPLAIN, bytes))
+        }
+        ("GET", "/api/v1/plugins/slots") => Some((rpc_kind::PLUGIN_UI_SLOT_LIST, Vec::new())),
+        ("POST", "/api/v1/plugins/install") => Some((rpc_kind::PLUGIN_INSTALL, req.body.clone())),
+        ("POST", "/api/v1/plugins/enable") => Some((rpc_kind::PLUGIN_ENABLE, req.body.clone())),
+        ("POST", "/api/v1/plugins/disable") => Some((rpc_kind::PLUGIN_DISABLE, req.body.clone())),
+        ("POST", "/api/v1/plugins/remove") => Some((rpc_kind::PLUGIN_REMOVE, req.body.clone())),
+        ("POST", "/api/v1/plugins/approve") => Some((rpc_kind::PLUGIN_APPROVE, req.body.clone())),
+        ("POST", "/api/v1/plugins/revoke") => Some((rpc_kind::PLUGIN_REVOKE, req.body.clone())),
+        ("POST", "/api/v1/plugins/crl-gossip") => {
+            Some((rpc_kind::PLUGIN_CRL_GOSSIP_INGEST, req.body.clone()))
+        }
         ("GET", "/api/v1/index/status") => Some((CMD_INDEX_STATUS, Vec::new())),
         ("GET", "/api/v1/verify/status") => Some((CMD_VERIFY_STATUS, Vec::new())),
         ("POST", "/api/v1/verify/self-test") => Some((CMD_VERIFY_SELF_TEST, Vec::new())),
@@ -1945,6 +2026,62 @@ mod opencode_tests {
                 mapped.map(|(c, _)| c),
                 Some(expected_cmd),
                 "{method} {path}"
+            );
+        }
+    }
+
+    #[test]
+    fn route_rest_maps_plugin_routes() {
+        let cases = [
+            ("GET", "/api/v1/plugins", rpc_kind::PLUGIN_LIST),
+            (
+                "GET",
+                "/api/v1/plugins/slots",
+                rpc_kind::PLUGIN_UI_SLOT_LIST,
+            ),
+            ("POST", "/api/v1/plugins/install", rpc_kind::PLUGIN_INSTALL),
+            ("POST", "/api/v1/plugins/enable", rpc_kind::PLUGIN_ENABLE),
+            ("POST", "/api/v1/plugins/disable", rpc_kind::PLUGIN_DISABLE),
+            ("POST", "/api/v1/plugins/remove", rpc_kind::PLUGIN_REMOVE),
+            ("POST", "/api/v1/plugins/approve", rpc_kind::PLUGIN_APPROVE),
+            ("POST", "/api/v1/plugins/revoke", rpc_kind::PLUGIN_REVOKE),
+            (
+                "POST",
+                "/api/v1/plugins/crl-gossip",
+                rpc_kind::PLUGIN_CRL_GOSSIP_INGEST,
+            ),
+        ];
+        for (method, path, expected_cmd) in cases {
+            let mapped = route_rest(&make_req(method, path, Vec::new()));
+            assert_eq!(
+                mapped.map(|(c, _)| c),
+                Some(expected_cmd),
+                "{method} {path}"
+            );
+        }
+
+        let mut explain_req = make_req("GET", "/api/v1/plugins/explain", Vec::new());
+        assert!(route_rest(&explain_req).is_none());
+
+        explain_req
+            .query
+            .insert("id".to_owned(), "acme/lint".to_owned());
+        let explain_mapped = route_rest(&explain_req);
+        assert_eq!(
+            explain_mapped.as_ref().map(|(c, _)| *c),
+            Some(rpc_kind::PLUGIN_EXPLAIN)
+        );
+        if let Some((_, body)) = explain_mapped {
+            let parsed: Result<PluginActionReq, _> = serde_json::from_slice(&body);
+            assert!(parsed.is_ok_and(|p| p.plugin_id == "acme/lint"));
+        }
+
+        for bad_id in ["no-slash", "acme/../evil", "acme/\u{202E}lint", ""] {
+            let mut bad_req = make_req("GET", "/api/v1/plugins/explain", Vec::new());
+            bad_req.query.insert("id".to_owned(), bad_id.to_owned());
+            assert!(
+                route_rest(&bad_req).is_none(),
+                "expected rejection for plugin id {bad_id:?}"
             );
         }
     }
