@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Proposed
+* **Status:** Accepted
 * **Date:** `2026-12-24`
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Containment Proof](./proof.md) | [Architecture Design](./architecture.md) | [Venture Readiness](./venture.md) | [Platforms Design](./platforms.md) | [Portal Design](./portal.md) | [Sovereignty Design](./sovereignty.md) | [ADR-0019: Licensing](../adr/0019-licensing.md) | [Verification Spec](../specs/verify.md) | [ADEMark Dossier](../dossiers/ademark/README.md) | [ADE-bench Dossier](../dossiers/ade-bench/README.md) | [adebench Dossier](../dossiers/adebench-memory/README.md)
@@ -86,10 +86,10 @@ Four verified defects affect comparative ADE evaluation and Sharbh's current ben
 
 ## 6. Open Questions
 
-* **`OQ-B1` (Benchmark Coined Brand Mark — Owner: Founder, Gate: Pre-Phase 1A):** Choose one single-word ASCII name clear across GitHub, `crates.io`, Zenodo, and DNS. Exclude `ADEMark`, `ADE-bench`, `adebench`, `SRX`, banned Trinity prefixes, Hindu deity marks, and `PUBLIC_JARGON`.
-* **`OQ-B2` (Phase 1A Baseline Cohort — Owner: Founder, Gate: Pre-Phase 1A):** Pin 4–6 external ADEs across `HeadlessCli` and `DesktopGui` profiles for the initial Track B baseline release.
-* **`OQ-B3` (Phase 1B/2 Co-Authors and Compute — Owner: Founder, Gate: Pre-Phase 1B):** Confirm external academic co-authors and external compute funding before activating Tracks A, C, D, or Tier 3 private holdouts. Note that the `<$3,000` cash ceiling in [Venture Readiness](./venture.md) funds `M4` Track B hardware, not paid LLM benchmark sweeps.
-* **`OQ-B4` (Sequential ADR Slot — Owner: Founder, Gate: Stage A):** Confirm `adr/0023-benchmarks.md` as the next contiguous ADR slot after `adr/0022-mesh.md`.
+* **`OQ-B1` (Closed — Benchmark Coined Brand Mark):** Selected `cagebench` (`https://github.com/SharbhDev/cagebench`, CLI binary `cagebench`, schema `cagebench.receipt/v1`, unmounted outside `SharbhDev/sharbh`). Governance transfers to an independent neutral GitHub organization when two or more external co-authors join under `OQ-B3`.
+* **`OQ-B2` (Closed — Phase 1A Baseline Cohort):** Selected the 5-tool cohort: `Claude Code`, `Codex CLI`, and `OpenCode` (`HeadlessCli`) plus `Cursor` and `Zed` (`DesktopGui`), with `Sharbh` marked `Unmeasured`.
+* **`OQ-B3` (Phase 1B/2 Co-Authors and Compute — Owner: Founder, Gate: Pre-Phase 1B):** Confirm external academic co-authors, neutral-org governance transfer, and external compute funding before activating Tracks A, C, D, or Tier 3 private holdouts. Note that the `<$3,000` cash ceiling in [Venture Readiness](./venture.md) funds `M4` Track B hardware, not paid LLM benchmark sweeps.
+* **`OQ-B4` (Closed — Sequential ADR Slot):** Shipped [ADR-0023: Benchmarks](../adr/0023-benchmarks.md) (`Accepted`) in Phase 0 (`cfd62f9f`).
 
 ---
 
@@ -351,9 +351,9 @@ This section separates the **executable Phase 0 plan inside `SharbhDev/sharbh`**
 2. **`adr/0023-benchmarks.md` (Create) and `adr/README.md` (Modify)**
    * **Type / Scope:** Architecture Decision Record (`OQ-B4`) and ADR index.
    * **Proposed Changes:** Record the unmounted `<org>/<mark>` boundary, sole `Apache-2.0` + `CC-BY-4.0` split, plain citation tiers, `EvidenceTier::DynamicTest` rule, zero-crypto `srx-site` boundary, and `## Research Evidence Base`. Run `cargo xtask docs sync`. Update `adr/README.md` header counts (line 6), `## Decision Summary`, `## Trade-offs and Future Enhancements Matrix`, and the Mermaid dependency map (`ADR23`).
-3. **`.srx/ste-glossary.toml` (Modify — Optional for `srx-lint`)**
+3. **`.srx/ste-glossary.toml` (Modify — Landed)**
    * **Type / Scope:** ASD-STE100 technical glossary (checked by `srx-lint`, not `srx-docgen` on `design/benchmarks.md`).
-   * **Proposed Changes:** Add `CapabilityProfile` and `TrackStatus` now. Defer the coined brand mark until `OQ-B1` resolves.
+   * **Status:** Added `CapabilityProfile`, `TrackStatus`, and `cagebench`.
 
 #### Stage B: Phase 0 CI Unclamping, `EvidenceTier::DynamicTest`, and Tri-State Hooks
 
@@ -374,7 +374,7 @@ This section separates the **executable Phase 0 plan inside `SharbhDev/sharbh`**
 
 Do not execute these milestones inside `SharbhDev/sharbh`. Author a dedicated implementation spec inside `<org>/<mark>` once `OQ-B1` and `OQ-B2` close:
 
-* **Phase 1A (`<org>/<mark>`, 1–2 weeks):** Create root governance files (`LICENSE-CODE` `Apache-2.0`, `LICENSE-DATA` `CC-BY-4.0`, `DISCLOSURE.md`, `CITATION_POLICY.md`, `DCO`, `NOTICE`), one single-crate binary (`<mark>`), Tier B1 zero-LLM probes, Tier B2 ~150-line localhost OpenAI-compatible stub, `mock` `two-halves` liveness self-tests, `adapters/` for the `OQ-B2` cohort, `disputes/` (`<= 2 KiB` plain text), and static binary + OCI releases.
+* **Phase 1A (`SharbhDev/cagebench`, Bootstrapped — `ac4243fa`):** Standalone unmounted pure-Rust repo (`LICENSE-CODE` `Apache-2.0`, `LICENSE-DATA` `CC-BY-4.0`, `DISCLOSURE.md`, `CITATION_POLICY.md`, `DCO`, `NOTICE`), single-crate binary `cagebench`, Tier B1 zero-LLM probes, Tier B2 localhost OpenAI-compatible stub, `mock` `two-halves` liveness self-tests, 5-tool cohort (`Claude Code`, `Codex CLI`, `OpenCode`, `Cursor`, `Zed`) plus `Sharbh` (`Unmeasured`), `disputes/` validator (`<= 2 KiB` plain text), `Containerfile`, and GitHub Actions CI. Governance transfers to an independent neutral org under `OQ-B3`.
 * **Phase 1B / Phase 2 (Gated on `0C` + `OQ-B3` co-authors and compute):** Activate Tracks A, C, and D only if external co-authors join. Publish arXiv preprint (`Zenodo DOI`), Croissant JSON-LD, Datasheet, and `BetterBench`/`ABC` audit. In Phase 2, add out-of-process `<mark>.receipt/v1` verification in `.github/workflows/website.yml` and an optional `--external-bench-receipt` input in `crates/srx-site` (matching `--attack-proof`).
 
 ### Verification Plan (Phase 0 Inside `SharbhDev/sharbh`)
