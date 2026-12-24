@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t4">
+  <title id="t4">Deterministic verification and isolated holdout suite</title>
+  <rect width="1280" height="720" rx="20" fill="#FFFFFF"/>
+  <rect x="70" y="106" width="468" height="508" rx="16" fill="#EEF2F6" stroke="#94A3B8" stroke-width="2.5"/>
+  <text x="304" y="170" text-anchor="middle" fill="#334155" font-family="ui-monospace, monospace" font-size="19" font-weight="700">AGENT WORKSPACE</text>
+  <rect x="116" y="216" width="376" height="114" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="304" y="266" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="23" font-weight="700">Proposed Edits</text>
+  <text x="304" y="302" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="15">Untrusted diff output</text>
+  <rect x="116" y="368" width="376" height="114" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="304" y="418" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="23" font-weight="700">Atomic Checkpoint</text>
+  <text x="304" y="454" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="15">Files + state roll back together</text>
+  <text x="304" y="556" text-anchor="middle" fill="#B91C1C" font-family="ui-monospace, monospace" font-size="15">No write access to holdout tests</text>
+  <line x1="582" y1="106" x2="582" y2="614" stroke="#C2410C" stroke-width="3" stroke-dasharray="10 8"/>
+  <rect x="546" y="338" width="72" height="44" rx="8" fill="#FFF7ED" stroke="#C2410C" stroke-width="2"/>
+  <text x="582" y="366" text-anchor="middle" fill="#C2410C" font-family="ui-monospace, monospace" font-size="14" font-weight="700">WALL</text>
+  <rect x="626" y="106" width="584" height="508" rx="16" fill="#F6F8FA" stroke="#15803D" stroke-width="3"/>
+  <text x="918" y="170" text-anchor="middle" fill="#15803D" font-family="ui-monospace, monospace" font-size="19" font-weight="700">ISOLATED VERIFICATION</text>
+  <rect x="676" y="216" width="484" height="104" rx="12" fill="#EEF2F6" stroke="#15803D" stroke-width="2"/>
+  <text x="918" y="264" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="22" font-weight="700">Compilers + Static Checks + Tests</text>
+  <text x="918" y="296" text-anchor="middle" fill="#15803D" font-family="ui-monospace, monospace" font-size="14">Deterministic pass / fail gate</text>
+  <rect x="676" y="346" width="484" height="104" rx="12" fill="#EEF2F6" stroke="#0369A1" stroke-width="2"/>
+  <text x="918" y="394" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="22" font-weight="700">Blind Holdout Acceptance Suite</text>
+  <text x="918" y="426" text-anchor="middle" fill="#0369A1" font-family="ui-monospace, monospace" font-size="14">Blocks reward hacking and fake passes</text>
+  <rect x="676" y="476" width="484" height="104" rx="12" fill="#EEF2F6" stroke="#B45309" stroke-width="2"/>
+  <text x="918" y="524" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="22" font-weight="700">Hash-Chained Local Audit Ledger</text>
+  <text x="918" y="556" text-anchor="middle" fill="#B45309" font-family="ui-monospace, monospace" font-size="14">Compliance export without cloud custody</text>
+</svg>

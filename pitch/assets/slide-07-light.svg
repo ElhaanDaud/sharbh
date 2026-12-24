@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t7">
+  <title id="t7">Apache-2.0 core and self-hosted enterprise boundary</title>
+  <rect width="1280" height="720" rx="20" fill="#FFFFFF"/>
+  <rect x="76" y="76" width="540" height="568" rx="18" fill="#EEF2F6" stroke="#15803D" stroke-width="3"/>
+  <rect x="122" y="114" width="448" height="44" rx="10" fill="#F0FDF4" stroke="#15803D" stroke-width="1.5"/>
+  <text x="346" y="143" text-anchor="middle" fill="#15803D" font-family="ui-monospace, monospace" font-size="20" font-weight="700">APACHE-2.0 CORE ($0)</text>
+  <text x="126" y="226" fill="#0F172A" font-family="system-ui, sans-serif" font-size="24" font-weight="700">Local runtime and UI surfaces</text>
+  <text x="126" y="294" fill="#334155" font-family="system-ui, sans-serif" font-size="21">Zero user accounts or license checks</text>
+  <text x="126" y="362" fill="#334155" font-family="system-ui, sans-serif" font-size="21">Zero default telemetry or callbacks</text>
+  <text x="126" y="430" fill="#334155" font-family="system-ui, sans-serif" font-size="21">Bring-your-own-key or local weights</text>
+  <rect x="122" y="492" width="448" height="86" rx="12" fill="#F6F8FA" stroke="#15803D" stroke-width="1.5"/>
+  <text x="346" y="532" text-anchor="middle" fill="#15803D" font-family="ui-monospace, monospace" font-size="19" font-weight="700">ZERO TOKEN MARKUP</text>
+  <text x="346" y="560" text-anchor="middle" fill="#475569" font-family="system-ui, sans-serif" font-size="16">Free forever for individual engineers</text>
+  <rect x="664" y="76" width="540" height="568" rx="18" fill="#EEF2F6" stroke="#C2410C" stroke-width="3"/>
+  <rect x="710" y="114" width="448" height="44" rx="10" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.5"/>
+  <text x="934" y="143" text-anchor="middle" fill="#C2410C" font-family="ui-monospace, monospace" font-size="20" font-weight="700">ENTERPRISE VPC (TARGET)</text>
+  <text x="714" y="226" fill="#0F172A" font-family="system-ui, sans-serif" font-size="24" font-weight="700">Self-hosted offline bundles</text>
+  <text x="714" y="294" fill="#334155" font-family="system-ui, sans-serif" font-size="21">Notarized signed releases + SBOM</text>
+  <text x="714" y="362" fill="#334155" font-family="system-ui, sans-serif" font-size="21">Reachability-triaged advisory feeds</text>
+  <text x="714" y="430" fill="#334155" font-family="system-ui, sans-serif" font-size="21">SLAs, indemnity, and escrow terms</text>
+  <rect x="710" y="492" width="448" height="86" rx="12" fill="#F6F8FA" stroke="#C2410C" stroke-width="1.5"/>
+  <text x="934" y="532" text-anchor="middle" fill="#C2410C" font-family="ui-monospace, monospace" font-size="19" font-weight="700">ZERO SOURCE EGRESS</text>
+  <text x="934" y="560" text-anchor="middle" fill="#475569" font-family="system-ui, sans-serif" font-size="16">Runs fully inside customer infrastructure</text>
+</svg>

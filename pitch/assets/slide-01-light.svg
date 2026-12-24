@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t1">
+  <title id="t1">Sharbh local-first Rust workspace</title>
+  <rect width="1280" height="720" rx="20" fill="#FFFFFF"/>
+  <rect x="44" y="44" width="1192" height="632" rx="18" fill="#EEF2F6" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="100" y="96" width="1080" height="528" rx="16" fill="#F6F8FA" stroke="#C2410C" stroke-width="3"/>
+  <rect x="136" y="132" width="446" height="38" rx="8" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.5"/>
+  <text x="156" y="157" fill="#C2410C" font-family="ui-monospace, Menlo, monospace" font-size="16" font-weight="700">SHARBH · PURE-RUST HOST RUNTIME</text>
+  <text x="1144" y="157" text-anchor="end" fill="#15803D" font-family="ui-monospace, monospace" font-size="15" font-weight="700">LOCAL-FIRST · ZERO CUSTODY</text>
+  <rect x="136" y="206" width="312" height="214" rx="14" fill="#FFFFFF" stroke="#0369A1" stroke-width="2"/>
+  <rect x="158" y="226" width="90" height="26" rx="6" fill="#F0F9FF" stroke="#0369A1" stroke-width="1"/>
+  <text x="203" y="244" text-anchor="middle" fill="#0369A1" font-family="ui-monospace, monospace" font-size="12" font-weight="700">SURFACE</text>
+  <text x="292" y="300" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="30" font-weight="700">Terminal</text>
+  <text x="292" y="344" text-anchor="middle" fill="#334155" font-family="ui-monospace, monospace" font-size="17">Persistent PTY Mux</text>
+  <text x="292" y="382" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="15">Zero ambient API keys</text>
+  <rect x="484" y="206" width="312" height="214" rx="14" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
+  <rect x="506" y="226" width="90" height="26" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
+  <text x="551" y="244" text-anchor="middle" fill="#334155" font-family="ui-monospace, monospace" font-size="12" font-weight="700">SURFACE</text>
+  <text x="640" y="300" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="30" font-weight="700">Editor</text>
+  <text x="640" y="344" text-anchor="middle" fill="#334155" font-family="ui-monospace, monospace" font-size="17">Native Rust TUI / GUI</text>
+  <text x="640" y="382" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="15">Zero Electron overhead</text>
+  <rect x="832" y="206" width="312" height="214" rx="14" fill="#FFFFFF" stroke="#15803D" stroke-width="2"/>
+  <rect x="854" y="226" width="110" height="26" rx="6" fill="#F0FDF4" stroke="#15803D" stroke-width="1"/>
+  <text x="909" y="244" text-anchor="middle" fill="#15803D" font-family="ui-monospace, monospace" font-size="12" font-weight="700">ISOLATION</text>
+  <text x="988" y="300" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="30" font-weight="700">Sandbox</text>
+  <text x="988" y="344" text-anchor="middle" fill="#15803D" font-family="ui-monospace, monospace" font-size="17">Fail-Closed Gate</text>
+  <text x="988" y="382" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="15">Landlock + Seatbelt</text>
+  <rect x="136" y="458" width="1008" height="126" rx="14" fill="#EEF2F6" stroke="#0369A1" stroke-width="2"/>
+  <text x="640" y="508" text-anchor="middle" fill="#0F172A" font-family="ui-monospace, monospace" font-size="22" font-weight="700">Apache-2.0 Core · Zero Accounts · Zero Default Telemetry</text>
+  <text x="640" y="550" text-anchor="middle" fill="#475569" font-family="system-ui, sans-serif" font-size="18">Source code, prompts, and credentials stay on your own hardware.</text>
+</svg>

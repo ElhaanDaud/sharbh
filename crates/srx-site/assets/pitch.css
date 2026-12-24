@@ -162,11 +162,44 @@
 }
 
 .pitch-visual {
+  display: block;
   width: 100%;
   height: auto;
   border-radius: 10px;
   border: 1px solid var(--srx-border, #64748B);
-  background: #070A0F;
+  background: var(--srx-band, #070A0F);
+}
+
+img.pitch-visual.svg-light {
+  display: none;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:has(#theme-auto:checked) img.pitch-visual.svg-dark,
+  :root:not(:has(.theme-radio)) img.pitch-visual.svg-dark {
+    display: none;
+  }
+
+  :root:has(#theme-auto:checked) img.pitch-visual.svg-light,
+  :root:not(:has(.theme-radio)) img.pitch-visual.svg-light {
+    display: block;
+  }
+}
+
+:root:has(#theme-light:checked) img.pitch-visual.svg-dark {
+  display: none;
+}
+
+:root:has(#theme-light:checked) img.pitch-visual.svg-light {
+  display: block;
+}
+
+:root:has(#theme-obsidian:checked) img.pitch-visual.svg-dark {
+  display: block;
+}
+
+:root:has(#theme-obsidian:checked) img.pitch-visual.svg-light {
+  display: none;
 }
 
 .pitch-bullets {

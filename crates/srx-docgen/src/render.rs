@@ -378,7 +378,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             let mut gallery = String::new();
             for i in 1..=10 {
                 gallery.push_str(&format!(
-                    "<p align=\"center\"><img alt=\"Slide {i:02} of 10\" src=\"./pitch/assets/slide-{i:02}.svg\" width=\"720\" /></p>\n"
+                    "<p align=\"center\"><picture><source media=\"(prefers-color-scheme: light)\" srcset=\"./pitch/assets/slide-{i:02}-light.svg\" /><img alt=\"Slide {i:02} of 10\" src=\"./pitch/assets/slide-{i:02}.svg\" width=\"720\" /></picture></p>\n"
                 ));
             }
             let media_block = match rel

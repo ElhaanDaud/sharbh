@@ -4693,6 +4693,23 @@ fn render_investors_page(
             .strip_prefix("assets/")
             .unwrap_or(&slide.hero_visual);
         let visual_src = resolver.asset(visual_rel);
+        let visual_img_html = if let Some(stem) = visual_rel.strip_suffix(".svg") {
+            let light_src = resolver.asset(&format!("{stem}-light.svg"));
+            format!(
+                "<img class=\"pitch-visual svg-dark\" src=\"{}\" width=\"1280\" height=\"720\" alt=\"{}\" loading=\"lazy\">\n\
+<img class=\"pitch-visual svg-light\" src=\"{}\" width=\"1280\" height=\"720\" alt=\"{}\" loading=\"lazy\">",
+                html_escape(&visual_src),
+                html_escape(&slide.hero_alt),
+                html_escape(&light_src),
+                html_escape(&slide.hero_alt),
+            )
+        } else {
+            format!(
+                "<img class=\"pitch-visual\" src=\"{}\" width=\"1280\" height=\"720\" alt=\"{}\" loading=\"lazy\">",
+                html_escape(&visual_src),
+                html_escape(&slide.hero_alt),
+            )
+        };
         let tier_label = format_epistemic_label(&slide.epistemic_tier);
         out.push_str(&format!(
             "<section id=\"{}\" class=\"pitch-slide pitch-layout-{}\">\n\
@@ -4700,7 +4717,7 @@ fn render_investors_page(
 <div class=\"pitch-slide-meta\"><span>Slide {:02} / {:02}</span></div>\n\
 <h2>{}</h2>\n\
 <p class=\"pitch-lead\">{}</p>\n\
-<img class=\"pitch-visual\" src=\"{}\" width=\"1280\" height=\"720\" alt=\"{}\" loading=\"lazy\">\n\
+{visual_img_html}\n\
 <ul class=\"pitch-bullets\">",
             html_escape(&slide.id),
             html_escape(&slide.layout),
@@ -4708,8 +4725,6 @@ fn render_investors_page(
             total,
             html_escape(&slide.title),
             html_escape(&slide.lead),
-            html_escape(&visual_src),
-            html_escape(&slide.hero_alt),
         ));
         for b in &slide.bullets {
             out.push_str(&format!("<li>{}</li>", html_escape(b)));

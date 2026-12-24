@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t2">
+  <title id="t2">Four failure modes in fragmented agent tools</title>
+  <rect width="1280" height="720" rx="20" fill="#FFFFFF"/>
+  <rect x="76" y="66" width="542" height="270" rx="16" fill="#EEF2F6" stroke="#B91C1C" stroke-width="2.5"/>
+  <rect x="112" y="100" width="214" height="32" rx="6" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1"/>
+  <text x="219" y="122" text-anchor="middle" fill="#B91C1C" font-family="ui-monospace, monospace" font-size="15" font-weight="700">01 · SECRET LEAKS</text>
+  <text x="112" y="190" fill="#0F172A" font-family="system-ui, sans-serif" font-size="29" font-weight="700">Ambient Keys in Env</text>
+  <text x="112" y="238" fill="#334155" font-family="system-ui, sans-serif" font-size="19">Raw API tokens enter every child shell</text>
+  <text x="112" y="270" fill="#475569" font-family="system-ui, sans-serif" font-size="18">and third-party tool subprocess.</text>
+  <rect x="662" y="66" width="542" height="270" rx="16" fill="#EEF2F6" stroke="#B45309" stroke-width="2.5"/>
+  <rect x="698" y="100" width="214" height="32" rx="6" fill="#FFFBEB" stroke="#B45309" stroke-width="1"/>
+  <text x="805" y="122" text-anchor="middle" fill="#B45309" font-family="ui-monospace, monospace" font-size="15" font-weight="700">02 · MEMORY BLOAT</text>
+  <text x="698" y="190" fill="#0F172A" font-family="system-ui, sans-serif" font-size="29" font-weight="700">Browser Stack Overhead</text>
+  <text x="698" y="238" fill="#334155" font-family="system-ui, sans-serif" font-size="19">Electron editors burn hundreds of MB</text>
+  <text x="698" y="270" fill="#475569" font-family="system-ui, sans-serif" font-size="18">even when zero agents are active.</text>
+  <rect x="76" y="384" width="542" height="270" rx="16" fill="#EEF2F6" stroke="#0369A1" stroke-width="2.5"/>
+  <rect x="112" y="418" width="214" height="32" rx="6" fill="#F0F9FF" stroke="#0369A1" stroke-width="1"/>
+  <text x="219" y="440" text-anchor="middle" fill="#0369A1" font-family="ui-monospace, monospace" font-size="15" font-weight="700">03 · WEAK POLICY</text>
+  <text x="112" y="508" fill="#0F172A" font-family="system-ui, sans-serif" font-size="29" font-weight="700">Prompt-Only Guardrails</text>
+  <text x="112" y="556" fill="#334155" font-family="system-ui, sans-serif" font-size="19">Untrusted repository files and hooks</text>
+  <text x="112" y="588" fill="#475569" font-family="system-ui, sans-serif" font-size="18">bypass soft natural-language rules.</text>
+  <rect x="662" y="384" width="542" height="270" rx="16" fill="#EEF2F6" stroke="#C2410C" stroke-width="2.5"/>
+  <rect x="698" y="418" width="214" height="32" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1"/>
+  <text x="805" y="440" text-anchor="middle" fill="#C2410C" font-family="ui-monospace, monospace" font-size="15" font-weight="700">04 · AUDIT GAPS</text>
+  <text x="698" y="508" fill="#0F172A" font-family="system-ui, sans-serif" font-size="29" font-weight="700">No Verifiable Ledger</text>
+  <text x="698" y="556" fill="#334155" font-family="system-ui, sans-serif" font-size="19">Regulated teams lack signed binaries</text>
+  <text x="698" y="588" fill="#475569" font-family="system-ui, sans-serif" font-size="18">and tamper-evident execution logs.</text>
+</svg>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="t3">
+  <title id="t3">Single-hop Cedar policy gate and host credential proxy</title>
+  <rect width="1280" height="720" rx="20" fill="#FFFFFF"/>
+  <rect x="60" y="92" width="1160" height="536" rx="18" fill="#F6F8FA" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="100" y="140" fill="#475569" font-family="ui-monospace, monospace" font-size="16" font-weight="700">ZERO-KEY AGENT EXECUTION PATH · SINGLE LOCAL HOP</text>
+  <rect x="96" y="242" width="232" height="236" rx="14" fill="#EEF2F6" stroke="#94A3B8" stroke-width="2"/>
+  <rect x="128" y="266" width="168" height="28" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
+  <text x="212" y="285" text-anchor="middle" fill="#334155" font-family="ui-monospace, monospace" font-size="12" font-weight="700">UNTRUSTED ZONE</text>
+  <text x="212" y="346" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="25" font-weight="700">Code Agent</text>
+  <text x="212" y="388" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="15">Landlock / Seatbelt</text>
+  <text x="212" y="420" text-anchor="middle" fill="#B91C1C" font-family="ui-monospace, monospace" font-size="15">Zero raw API keys</text>
+  <line x1="328" y1="360" x2="394" y2="360" stroke="#0369A1" stroke-width="4"/>
+  <polygon points="394,350 416,360 394,370" fill="#0369A1"/>
+  <rect x="420" y="200" width="276" height="320" rx="16" fill="#FFFFFF" stroke="#C2410C" stroke-width="3"/>
+  <rect x="466" y="226" width="184" height="30" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1"/>
+  <text x="558" y="246" text-anchor="middle" fill="#C2410C" font-family="ui-monospace, monospace" font-size="13" font-weight="700">SINGLE HOP GATE</text>
+  <text x="558" y="316" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="28" font-weight="700">Cedar Policy</text>
+  <text x="558" y="362" text-anchor="middle" fill="#334155" font-family="ui-monospace, monospace" font-size="16">Fail-closed rules</text>
+  <text x="558" y="396" text-anchor="middle" fill="#334155" font-family="ui-monospace, monospace" font-size="16">Tighten-only org cap</text>
+  <text x="558" y="438" text-anchor="middle" fill="#B45309" font-family="ui-monospace, monospace" font-size="15">Tamper-evident log</text>
+  <line x1="696" y1="360" x2="762" y2="360" stroke="#15803D" stroke-width="4"/>
+  <polygon points="762,350 784,360 762,370" fill="#15803D"/>
+  <rect x="788" y="242" width="224" height="236" rx="14" fill="#EEF2F6" stroke="#15803D" stroke-width="2"/>
+  <rect x="820" y="266" width="160" height="28" rx="6" fill="#F0FDF4" stroke="#15803D" stroke-width="1"/>
+  <text x="900" y="285" text-anchor="middle" fill="#15803D" font-family="ui-monospace, monospace" font-size="12" font-weight="700">HOST PROCESS</text>
+  <text x="900" y="346" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="25" font-weight="700">Host Proxy</text>
+  <text x="900" y="388" text-anchor="middle" fill="#15803D" font-family="ui-monospace, monospace" font-size="15">Scoped auth inject</text>
+  <text x="900" y="420" text-anchor="middle" fill="#475569" font-family="ui-monospace, monospace" font-size="15">Keychain backed</text>
+  <line x1="1012" y1="360" x2="1062" y2="360" stroke="#CBD5E1" stroke-width="3" stroke-dasharray="8 6"/>
+  <rect x="1066" y="274" width="120" height="172" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="1126" y="342" text-anchor="middle" fill="#334155" font-family="ui-monospace, monospace" font-size="15" font-weight="700">Pinned</text>
+  <text x="1126" y="368" text-anchor="middle" fill="#334155" font-family="ui-monospace, monospace" font-size="15" font-weight="700">API or</text>
+  <text x="1126" y="394" text-anchor="middle" fill="#15803D" font-family="ui-monospace, monospace" font-size="15" font-weight="700">Air-Gap</text>
+  <text x="640" y="576" text-anchor="middle" fill="#475569" font-family="system-ui, sans-serif" font-size="17">Untrusted repo configs can narrow policy only — never widen permissions.</text>
+</svg>
