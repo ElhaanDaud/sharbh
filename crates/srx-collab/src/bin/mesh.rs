@@ -9,9 +9,9 @@
 
 use iroh::{RelayMap, RelayUrl};
 use srx_collab::compute::{
-    DaemonBridgeMeshFrameHandler, DefaultMeshFrameHandler, DefaultTensorFrameHandler,
-    MAX_ALLOWED_MESH_PEERS, MESH_HEARTBEAT_INTERVAL_MS, MESH_HEARTBEAT_TTL_MS, MeshFrameHandler,
-    MeshLeaseTracker, MeshProtocolHandler, RelayUsageLedger, TensorProtocolHandler,
+    DaemonBridgeMeshFrameHandler, DefaultMeshFrameHandler, MAX_ALLOWED_MESH_PEERS,
+    MESH_HEARTBEAT_INTERVAL_MS, MESH_HEARTBEAT_TTL_MS, MeshFrameHandler, MeshLeaseTracker,
+    MeshProtocolHandler, PipelineTensorFrameHandler, RelayUsageLedger, TensorProtocolHandler,
     current_unix_ms, parse_ed25519_hex,
 };
 use srx_collab::iroh::{IrohBlobNode, relay_mode_for_egress};
@@ -369,7 +369,7 @@ async fn main() -> ExitCode {
     let node = if cli.enable_tensor {
         let tensor_handler = TensorProtocolHandler::new(
             cli.allowed_peers.clone(),
-            Arc::new(DefaultTensorFrameHandler),
+            Arc::new(PipelineTensorFrameHandler),
         );
         match IrohBlobNode::start_with_mesh_and_tensor(
             &cli.store_dir,

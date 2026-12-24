@@ -1106,7 +1106,26 @@ fn page_shell_with_posture(
     proximity: &ProximitySurfaceView,
     body: &str,
 ) -> String {
-    let posture_badges = render_posture_badges_html(egress, airgap, proximity);
+    page_shell_with_mesh_posture(
+        title,
+        egress,
+        airgap,
+        proximity,
+        &MeshBannerState::disabled(),
+        body,
+    )
+}
+
+fn page_shell_with_mesh_posture(
+    title: &str,
+    egress: EgressTier,
+    airgap: &AirgapSurfaceView,
+    proximity: &ProximitySurfaceView,
+    mesh: &MeshBannerState,
+    body: &str,
+) -> String {
+    let mut posture_badges = render_posture_badges_html(egress, airgap, proximity);
+    posture_badges.push_str(&render_mesh_status_badge_html(egress, mesh));
     let fams = family_radios();
     let brand_icon = render_icon_use("sharbh-mark", OpticalSize::Size16, "");
     let market_icon = render_icon_use("layers", OpticalSize::Size16, "");
@@ -2752,6 +2771,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 </dl>\
 </div>\n\
 {proximity_disclosure_html}\
+{mesh_status_html}\
 <div class=\"card-spacer\"><section class=\"card ide-workbench-card\" aria-label=\"Native IDE Workbench\">\
 <h3>IDE Workbench &amp; Trust Posture</h3>\
 <p class=\"muted\">Breadcrumbs: <code>{ws_label_esc}</code> &rsaquo; <code>{dir_esc}</code></p>\
@@ -2787,12 +2807,14 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
             &view.daemon.airgap_view,
             &view.daemon.proximity_view,
         ),
+        mesh_status_html = render_mesh_status_card_html(view.egress, &view.daemon.mesh_banner),
     );
-    page_shell_with_posture(
+    page_shell_with_mesh_posture(
         "Workspace",
         view.egress,
         &view.daemon.airgap_view,
         &view.daemon.proximity_view,
+        &view.daemon.mesh_banner,
         &body,
     )
 }
@@ -2985,11 +3007,15 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <div class=\"tv-card-row\"><span>Active Tile</span><span class=\"tv-key\">Tile {active_tile}</span></div>",
         safe_rect.width, safe_rect.height,
     );
-    let posture_badges = render_posture_badges_html(
+    let mut posture_badges = render_posture_badges_html(
         view.egress,
         &view.daemon.airgap_view,
         &view.daemon.proximity_view,
     );
+    posture_badges.push_str(&render_mesh_status_badge_html(
+        view.egress,
+        &view.daemon.mesh_banner,
+    ));
     let fams = family_radios();
     format!(
         "<!doctype html>\n\
@@ -5185,6 +5211,42 @@ diff --git a/policies/auth.cedar b/policies/auth.cedar
         assert!(card.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(!card.contains("<script"));
         assert!(!card.contains("<form"));
+
+        let board = WorkspacePlanBoard::default();
+        let daemon = DaemonSnapshot {
+            connected: true,
+            mesh_banner: banner,
+            ..DaemonSnapshot::default()
+        };
+        let tv_lan = render_tv_wallboard(&TvWallboardView {
+            egress: EgressTier::LanVpnMesh,
+            workspace_label: "sharbh",
+            active_sessions: 1,
+            plan_board: &board,
+            daemon: &daemon,
+            disconnected_secs: 0,
+            refresh_secs: None,
+            focus_tile: 1,
+            oled_minute_tick: 0,
+        });
+        assert!(tv_lan.contains("MESH:1P"));
+        assert!(!tv_lan.contains("<form"));
+        assert!(!tv_lan.contains("<script"));
+
+        let tv_airgap = render_tv_wallboard(&TvWallboardView {
+            egress: EgressTier::AirgapLocal,
+            workspace_label: "sharbh",
+            active_sessions: 1,
+            plan_board: &board,
+            daemon: &daemon,
+            disconnected_secs: 0,
+            refresh_secs: None,
+            focus_tile: 1,
+            oled_minute_tick: 0,
+        });
+        assert!(!tv_airgap.contains("MESH:"));
+        assert!(!tv_airgap.contains("<form"));
+        assert!(!tv_airgap.contains("<script"));
     }
 
     #[test]

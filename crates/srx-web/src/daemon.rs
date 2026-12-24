@@ -1379,6 +1379,17 @@ mod unix {
                 Err(_) => srx_kit::ProximitySurfaceView::disabled(),
             }
         };
+        let mesh_banner = if effective_egress == srx_proto::EgressTier::AirgapLocal {
+            super::MeshBannerState::for_airgap_override()
+        } else {
+            match (
+                call_json::<serde_json::Value>(&mut client, rpc_kind::CMD_MESH_STATUS, &[]),
+                call_json::<serde_json::Value>(&mut client, rpc_kind::CMD_MESH_LIST_PEERS, &[]),
+            ) {
+                (Ok(status), Ok(peers_val)) => parse_mesh_banner_from_json(&status, &peers_val),
+                _ => super::MeshBannerState::disabled(),
+            }
+        };
         DaemonSnapshot {
             connected: true,
             status_message: "Connected to srxd (client.sock)".to_owned(),
@@ -1420,7 +1431,7 @@ mod unix {
             auth_accounts,
             airgap_view,
             proximity_view,
-            mesh_banner: super::MeshBannerState::disabled(),
+            mesh_banner,
         }
     }
 
@@ -1621,13 +1632,10 @@ mod unix {
         call_json(&mut client, CMD_APPROVAL_DECIDE, &body)
     }
 
-    pub fn query_mesh_banner(state_dir: &Path) -> Result<super::MeshBannerState, WebError> {
-        let mut client = connect(state_dir)?;
-        let status: serde_json::Value = call_json(&mut client, rpc_kind::CMD_MESH_STATUS, &[])?;
-        let mut peers_client = connect(state_dir)?;
-        let peers_val: serde_json::Value =
-            call_json(&mut peers_client, rpc_kind::CMD_MESH_LIST_PEERS, &[])?;
-
+    fn parse_mesh_banner_from_json(
+        status: &serde_json::Value,
+        peers_val: &serde_json::Value,
+    ) -> super::MeshBannerState {
         let enabled = status
             .get("enabled")
             .and_then(serde_json::Value::as_bool)
@@ -1669,12 +1677,21 @@ mod unix {
                 });
             }
         }
-        Ok(super::MeshBannerState {
+        super::MeshBannerState {
             enabled,
             paused_until_ns,
             hold_reason,
             peers,
-        })
+        }
+    }
+
+    pub fn query_mesh_banner(state_dir: &Path) -> Result<super::MeshBannerState, WebError> {
+        let mut client = connect(state_dir)?;
+        let status: serde_json::Value = call_json(&mut client, rpc_kind::CMD_MESH_STATUS, &[])?;
+        let mut peers_client = connect(state_dir)?;
+        let peers_val: serde_json::Value =
+            call_json(&mut peers_client, rpc_kind::CMD_MESH_LIST_PEERS, &[])?;
+        Ok(parse_mesh_banner_from_json(&status, &peers_val))
     }
 
     pub fn dispatch_mesh_intent(
