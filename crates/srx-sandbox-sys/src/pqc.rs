@@ -23,6 +23,30 @@ pub const PQC_COMPSIG_SIG_BYTES: usize = 3_405;
 /// Maximum domain context length accepted by `srx-pqc-sys`.
 pub const PQC_MAX_CTX_BYTES: usize = 255;
 
+/// Domain-separation context for optical `SyncFrontier` waterline signatures (`ADR-0017`).
+pub const PQC_FRONTIER_DOMAIN: &[u8] = b"SRX-FRONTIER-WATERLINE-V1\0";
+
+/// FIPS 203 `ML-KEM-768` encapsulation (public) key length in bytes.
+pub const PQC_MLKEM768_EK_BYTES: usize = 1_184;
+
+/// FIPS 203 `ML-KEM-768` decapsulation (private) key length in bytes.
+pub const PQC_MLKEM768_DK_BYTES: usize = 2_400;
+
+/// FIPS 203 `ML-KEM-768` ciphertext length in bytes.
+pub const PQC_MLKEM768_CT_BYTES: usize = 1_088;
+
+/// FIPS 203 `ML-KEM-768` shared secret length in bytes.
+pub const PQC_MLKEM768_SS_BYTES: usize = 32;
+
+/// FIPS 203 `ML-KEM-768` key generation seed length in bytes.
+pub const PQC_MLKEM768_KEYGEN_SEED_BYTES: usize = 64;
+
+/// FIPS 203 `ML-KEM-768` encapsulation randomness length in bytes.
+pub const PQC_MLKEM768_ENCAP_SEED_BYTES: usize = 32;
+
+/// `X-Wing` combined shared secret length in bytes.
+pub const PQC_XWING_SS_BYTES: usize = 32;
+
 #[cfg(not(srx_pqc_sys_linked))]
 const PQC_ARCHIVE_MISSING_MSG: &str = "srx-pqc-sys G17.5 archive absent; build libsrx_pqc_sys.a via `cargo xtask pqc verify-archive` and set SRX_PQC_SYS_LIB_DIR";
 
@@ -52,6 +76,21 @@ unsafe extern "C" {
         ctx: *const u8,
         ctx_len: usize,
         sig: *const u8,
+    ) -> u8;
+    fn srx_pqc_mlkem768_keypair(seed64: *const u8, ek_out: *mut u8, dk_out: *mut u8) -> u8;
+    fn srx_pqc_mlkem768_encapsulate(
+        ek: *const u8,
+        seed32: *const u8,
+        ct_out: *mut u8,
+        ss_out: *mut u8,
+    ) -> u8;
+    fn srx_pqc_mlkem768_decapsulate(dk: *const u8, ct: *const u8, ss_out: *mut u8) -> u8;
+    fn srx_pqc_xwing_combine(
+        ss_m: *const u8,
+        ss_x: *const u8,
+        ct_x: *const u8,
+        pk_x: *const u8,
+        out: *mut u8,
     ) -> u8;
 }
 
@@ -168,6 +207,148 @@ pub fn compsig_verify(
     }
 }
 
+/// Generates a deterministic FIPS 203 `ML-KEM-768` keypair via `srx-pqc-sys`.
+pub fn mlkem768_keypair(
+    seed64: &[u8; PQC_MLKEM768_KEYGEN_SEED_BYTES],
+) -> Result<(Vec<u8>, Vec<u8>), SandboxSysError> {
+    #[cfg(srx_pqc_sys_linked)]
+    {
+        let mut ek = vec![0u8; PQC_MLKEM768_EK_BYTES];
+        let mut dk = vec![0u8; PQC_MLKEM768_DK_BYTES];
+        #[allow(unsafe_code)]
+        // SAFETY: `seed64`, `ek`, and `dk` are valid non-overlapping buffers matching ABI lengths.
+        let rc =
+            unsafe { srx_pqc_mlkem768_keypair(seed64.as_ptr(), ek.as_mut_ptr(), dk.as_mut_ptr()) };
+        if rc == 1 {
+            Ok((ek, dk))
+        } else {
+            Err(SandboxSysError::Unsupported(
+                "srx_pqc_mlkem768_keypair failed".to_owned(),
+            ))
+        }
+    }
+    #[cfg(not(srx_pqc_sys_linked))]
+    {
+        let _ = seed64;
+        Err(SandboxSysError::Unsupported(
+            PQC_ARCHIVE_MISSING_MSG.to_owned(),
+        ))
+    }
+}
+
+/// Encapsulates a shared secret to an `ML-KEM-768` public key via `srx-pqc-sys`.
+pub fn mlkem768_encapsulate(
+    ek: &[u8],
+    seed32: &[u8; PQC_MLKEM768_ENCAP_SEED_BYTES],
+) -> Result<(Vec<u8>, [u8; PQC_MLKEM768_SS_BYTES]), SandboxSysError> {
+    if ek.len() != PQC_MLKEM768_EK_BYTES {
+        return Err(SandboxSysError::Unsupported(format!(
+            "ML-KEM-768 ek length {} != {PQC_MLKEM768_EK_BYTES}",
+            ek.len()
+        )));
+    }
+    #[cfg(srx_pqc_sys_linked)]
+    {
+        let mut ct = vec![0u8; PQC_MLKEM768_CT_BYTES];
+        let mut ss = [0u8; PQC_MLKEM768_SS_BYTES];
+        #[allow(unsafe_code)]
+        // SAFETY: `ek`, `seed32`, `ct`, and `ss` match exact ABI lengths.
+        let rc = unsafe {
+            srx_pqc_mlkem768_encapsulate(
+                ek.as_ptr(),
+                seed32.as_ptr(),
+                ct.as_mut_ptr(),
+                ss.as_mut_ptr(),
+            )
+        };
+        if rc == 1 {
+            Ok((ct, ss))
+        } else {
+            Err(SandboxSysError::Unsupported(
+                "srx_pqc_mlkem768_encapsulate rejected key".to_owned(),
+            ))
+        }
+    }
+    #[cfg(not(srx_pqc_sys_linked))]
+    {
+        let _ = (ek, seed32);
+        Err(SandboxSysError::Unsupported(
+            PQC_ARCHIVE_MISSING_MSG.to_owned(),
+        ))
+    }
+}
+
+/// Decapsulates an `ML-KEM-768` ciphertext with implicit rejection via `srx-pqc-sys`.
+pub fn mlkem768_decapsulate(
+    dk: &[u8],
+    ct: &[u8],
+) -> Result<[u8; PQC_MLKEM768_SS_BYTES], SandboxSysError> {
+    if dk.len() != PQC_MLKEM768_DK_BYTES || ct.len() != PQC_MLKEM768_CT_BYTES {
+        return Err(SandboxSysError::Unsupported(
+            "ML-KEM-768 dk or ct length mismatch".to_owned(),
+        ));
+    }
+    #[cfg(srx_pqc_sys_linked)]
+    {
+        let mut ss = [0u8; PQC_MLKEM768_SS_BYTES];
+        #[allow(unsafe_code)]
+        // SAFETY: `dk`, `ct`, and `ss` match exact ABI lengths.
+        let rc = unsafe { srx_pqc_mlkem768_decapsulate(dk.as_ptr(), ct.as_ptr(), ss.as_mut_ptr()) };
+        if rc == 1 {
+            Ok(ss)
+        } else {
+            Err(SandboxSysError::Unsupported(
+                "srx_pqc_mlkem768_decapsulate failed".to_owned(),
+            ))
+        }
+    }
+    #[cfg(not(srx_pqc_sys_linked))]
+    {
+        let _ = (dk, ct);
+        Err(SandboxSysError::Unsupported(
+            PQC_ARCHIVE_MISSING_MSG.to_owned(),
+        ))
+    }
+}
+
+/// Combines `ML-KEM-768` and `X25519` shared secrets via `X-Wing` (`SHA3-256`).
+pub fn xwing_combine(
+    ss_m: &[u8; PQC_MLKEM768_SS_BYTES],
+    ss_x: &[u8; 32],
+    ct_x: &[u8; 32],
+    pk_x: &[u8; 32],
+) -> Result<[u8; PQC_XWING_SS_BYTES], SandboxSysError> {
+    #[cfg(srx_pqc_sys_linked)]
+    {
+        let mut out = [0u8; PQC_XWING_SS_BYTES];
+        #[allow(unsafe_code)]
+        // SAFETY: all 5 arrays are 32 bytes matching `srx_pqc_xwing_combine` contract.
+        let rc = unsafe {
+            srx_pqc_xwing_combine(
+                ss_m.as_ptr(),
+                ss_x.as_ptr(),
+                ct_x.as_ptr(),
+                pk_x.as_ptr(),
+                out.as_mut_ptr(),
+            )
+        };
+        if rc == 1 {
+            Ok(out)
+        } else {
+            Err(SandboxSysError::Unsupported(
+                "srx_pqc_xwing_combine failed".to_owned(),
+            ))
+        }
+    }
+    #[cfg(not(srx_pqc_sys_linked))]
+    {
+        let _ = (ss_m, ss_x, ct_x, pk_x);
+        Err(SandboxSysError::Unsupported(
+            PQC_ARCHIVE_MISSING_MSG.to_owned(),
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -235,6 +416,57 @@ mod tests {
         let mut bad_sig = sig;
         bad_sig[17] ^= 0x01;
         assert!(!compsig_verify(&vk, msg, PQC_BUNDLE_DOMAIN, &bad_sig)?);
+        Ok(())
+    }
+
+    #[test]
+    fn xwing_helpers_reject_bad_lengths_and_fail_closed_without_archive() {
+        let seed64 = [0x11u8; PQC_MLKEM768_KEYGEN_SEED_BYTES];
+        let seed32 = [0x22u8; PQC_MLKEM768_ENCAP_SEED_BYTES];
+        let ss = [0x33u8; PQC_MLKEM768_SS_BYTES];
+        assert!(mlkem768_encapsulate(&[0u8; 8], &seed32).is_err());
+        assert!(mlkem768_decapsulate(&[0u8; 8], &[0u8; PQC_MLKEM768_CT_BYTES]).is_err());
+        if !is_pqc_archive_linked() {
+            assert!(matches!(
+                mlkem768_keypair(&seed64),
+                Err(SandboxSysError::Unsupported(_))
+            ));
+            assert!(matches!(
+                mlkem768_encapsulate(&[0u8; PQC_MLKEM768_EK_BYTES], &seed32),
+                Err(SandboxSysError::Unsupported(_))
+            ));
+            assert!(matches!(
+                mlkem768_decapsulate(&[0u8; PQC_MLKEM768_DK_BYTES], &[0u8; PQC_MLKEM768_CT_BYTES]),
+                Err(SandboxSysError::Unsupported(_))
+            ));
+            assert!(matches!(
+                xwing_combine(&ss, &ss, &ss, &ss),
+                Err(SandboxSysError::Unsupported(_))
+            ));
+        }
+    }
+
+    #[test]
+    #[cfg(srx_pqc_sys_linked)]
+    fn live_archive_mlkem768_and_xwing_combine_roundtrip() -> Result<(), SandboxSysError> {
+        let seed64 = [0x55u8; PQC_MLKEM768_KEYGEN_SEED_BYTES];
+        let seed32 = [0x66u8; PQC_MLKEM768_ENCAP_SEED_BYTES];
+        let (ek, dk) = mlkem768_keypair(&seed64)?;
+        let (ct, ss_enc) = mlkem768_encapsulate(&ek, &seed32)?;
+        let ss_dec = mlkem768_decapsulate(&dk, &ct)?;
+        assert_eq!(ss_enc, ss_dec);
+
+        let mut bad_ct = ct.clone();
+        bad_ct[0] ^= 0x80;
+        let ss_bad = mlkem768_decapsulate(&dk, &bad_ct)?;
+        assert_ne!(ss_enc, ss_bad);
+
+        let ss_x = [0xAAu8; 32];
+        let ct_x = [0xBBu8; 32];
+        let pk_x = [0xCCu8; 32];
+        let combined_ok = xwing_combine(&ss_enc, &ss_x, &ct_x, &pk_x)?;
+        let combined_bad = xwing_combine(&ss_bad, &ss_x, &ct_x, &pk_x)?;
+        assert_ne!(combined_ok, combined_bad);
         Ok(())
     }
 }

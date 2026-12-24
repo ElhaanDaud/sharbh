@@ -1127,3 +1127,83 @@ fn multi_hop_blind_carrier_dtn_spool_padding_and_anti_entropy_sync()
     }
     Ok(())
 }
+
+#[test]
+fn xwing_hybrid_proximity_mailbox_roundtrip_or_fail_closed()
+-> Result<(), Box<dyn std::error::Error>> {
+    use ed25519_dalek::SigningKey;
+    use srx_collab::dtn::{
+        XWingRecipientSecretKey, open_xwing_proximity_mailbox, seal_xwing_proximity_mailbox,
+    };
+    use std::collections::BTreeSet;
+
+    let mlkem_seed64 = [0x42u8; srx_sandbox_sys::pqc::PQC_MLKEM768_KEYGEN_SEED_BYTES];
+    let encap_seed32 = [0x77u8; srx_sandbox_sys::pqc::PQC_MLKEM768_ENCAP_SEED_BYTES];
+    if !srx_sandbox_sys::pqc::is_pqc_archive_linked() {
+        let res = XWingRecipientSecretKey::generate_from_seeds(&mlkem_seed64, [0x24u8; 32]);
+        assert!(
+            matches!(res, Err(ref e) if e.to_string().contains("srx-pqc-sys")),
+            "expected fail-closed srx-pqc-sys error when archive absent"
+        );
+        return Ok(());
+    }
+
+    let recipient = XWingRecipientSecretKey::generate_from_seeds(&mlkem_seed64, [0x24u8; 32])?;
+    let recipient_pk = recipient.public_key();
+    let sender_sk = SigningKey::from_bytes(&[0x33u8; 32]);
+    let now_ns = 1_700_000_000_000_000_000i64;
+    let ttl_ns = 60_000_000_000i64;
+
+    let short = seal_xwing_proximity_mailbox(
+        b"tiny-delta",
+        false,
+        &recipient_pk,
+        &sender_sk,
+        [1u8; 16],
+        now_ns,
+        now_ns + ttl_ns,
+        &encap_seed32,
+    )?;
+    let medium = seal_xwing_proximity_mailbox(
+        &vec![b'x'; 300],
+        false,
+        &recipient_pk,
+        &sender_sk,
+        [2u8; 16],
+        now_ns,
+        now_ns + ttl_ns,
+        &encap_seed32,
+    )?;
+    // Both fit in the 512-byte bucket (+ 16-byte AEAD tag).
+    assert_eq!(short.ciphertext.len(), 512 + 16);
+    assert_eq!(medium.ciphertext.len(), 512 + 16);
+
+    let mut seen = BTreeSet::new();
+    let opened = open_xwing_proximity_mailbox(&short, &recipient, now_ns + 1_000, &mut seen)?;
+    assert_eq!(opened, b"tiny-delta");
+
+    // Replay rejected.
+    assert!(open_xwing_proximity_mailbox(&short, &recipient, now_ns + 1_000, &mut seen).is_err());
+
+    // Expired TTL rejected.
+    assert!(
+        open_xwing_proximity_mailbox(&medium, &recipient, now_ns + ttl_ns + 1, &mut seen).is_err()
+    );
+
+    // 1-bit ML-KEM ciphertext tamper rejected.
+    let mut ct_tamper = medium.clone();
+    ct_tamper.envelope_id = [3u8; 16];
+    ct_tamper.mlkem768_ct[0] ^= 0x01;
+    assert!(
+        open_xwing_proximity_mailbox(&ct_tamper, &recipient, now_ns + 1_000, &mut seen).is_err()
+    );
+
+    // 1-bit X25519 ephemeral key tamper rejected.
+    let mut x_tamper = medium;
+    x_tamper.envelope_id = [4u8; 16];
+    x_tamper.sender_ephemeral_x25519[0] ^= 0x01;
+    assert!(
+        open_xwing_proximity_mailbox(&x_tamper, &recipient, now_ns + 1_000, &mut seen).is_err()
+    );
+    Ok(())
+}

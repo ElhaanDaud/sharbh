@@ -1000,6 +1000,305 @@ pub fn unpad_proximity_envelope(padded: &[u8]) -> Result<Vec<u8>, CollabError> {
     Ok(padded[4..end].to_vec())
 }
 
+/// Envelope version for `X-Wing` (`ML-KEM-768` + `X25519` + `ChaCha20-Poly1305`) DTN mailboxes.
+pub const PROXIMITY_XWING_VERSION: u8 = 2;
+const PROXIMITY_XWING_HKDF_INFO: &[u8] = b"srx.proximity.dtn.xwing.chacha20poly1305.v2";
+const PROXIMITY_XWING_SIGN_DOMAIN: &[u8] = b"SRX-PROXIMITY-XWING-V2\0";
+
+/// Hybrid `X-Wing` recipient public key (`ML-KEM-768` encapsulation key + `X25519` public key).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct XWingRecipientPublicKey {
+    pub mlkem768_ek: Vec<u8>,
+    pub x25519_pk: [u8; 32],
+}
+
+/// Hybrid `X-Wing` recipient secret key zeroized on drop.
+pub struct XWingRecipientSecretKey {
+    mlkem768_dk: Zeroizing<Vec<u8>>,
+    mlkem768_ek: Vec<u8>,
+    x25519: ProximityX25519Key,
+}
+
+impl std::fmt::Debug for XWingRecipientSecretKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("XWingRecipientSecretKey")
+            .field("x25519_pk", &self.x25519.public_key())
+            .finish_non_exhaustive()
+    }
+}
+
+impl XWingRecipientSecretKey {
+    /// Generates a deterministic hybrid `X-Wing` keypair via `srx-pqc-sys` and `RFC 7748` `X25519`.
+    pub fn generate_from_seeds(
+        mlkem_seed64: &[u8; srx_sandbox_sys::pqc::PQC_MLKEM768_KEYGEN_SEED_BYTES],
+        x25519_secret: [u8; 32],
+    ) -> Result<Self, CollabError> {
+        let (ek, dk) = srx_sandbox_sys::pqc::mlkem768_keypair(mlkem_seed64)
+            .map_err(|e| CollabError::Transport(e.to_string()))?;
+        Ok(Self {
+            mlkem768_dk: Zeroizing::new(dk),
+            mlkem768_ek: ek,
+            x25519: ProximityX25519Key::from_secret_bytes(x25519_secret),
+        })
+    }
+
+    /// Returns the public component of this hybrid `X-Wing` keypair.
+    pub fn public_key(&self) -> XWingRecipientPublicKey {
+        XWingRecipientPublicKey {
+            mlkem768_ek: self.mlkem768_ek.clone(),
+            x25519_pk: self.x25519.public_key(),
+        }
+    }
+}
+
+/// Hybrid `X-Wing` (`ML-KEM-768` + `X25519`) sealed DTN mailbox padded to a fixed bucket.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct XWingSealedMailbox {
+    pub version: u8,
+    pub envelope_id: [u8; 16],
+    pub created_ns: i64,
+    pub expires_ns: i64,
+    pub mlkem768_ct: Vec<u8>,
+    pub sender_ephemeral_x25519: [u8; 32],
+    pub nonce: [u8; 12],
+    pub ciphertext: Vec<u8>,
+    pub sender_ed25519_pk: [u8; 32],
+    pub sender_sig: Vec<u8>,
+}
+
+fn xwing_aead_aad(
+    version: u8,
+    envelope_id: &[u8; 16],
+    created_ns: i64,
+    expires_ns: i64,
+    mlkem768_ct: &[u8],
+    sender_ephemeral_x25519: &[u8; 32],
+    recipient_x25519_pk: &[u8; 32],
+) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(1 + 16 + 8 + 8 + mlkem768_ct.len() + 32 + 32);
+    aad.push(version);
+    aad.extend_from_slice(envelope_id);
+    aad.extend_from_slice(&created_ns.to_le_bytes());
+    aad.extend_from_slice(&expires_ns.to_le_bytes());
+    aad.extend_from_slice(mlkem768_ct);
+    aad.extend_from_slice(sender_ephemeral_x25519);
+    aad.extend_from_slice(recipient_x25519_pk);
+    aad
+}
+
+fn xwing_sig_transcript(mailbox: &XWingSealedMailbox) -> Vec<u8> {
+    let mut out = Vec::with_capacity(
+        PROXIMITY_XWING_SIGN_DOMAIN.len()
+            + 1
+            + 16
+            + 16
+            + mailbox.mlkem768_ct.len()
+            + 32
+            + 12
+            + 4
+            + mailbox.ciphertext.len()
+            + 32,
+    );
+    out.extend_from_slice(PROXIMITY_XWING_SIGN_DOMAIN);
+    out.push(mailbox.version);
+    out.extend_from_slice(&mailbox.envelope_id);
+    out.extend_from_slice(&mailbox.created_ns.to_le_bytes());
+    out.extend_from_slice(&mailbox.expires_ns.to_le_bytes());
+    out.extend_from_slice(&mailbox.mlkem768_ct);
+    out.extend_from_slice(&mailbox.sender_ephemeral_x25519);
+    out.extend_from_slice(&mailbox.nonce);
+    out.extend_from_slice(&(mailbox.ciphertext.len() as u32).to_le_bytes());
+    out.extend_from_slice(&mailbox.ciphertext);
+    out.extend_from_slice(&mailbox.sender_ed25519_pk);
+    out
+}
+
+fn derive_xwing_aead_key(
+    xwing_ss: &[u8; srx_sandbox_sys::pqc::PQC_XWING_SS_BYTES],
+    nonce: &[u8; 12],
+    envelope_id: &[u8; 16],
+) -> Result<Zeroizing<[u8; 32]>, CollabError> {
+    let mut salt_buf = Vec::with_capacity(28);
+    salt_buf.extend_from_slice(nonce);
+    salt_buf.extend_from_slice(envelope_id);
+    let salt = Salt::new(HKDF_SHA256, &salt_buf);
+    let prk = salt.extract(xwing_ss);
+    let okm = prk
+        .expand(&[PROXIMITY_XWING_HKDF_INFO], KeyLen32)
+        .map_err(|_| CollabError::Transport("HKDF expand failed for X-Wing mailbox".into()))?;
+    let mut key = Zeroizing::new([0u8; 32]);
+    okm.fill(key.as_mut())
+        .map_err(|_| CollabError::Transport("HKDF fill failed for X-Wing mailbox".into()))?;
+    Ok(key)
+}
+
+/// Seals `plaintext` into a fixed-bucket padded, `Ed25519`-signed hybrid `X-Wing` DTN mailbox.
+#[allow(clippy::too_many_arguments)]
+pub fn seal_xwing_proximity_mailbox(
+    plaintext: &[u8],
+    confirm_large: bool,
+    recipient: &XWingRecipientPublicKey,
+    sender_signing_key: &SigningKey,
+    envelope_id: [u8; 16],
+    created_ns: i64,
+    expires_ns: i64,
+    mlkem_encap_seed32: &[u8; srx_sandbox_sys::pqc::PQC_MLKEM768_ENCAP_SEED_BYTES],
+) -> Result<XWingSealedMailbox, CollabError> {
+    validate_payload_size(plaintext.len(), confirm_large, "xwing-dtn")?;
+    if expires_ns <= created_ns {
+        return Err(CollabError::Transport(
+            "X-Wing mailbox TTL expired before creation".into(),
+        ));
+    }
+    let padded = pad_proximity_envelope(plaintext)?;
+    let (mlkem768_ct, ss_m) =
+        srx_sandbox_sys::pqc::mlkem768_encapsulate(&recipient.mlkem768_ek, mlkem_encap_seed32)
+            .map_err(|e| CollabError::Transport(e.to_string()))?;
+    let ephemeral = ProximityX25519Key::generate()?;
+    let ephemeral_pk = ephemeral.public_key();
+    let ss_x = ephemeral.agree_x25519(&recipient.x25519_pk)?;
+    let xwing_ss = Zeroizing::new(
+        srx_sandbox_sys::pqc::xwing_combine(&ss_m, &ss_x, &ephemeral_pk, &recipient.x25519_pk)
+            .map_err(|e| CollabError::Transport(e.to_string()))?,
+    );
+
+    let rng = SystemRandom::new();
+    let mut nonce_bytes = [0u8; 12];
+    rng.fill(&mut nonce_bytes)
+        .map_err(|_| CollabError::Transport("CSPRNG failure generating X-Wing nonce".into()))?;
+    let key_bytes = derive_xwing_aead_key(&xwing_ss, &nonce_bytes, &envelope_id)?;
+    let unbound = UnboundKey::new(&CHACHA20_POLY1305, key_bytes.as_ref())
+        .map_err(|_| CollabError::Transport("AEAD key init failed".into()))?;
+    let aead_key = LessSafeKey::new(unbound);
+    let aad = xwing_aead_aad(
+        PROXIMITY_XWING_VERSION,
+        &envelope_id,
+        created_ns,
+        expires_ns,
+        &mlkem768_ct,
+        &ephemeral_pk,
+        &recipient.x25519_pk,
+    );
+    let mut in_out = padded;
+    aead_key
+        .seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(nonce_bytes),
+            Aad::from(aad.as_slice()),
+            &mut in_out,
+        )
+        .map_err(|_| CollabError::Transport("X-Wing AEAD seal failed".into()))?;
+
+    let mut mailbox = XWingSealedMailbox {
+        version: PROXIMITY_XWING_VERSION,
+        envelope_id,
+        created_ns,
+        expires_ns,
+        mlkem768_ct,
+        sender_ephemeral_x25519: ephemeral_pk,
+        nonce: nonce_bytes,
+        ciphertext: in_out,
+        sender_ed25519_pk: sender_signing_key.verifying_key().to_bytes(),
+        sender_sig: vec![0u8; 64],
+    };
+    let sig = sender_signing_key.sign(&xwing_sig_transcript(&mailbox));
+    mailbox.sender_sig = sig.to_bytes().to_vec();
+    Ok(mailbox)
+}
+
+/// Opens and authenticates a hybrid `X-Wing` DTN mailbox with replay and TTL enforcement.
+pub fn open_xwing_proximity_mailbox(
+    mailbox: &XWingSealedMailbox,
+    recipient: &XWingRecipientSecretKey,
+    now_ns: i64,
+    seen_envelopes: &mut BTreeSet<[u8; 16]>,
+) -> Result<Vec<u8>, CollabError> {
+    if mailbox.version != PROXIMITY_XWING_VERSION {
+        return Err(CollabError::Transport(format!(
+            "unsupported X-Wing mailbox version {}",
+            mailbox.version
+        )));
+    }
+    if mailbox.expires_ns <= mailbox.created_ns || now_ns > mailbox.expires_ns {
+        return Err(CollabError::Transport("X-Wing mailbox TTL expired".into()));
+    }
+    if mailbox.mlkem768_ct.len() != srx_sandbox_sys::pqc::PQC_MLKEM768_CT_BYTES {
+        return Err(CollabError::Transport(
+            "invalid ML-KEM-768 ciphertext length".into(),
+        ));
+    }
+    if mailbox.sender_ephemeral_x25519 == [0u8; 32] {
+        return Err(CollabError::Transport(
+            "zero ephemeral X25519 key rejected".into(),
+        ));
+    }
+    if seen_envelopes.contains(&mailbox.envelope_id) {
+        return Err(CollabError::Transport("replayed X-Wing envelope_id".into()));
+    }
+    let vk = VerifyingKey::from_bytes(&mailbox.sender_ed25519_pk).map_err(|_| {
+        CollabError::SignatureInvalid {
+            op_id_hex: hex_encode(&mailbox.envelope_id),
+        }
+    })?;
+    let sig_arr: [u8; 64] =
+        mailbox
+            .sender_sig
+            .as_slice()
+            .try_into()
+            .map_err(|_| CollabError::SignatureInvalid {
+                op_id_hex: hex_encode(&mailbox.envelope_id),
+            })?;
+    let sig = Signature::from_bytes(&sig_arr);
+    vk.verify_strict(&xwing_sig_transcript(mailbox), &sig)
+        .map_err(|_| CollabError::SignatureInvalid {
+            op_id_hex: hex_encode(&mailbox.envelope_id),
+        })?;
+
+    let ss_m = srx_sandbox_sys::pqc::mlkem768_decapsulate(
+        recipient.mlkem768_dk.as_ref(),
+        &mailbox.mlkem768_ct,
+    )
+    .map_err(|e| CollabError::Transport(e.to_string()))?;
+    let ss_x = recipient
+        .x25519
+        .agree_x25519(&mailbox.sender_ephemeral_x25519)?;
+    let recipient_x25519_pk = recipient.x25519.public_key();
+    let xwing_ss = Zeroizing::new(
+        srx_sandbox_sys::pqc::xwing_combine(
+            &ss_m,
+            &ss_x,
+            &mailbox.sender_ephemeral_x25519,
+            &recipient_x25519_pk,
+        )
+        .map_err(|e| CollabError::Transport(e.to_string()))?,
+    );
+
+    let key_bytes = derive_xwing_aead_key(&xwing_ss, &mailbox.nonce, &mailbox.envelope_id)?;
+    let unbound = UnboundKey::new(&CHACHA20_POLY1305, key_bytes.as_ref())
+        .map_err(|_| CollabError::Transport("AEAD key init failed".into()))?;
+    let aead_key = LessSafeKey::new(unbound);
+    let aad = xwing_aead_aad(
+        mailbox.version,
+        &mailbox.envelope_id,
+        mailbox.created_ns,
+        mailbox.expires_ns,
+        &mailbox.mlkem768_ct,
+        &mailbox.sender_ephemeral_x25519,
+        &recipient_x25519_pk,
+    );
+    let mut in_out = mailbox.ciphertext.clone();
+    let padded = aead_key
+        .open_in_place(
+            Nonce::assume_unique_for_key(mailbox.nonce),
+            Aad::from(aad.as_slice()),
+            &mut in_out,
+        )
+        .map_err(|_| CollabError::Transport("X-Wing AEAD open failed".into()))?;
+    let plain = unpad_proximity_envelope(padded)?;
+    seen_envelopes.insert(mailbox.envelope_id);
+    Ok(plain)
+}
+
 /// Computes the domain-separated 32-byte blind DTN bundle identifier for `padded_wire`.
 pub fn compute_dtn_bundle_id(padded_wire: &[u8]) -> [u8; 32] {
     blake3::derive_key("srx.proximity.dtn.bundle.v1", padded_wire)
