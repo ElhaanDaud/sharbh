@@ -712,3 +712,102 @@ mod unix_enterprise_e2e_tests {
         Ok(())
     }
 }
+
+mod cross_platform_seam01_tests {
+    use sha2::{Digest, Sha256};
+    use srx_proto::{CMD_DIAG_BUNDLE, CMD_PING, DiagBundleDto, RpcEnvelope, SocketPlane};
+    use srxd::{DAEMON_PROTO_VERSION, DaemonConfig, DaemonRuntime, DaemonStatus};
+    use std::fs;
+    use std::io::Write;
+    use std::path::PathBuf;
+    use uuid::Uuid;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn make_temp_dir(tag: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!("srxd-xplat-{tag}-{}", Uuid::now_v7()));
+        fs::create_dir_all(&dir)?;
+        Ok(dir)
+    }
+
+    fn hex_lower(bytes: &[u8]) -> String {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut out = String::with_capacity(bytes.len() * 2);
+        for &b in bytes {
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
+        }
+        out
+    }
+
+    #[test]
+    fn advisory_db_streaming_33mib_rpc_dispatch_and_atomic_swap_cross_platform() -> TestResult {
+        let base = make_temp_dir("seam01")?;
+        let state_dir = base.join("state");
+        let work_dir = base.join("work");
+        fs::create_dir_all(&state_dir)?;
+        fs::create_dir_all(&work_dir)?;
+
+        let src_v1 = base.join("adv-v1.db");
+        let total_bytes: usize = 33 * 1024 * 1024;
+        let chunk = vec![0x3cu8; 64 * 1024];
+        let mut hasher = Sha256::new();
+        {
+            let mut out = fs::File::create(&src_v1)?;
+            let mut written = 0usize;
+            while written < total_bytes {
+                let take = (total_bytes - written).min(chunk.len());
+                out.write_all(&chunk[..take])?;
+                hasher.update(&chunk[..take]);
+                written += take;
+            }
+            out.flush()?;
+        }
+        let expected_v1 = hex_lower(&hasher.finalize());
+
+        let (cas_v1, sha_v1) = srxd::import_advisory_db_atomic(&state_dir, &src_v1)?;
+        assert_eq!(sha_v1, expected_v1);
+        assert!(cas_v1.is_file());
+
+        let rt = DaemonRuntime::open(DaemonConfig::zero_config(state_dir.clone(), work_dir))?;
+
+        let ping_req = RpcEnvelope {
+            proto_version: DAEMON_PROTO_VERSION,
+            kind: CMD_PING,
+            body_bytes: Vec::new(),
+            ext_bytes: Vec::new(),
+        };
+        let diag_req = RpcEnvelope {
+            proto_version: DAEMON_PROTO_VERSION,
+            kind: CMD_DIAG_BUNDLE,
+            body_bytes: Vec::new(),
+            ext_bytes: Vec::new(),
+        };
+
+        let (ping_bytes_v1, stop) = rt.handle_rpc(SocketPlane::Client, &ping_req)?;
+        assert!(!stop);
+        let ping_v1: DaemonStatus = serde_json::from_slice(&ping_bytes_v1)?;
+        assert_eq!(ping_v1.advisory_db_sha256.as_deref(), Some(sha_v1.as_str()));
+
+        let (diag_bytes_v1, _) = rt.handle_rpc(SocketPlane::Client, &diag_req)?;
+        let diag_v1: DiagBundleDto = serde_json::from_slice(&diag_bytes_v1)?;
+        assert_eq!(diag_v1.advisory_db_sha256.as_deref(), Some(sha_v1.as_str()));
+
+        let src_v2 = base.join("adv-v2.db");
+        fs::write(&src_v2, b"srx-advisory-cross-platform-v2")?;
+        let (cas_v2, sha_v2) = srxd::import_advisory_db_atomic(&state_dir, &src_v2)?;
+        assert_ne!(sha_v2, sha_v1);
+        assert!(cas_v2.is_file());
+
+        let (ping_bytes_v2, _) = rt.handle_rpc(SocketPlane::Client, &ping_req)?;
+        let ping_v2: DaemonStatus = serde_json::from_slice(&ping_bytes_v2)?;
+        assert_eq!(ping_v2.advisory_db_sha256.as_deref(), Some(sha_v2.as_str()));
+
+        let (diag_bytes_v2, _) = rt.handle_rpc(SocketPlane::Client, &diag_req)?;
+        let diag_v2: DiagBundleDto = serde_json::from_slice(&diag_bytes_v2)?;
+        assert_eq!(diag_v2.advisory_db_sha256.as_deref(), Some(sha_v2.as_str()));
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+}
