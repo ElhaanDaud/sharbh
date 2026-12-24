@@ -1071,3 +1071,86 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
         "contact sheet must stay strictly offline"
     );
 }
+
+#[test]
+fn wave2_neo_grotesque_mono_stems_cursive_italics_and_paired_ampersand() {
+    use srx_font::latin::{FontStyle, FontWeight, GlyphMetricMode, build_latin_and_symbols};
+    use srx_font::ligatures::build_coding_ligatures;
+    use srx_font::outline::{CAP_HEIGHT, X_HEIGHT};
+
+    let upright =
+        build_latin_and_symbols(FontWeight::Regular, FontStyle::Upright, GlyphMetricMode::Mono);
+    let italic =
+        build_latin_and_symbols(FontWeight::Regular, FontStyle::Italic, GlyphMetricMode::Mono);
+
+    fn find_glyph(list: &[srx_font::GeneratedGlyph], ch: char) -> &srx_font::GeneratedGlyph {
+        let cp = ch as u32;
+        list.iter()
+            .find(|g| g.codepoints.contains(&cp))
+            .unwrap_or_else(|| panic!("missing glyph '{ch}'"))
+    }
+
+    // 1. Cursive italic 'f' descends below baseline; upright 'f' stays on baseline.
+    let f_up = find_glyph(&upright, 'f').outline.bbox();
+    let f_it = find_glyph(&italic, 'f').outline.bbox();
+    assert!(
+        f_up.y_min >= -30,
+        "expected upright 'f' baseline y_min >= -30, got {}",
+        f_up.y_min
+    );
+    assert!(
+        f_it.y_min < -100,
+        "expected cursive italic 'f' descending y_min < -100, got {}",
+        f_it.y_min
+    );
+
+    // 2. Cursive italic 'a' uses distinct single-storey contour structure from upright 'a'.
+    let a_up = &find_glyph(&upright, 'a').outline;
+    let a_it = &find_glyph(&italic, 'a').outline;
+    let pts_up: usize = a_up.contours.iter().map(|c| c.0.len()).sum();
+    let pts_it: usize = a_it.contours.iter().map(|c| c.0.len()).sum();
+    assert_ne!(
+        (a_up.contours.len(), pts_up),
+        (a_it.contours.len(), pts_it),
+        "expected cursive italic 'a' structure to differ from upright 'a'"
+    );
+
+    // 3. Native 1200-Mono wide letters fit cleanly inside advance without overhang.
+    for ch in ['M', 'W', 'm', 'w'] {
+        let b = find_glyph(&upright, ch).outline.bbox();
+        assert!(
+            b.x_min >= 0 && b.x_max <= 1220,
+            "Mono '{ch}' bbox [{}, {}] exceeds 1200 cell",
+            b.x_min,
+            b.x_max
+        );
+    }
+
+    // 4. Optical overshoot on round bowls 'O' and 'o'.
+    let o_cap = find_glyph(&upright, 'O').outline.bbox();
+    assert!(
+        o_cap.y_min < 0 && o_cap.y_max > CAP_HEIGHT,
+        "expected 'O' overshoot beyond [0, {CAP_HEIGHT}], got [{}, {}]",
+        o_cap.y_min,
+        o_cap.y_max
+    );
+    let o_low = find_glyph(&upright, 'o').outline.bbox();
+    assert!(
+        o_low.y_min < 0 && o_low.y_max > X_HEIGHT,
+        "expected 'o' overshoot beyond [0, {X_HEIGHT}], got [{}, {}]",
+        o_low.y_min,
+        o_low.y_max
+    );
+
+    // 5. Refined '&&' ligature uses paired ampersands (multiple contours, not a single chevron).
+    let ligs = build_coding_ligatures(FontWeight::Regular, FontStyle::Upright);
+    let logic_and = ligs
+        .iter()
+        .find(|l| l.sequence == "&&")
+        .unwrap_or_else(|| panic!("missing && ligature"));
+    assert!(
+        logic_and.glyph.outline.contours.len() >= 6,
+        "expected paired ampersand contours for '&&' (>= 6), got {}",
+        logic_and.glyph.outline.contours.len()
+    );
+}

@@ -23,6 +23,9 @@ pub const NORMAL_ICON_ADVANCE: u16 = 1800;
 /// Horizontal shear tangent for -11 degree italic slant (`tan(11°)`).
 pub const ITALIC_SLANT_TAN: f64 = 0.194_380_309_1;
 
+/// Four control points `(p0, p1, p2, p3)` describing one cubic Bezier segment.
+pub type CubicSegment = ((f64, f64), (f64, f64), (f64, f64), (f64, f64));
+
 /// Single TrueType contour point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Point {
@@ -545,6 +548,79 @@ impl GlyphOutline {
         if (rx - lx) > width + 2.0 && (ty - by) > width + 2.0 {
             self.add_rect(lx + hw, by + hw, rx - hw, ty - hw, false);
         }
+    }
+
+    /// Adds a flat-ended vertical stem centered at `x_center`.
+    pub fn add_vstem(&mut self, x_center: f64, y0: f64, y1: f64, thickness: f64) {
+        let hw = thickness * 0.5;
+        self.add_rect(x_center - hw, y0, x_center + hw, y1, true);
+    }
+
+    /// Adds a flat-ended horizontal bar centered at `y_center`.
+    pub fn add_hbar(&mut self, x0: f64, x1: f64, y_center: f64, thickness: f64) {
+        let hh = thickness * 0.5;
+        self.add_rect(x0, y_center - hh, x1, y_center + hh, true);
+    }
+
+    /// Adds an optical-contrast elliptical ring with independent vertical stem and horizontal bar thicknesses.
+    pub fn add_oval_ring(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        rx: f64,
+        ry: f64,
+        v_stem: f64,
+        h_bar: f64,
+    ) {
+        self.add_ellipse_ring(
+            cx,
+            cy,
+            rx,
+            ry,
+            (rx - v_stem).max(20.0),
+            (ry - h_bar).max(20.0),
+        );
+    }
+
+    /// Samples a single cubic Bezier curve and strokes it as one continuous ribbon contour.
+    pub fn add_cubic_ribbon(
+        &mut self,
+        p0: (f64, f64),
+        p1: (f64, f64),
+        p2: (f64, f64),
+        p3: (f64, f64),
+        width: f64,
+        steps: usize,
+    ) {
+        self.add_cubic_chain(&[(p0, p1, p2, p3)], width, steps);
+    }
+
+    /// Concatenates chained cubic Bezier segments into one continuous ribbon contour with zero joint breaks.
+    pub fn add_cubic_chain(&mut self, segments: &[CubicSegment], width: f64, steps_per_seg: usize) {
+        if segments.is_empty() {
+            return;
+        }
+        let n = steps_per_seg.max(8);
+        let mut pts = Vec::with_capacity(segments.len() * n + 1);
+        for (idx, &(p0, p1, p2, p3)) in segments.iter().enumerate() {
+            let start_i = if idx == 0 { 0 } else { 1 };
+            for i in start_i..=n {
+                let t = (i as f64) / (n as f64);
+                let mt = 1.0 - t;
+                let mt2 = mt * mt;
+                let t2 = t * t;
+                let x = mt2 * mt * p0.0
+                    + 3.0 * mt2 * t * p1.0
+                    + 3.0 * mt * t2 * p2.0
+                    + t2 * t * p3.0;
+                let y = mt2 * mt * p0.1
+                    + 3.0 * mt2 * t * p1.1
+                    + 3.0 * mt * t2 * p2.1
+                    + t2 * t * p3.1;
+                pts.push((x, y));
+            }
+        }
+        self.add_stroke_polyline(&pts, width, false);
     }
 }
 

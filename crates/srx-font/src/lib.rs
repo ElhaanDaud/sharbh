@@ -39,7 +39,7 @@ pub use icon_preview::render_icon_preview_html;
 pub use ir::{
     IconStyle, OpticalSize, render_android_vector_drawable, render_svg, validate_bytecode,
 };
-pub use latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode};
+pub use latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, TypefaceMaster};
 pub use nerd::{NERD_V3_COMPAT_SPECS, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START};
 pub use nerd_vectors::{NERD_V3_COMPAT_VECTORS, total_nerd_vector_bytes, unique_nerd_vector_bytes};
 pub use outline::{

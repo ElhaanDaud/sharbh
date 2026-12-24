@@ -1,7 +1,10 @@
 //! Extended Latin (Latin-1 Supplement, Latin Extended-A, Sanskrit IAST),
 //! full Greek alphabet, and Mathematical Operators for Sharbh Apache-2.0 Nerd Fonts.
 
-use crate::latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, draw_ascii};
+use crate::latin::{
+    FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, TypefaceMaster, draw_ascii,
+    draw_ascii_with_master,
+};
 use crate::outline::{CAP_HEIGHT, GlyphOutline, ITALIC_SLANT_TAN, MONO_ADVANCE, X_HEIGHT};
 use std::f64::consts::PI;
 
@@ -152,39 +155,84 @@ fn add_mark(o: &mut GlyphOutline, mark: Mark, cx: f64, base_top: f64, w: f64) {
     }
 }
 
-fn compose_accented(base: char, marks: &[Mark], weight: FontWeight) -> (u16, GlyphOutline) {
-    // Use dotless 'i'/'j' base approximation for accented lowercase i/j.
+fn compose_accented(base: char, marks: &[Mark], master: TypefaceMaster) -> (u16, GlyphOutline) {
+    let v = master.v_stem;
+    let h = master.h_bar;
+    let xh = master.xh;
+    let desc = master.desc;
+    // Use dotless 'i'/'j' base with cursive exit hook on italic 'i'.
     let (adv, mut o) = if base == 'i' {
-        let s = weight.stroke();
+        let w = if master.mono { 1200u16 } else { 520u16 };
+        let sx = f64::from(w) * 0.5;
         let mut out = GlyphOutline::empty();
-        out.add_stroke_segment(260.0, 0.0, 260.0, f64::from(X_HEIGHT), s);
-        (520u16, out)
+        if master.cursive {
+            out.add_vstem(sx, 120.0, xh, v * 0.94);
+            out.add_stroke_arc(
+                sx + 115.0,
+                120.0,
+                115.0,
+                105.0,
+                PI,
+                PI * 1.72,
+                v * 0.88,
+                10,
+            );
+        } else {
+            out.add_vstem(sx, 0.0, xh, v * 0.94);
+            if master.mono {
+                out.add_hbar(f64::from(w) * 0.28, sx + v * 0.4, xh - h * 0.45, h * 0.88);
+                out.add_hbar(f64::from(w) * 0.26, f64::from(w) * 0.74, h * 0.45, h * 0.88);
+            }
+        }
+        (w, out)
     } else if base == 'j' {
-        let s = weight.stroke();
+        let w = if master.mono { 1200u16 } else { 580u16 };
+        let sx = if master.mono {
+            f64::from(w) * 0.58
+        } else {
+            f64::from(w) * 0.56
+        };
         let mut out = GlyphOutline::empty();
-        out.add_stroke_polyline(
-            &[
-                (300.0, f64::from(X_HEIGHT)),
-                (300.0, -380.0 * 0.45),
-                (170.0, -380.0 * 0.82),
-                (60.0, -380.0 * 0.68),
-            ],
-            s,
-            false,
+        out.add_vstem(sx, desc * 0.35, xh, v * 0.94);
+        if master.mono {
+            out.add_hbar(f64::from(w) * 0.32, sx + v * 0.4, xh - h * 0.45, h * 0.88);
+        }
+        out.add_stroke_arc(
+            sx - 180.0,
+            desc * 0.35,
+            180.0,
+            desc.abs() * 0.50,
+            PI,
+            2.0 * PI,
+            v * 0.88,
+            12,
         );
-        (560u16, out)
+        (w, out)
     } else {
-        draw_ascii(base, weight)
+        draw_ascii_with_master(base, master)
     };
+    let b = o.bbox();
     let top = if is_upper_latin(base) {
         f64::from(CAP_HEIGHT)
+    } else if matches!(base, 'd' | 'l' | 't') {
+        f64::from(b.y_max).min(f64::from(CAP_HEIGHT))
     } else {
         f64::from(X_HEIGHT)
     };
-    let cx = f64::from(adv) * 0.5;
-    let s = weight.stroke();
+    let cx = if b.x_max > b.x_min {
+        (f64::from(b.x_min) + f64::from(b.x_max)) * 0.5
+    } else {
+        f64::from(adv) * 0.5
+    };
+    let s = v.min(188.0);
     for &m in marks {
-        add_mark(&mut o, m, cx, top, s);
+        // Clamp uppercase top mark anchor so Bold accents stay <= ASCENDER - 20 (1880).
+        let anchor_top = if is_upper_latin(base) {
+            top.min(1445.0)
+        } else {
+            top
+        };
+        add_mark(&mut o, m, cx, anchor_top, s);
     }
     (adv, o)
 }
@@ -193,9 +241,21 @@ fn finalize_glyph(
     cp: u32,
     name: &str,
     raw_adv: u16,
+    o: GlyphOutline,
+    style: FontStyle,
+    metric_mode: GlyphMetricMode,
+) -> GeneratedGlyph {
+    finalize_glyph_inner(cp, name, raw_adv, o, style, metric_mode, true)
+}
+
+fn finalize_glyph_inner(
+    cp: u32,
+    name: &str,
+    raw_adv: u16,
     mut o: GlyphOutline,
     style: FontStyle,
     metric_mode: GlyphMetricMode,
+    allow_fit_scale: bool,
 ) -> GeneratedGlyph {
     let italic_pivot = f64::from(X_HEIGHT) * 0.35;
     if style.is_italic() {
@@ -203,11 +263,13 @@ fn finalize_glyph(
     }
     let advance = match metric_mode {
         GlyphMetricMode::Mono => {
-            let b = o.bbox();
-            let bw = f64::from(b.x_max) - f64::from(b.x_min);
-            if bw > f64::from(MONO_ADVANCE) - 100.0 {
-                let s = (f64::from(MONO_ADVANCE) - 120.0) / bw;
-                o.scale_and_translate(s, 1.0, 0.0, 0.0);
+            if allow_fit_scale {
+                let b = o.bbox();
+                let bw = f64::from(b.x_max) - f64::from(b.x_min);
+                if bw > f64::from(MONO_ADVANCE) - 100.0 {
+                    let s = (f64::from(MONO_ADVANCE) - 120.0) / bw;
+                    o.scale_and_translate(s, 1.0, 0.0, 0.0);
+                }
             }
             o.center_in_advance(MONO_ADVANCE);
             MONO_ADVANCE
@@ -1287,6 +1349,7 @@ pub fn build_extended_scripts(
     style: FontStyle,
     metric_mode: GlyphMetricMode,
 ) -> Vec<GeneratedGlyph> {
+    let master = TypefaceMaster::new(weight, style, metric_mode);
     let mut out = Vec::with_capacity(240);
 
     // 1. Latin-1 special punctuation/currency/ligatures + Euro
@@ -1494,8 +1557,16 @@ pub fn build_extended_scripts(
         (0x1E6D, "tdotbelow", 't', &[Mark::DotBelow]),
     ];
     for &(cp, name, base, marks) in accented {
-        let (adv, o) = compose_accented(base, marks, weight);
-        out.push(finalize_glyph(cp, name, adv, o, style, metric_mode));
+        let (adv, o) = compose_accented(base, marks, master);
+        out.push(finalize_glyph_inner(
+            cp,
+            name,
+            adv,
+            o,
+            style,
+            metric_mode,
+            false,
+        ));
     }
 
     // 3. Full Greek alphabet (44 new glyphs; skips 0x0394, 0x03A6, 0x03A8, 0x03BB, 0x03C8)

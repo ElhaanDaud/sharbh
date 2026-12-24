@@ -3,7 +3,8 @@
 //! Emits both proportional Normal (`ui-sans`) metrics and strict fixed-width `1200` Mono metrics.
 
 use crate::outline::{
-    ASCENDER, CAP_HEIGHT, DESCENDER, GlyphOutline, ITALIC_SLANT_TAN, MONO_ADVANCE, X_HEIGHT,
+    ASCENDER, CAP_HEIGHT, DESCENDER, GlyphOutline, ITALIC_SLANT_TAN, MONO_ADVANCE, OVERSHOOT,
+    X_HEIGHT,
 };
 
 /// Font slope/style selector.
@@ -81,6 +82,51 @@ impl FontWeight {
     }
 }
 
+/// Parametric neo-grotesque typeface master controlling stem weight, contrast,
+/// overshoot, ink traps, slant, cursive italic anatomy, and native Mono metrics.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TypefaceMaster {
+    pub v_stem: f64,
+    pub h_bar: f64,
+    pub diag_stem: f64,
+    pub overshoot: f64,
+    pub cap: f64,
+    pub xh: f64,
+    pub desc: f64,
+    pub ink_trap: f64,
+    pub slant_tan: f64,
+    pub cursive: bool,
+    pub mono: bool,
+}
+
+impl TypefaceMaster {
+    #[must_use]
+    pub const fn new(weight: FontWeight, style: FontStyle, metric_mode: GlyphMetricMode) -> Self {
+        let (v_stem, h_bar, diag_stem, ink_trap) = match weight {
+            FontWeight::Regular => (134.0, 116.0, 124.0, 14.0),
+            FontWeight::Bold => (204.0, 176.0, 188.0, 22.0),
+        };
+        let slant_tan = if style.is_italic() {
+            ITALIC_SLANT_TAN
+        } else {
+            0.0
+        };
+        Self {
+            v_stem,
+            h_bar,
+            diag_stem,
+            overshoot: OVERSHOOT as f64,
+            cap: CAP_HEIGHT as f64,
+            xh: X_HEIGHT as f64,
+            desc: -380.0,
+            ink_trap,
+            slant_tan,
+            cursive: style.is_italic(),
+            mono: matches!(metric_mode, GlyphMetricMode::Mono),
+        }
+    }
+}
+
 /// Latin glyph metric mode: proportional Normal vs strict single-cell Mono.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlyphMetricMode {
@@ -138,24 +184,17 @@ pub fn build_latin_and_symbols(
         outline: GlyphOutline::empty(),
     });
 
+    let master = TypefaceMaster::new(weight, style, metric_mode);
     // Printable ASCII 0x21..=0x7E
     for cp in 0x0021u32..=0x007Eu32 {
         let ch = char::from_u32(cp).unwrap_or('?');
-        let (raw_w, mut o) = draw_ascii(ch, weight);
+        let (raw_w, mut o) = draw_ascii_with_master(ch, master);
         if style.is_italic() {
-            o.shear_italic(ITALIC_SLANT_TAN, italic_pivot);
+            o.shear_italic(master.slant_tan, italic_pivot);
         }
         let advance = match metric_mode {
             GlyphMetricMode::Mono => {
-                // Keep natural visual stroke weight, optically center inside strict 1200 cell.
-                let b = o.bbox();
-                let bw = f64::from(b.x_max) - f64::from(b.x_min);
-                if bw > f64::from(MONO_ADVANCE) - 100.0 {
-                    let s = (f64::from(MONO_ADVANCE) - 120.0) / bw;
-                    let cy = (f64::from(b.y_min) + f64::from(b.y_max)) * 0.5;
-                    o.scale_and_translate(s, 1.0, 0.0, 0.0);
-                    let _ = cy;
-                }
+                // Native 1200-Mono geometry preserves unscaled vertical stem weight across all glyphs.
                 o.center_in_advance(MONO_ADVANCE);
                 MONO_ADVANCE
             }
@@ -287,322 +326,379 @@ fn ascii_glyph_name(ch: char) -> String {
     }
 }
 
-/// Draws one ASCII glyph at its natural proportional advance width.
+/// Draws one ASCII glyph using the upright proportional `TypefaceMaster`.
 pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
-    let s = weight.stroke();
-    let cap = f64::from(CAP_HEIGHT);
-    let xh = f64::from(X_HEIGHT);
-    let desc = -380.0;
+    draw_ascii_with_master(
+        ch,
+        TypefaceMaster::new(weight, FontStyle::Upright, GlyphMetricMode::Proportional),
+    )
+}
+
+/// Draws a neo-grotesque ampersand contour inside width `w` (shared with `ligatures.rs` for `&&`).
+pub(crate) fn draw_ampersand_outline(master: TypefaceMaster, w: f64) -> GlyphOutline {
     let mut o = GlyphOutline::empty();
-    let pad = 110.0;
+    let v = master.v_stem * 0.90;
+    let h = master.h_bar * 0.88;
+    let cap = master.cap;
+    let ov = master.overshoot;
+    // Smooth upper bowl with optical contrast
+    o.add_oval_ring(w * 0.45, cap * 0.77, w * 0.19, cap * 0.21, v * 0.86, h * 0.82);
+    // Flowing lower S-loop into right exit sweep via single continuous cubic chain
+    o.add_cubic_chain(
+        &[
+            (
+                (w * 0.56, cap * 0.62),
+                (w * 0.34, cap * 0.50),
+                (w * 0.14, cap * 0.40),
+                (w * 0.15, cap * 0.22),
+            ),
+            (
+                (w * 0.15, cap * 0.22),
+                (w * 0.15, 0.0 - ov),
+                (w * 0.36, -ov),
+                (w * 0.50, -ov * 0.4),
+            ),
+            (
+                (w * 0.50, -ov * 0.4),
+                (w * 0.68, cap * 0.02),
+                (w * 0.78, cap * 0.22),
+                (w * 0.87, cap * 0.44),
+            ),
+        ],
+        v * 0.86,
+        12,
+    );
+    // Diagonal crossing leg terminating at baseline
+    o.add_stroke_segment(w * 0.38, cap * 0.60, w * 0.88, 0.0, master.diag_stem * 0.88);
+    o
+}
+
+/// Draws one ASCII glyph driven by `TypefaceMaster` (neo-grotesque contrast, overshoot,
+/// native `1200`-Mono proportions, and true cursive italic lowercase).
+pub(crate) fn draw_ascii_with_master(ch: char, master: TypefaceMaster) -> (u16, GlyphOutline) {
+    let v = master.v_stem;
+    let h = master.h_bar;
+    let d = master.diag_stem;
+    let s = d;
+    let ov = master.overshoot;
+    let cap = master.cap;
+    let xh = master.xh;
+    let desc = master.desc;
+    let mono = master.mono;
+    let cursive = master.cursive;
+    let mut o = GlyphOutline::empty();
+    let pad = if mono { 100.0 } else { 110.0 };
 
     let adv: f64 = match ch {
         'A' => {
-            let w = 1220.0;
-            o.add_stroke_polyline(
-                &[(pad + 30.0, 0.0), (w * 0.5, cap), (w - pad - 30.0, 0.0)],
-                s,
-                false,
-            );
-            o.add_stroke_segment(w * 0.25, cap * 0.36, w * 0.75, cap * 0.36, s * 0.90);
+            let w = if mono { 1200.0 } else { 1220.0 };
+            let p = if mono { 96.0 } else { pad + 30.0 };
+            o.add_stroke_polyline(&[(p, 0.0), (w * 0.5, cap), (w - p, 0.0)], d, false);
+            o.add_hbar(w * 0.24, w * 0.76, cap * 0.35, h * 0.94);
             w
         }
         'B' => {
-            let w = 1140.0;
-            o.add_stroke_segment(pad + s * 0.3, 0.0, pad + s * 0.3, cap, s);
-            o.add_stroke_polyline(
-                &[
-                    (pad + s * 0.3, cap),
-                    (w - pad - 200.0, cap),
-                    (w - pad - 50.0, cap * 0.85),
-                    (w - pad - 50.0, cap * 0.65),
-                    (w - pad - 200.0, cap * 0.52),
-                    (pad + s * 0.3, cap * 0.52),
-                ],
-                s * 0.92,
-                false,
+            let w = if mono { 1200.0 } else { 1140.0 };
+            let sx = pad + v * 0.42;
+            let right_max = w - pad;
+            let mid_y = cap * 0.53;
+            let top_r = right_max - 48.0;
+            let top_rx = (cap - mid_y) * 0.50;
+            let top_cx = (top_r - top_rx).max(sx + 80.0);
+            let bot_rx = mid_y * 0.50;
+            let bot_cx = (right_max - bot_rx).max(sx + 100.0);
+            o.add_vstem(sx, 0.0, cap, v);
+            o.add_hbar(sx - v * 0.5, top_cx, cap - h * 0.5, h);
+            o.add_hbar(sx - v * 0.5, bot_cx, mid_y, h * 0.92);
+            o.add_hbar(sx - v * 0.5, bot_cx, h * 0.5, h);
+            o.add_stroke_arc(
+                top_cx,
+                (cap + mid_y) * 0.5 - h * 0.25,
+                top_rx,
+                (cap - mid_y) * 0.5 - h * 0.25,
+                -std::f64::consts::FRAC_PI_2,
+                std::f64::consts::FRAC_PI_2,
+                v * 0.88,
+                16,
             );
-            o.add_stroke_polyline(
-                &[
-                    (pad + s * 0.3, cap * 0.52),
-                    (w - pad - 150.0, cap * 0.52),
-                    (w - pad, cap * 0.36),
-                    (w - pad, cap * 0.16),
-                    (w - pad - 150.0, 0.0),
-                    (pad + s * 0.3, 0.0),
-                ],
-                s * 0.94,
-                false,
+            o.add_stroke_arc(
+                bot_cx,
+                mid_y * 0.5 + h * 0.25,
+                bot_rx,
+                mid_y * 0.5 - h * 0.25,
+                -std::f64::consts::FRAC_PI_2,
+                std::f64::consts::FRAC_PI_2,
+                v * 0.90,
+                16,
             );
             w
         }
         'C' => {
-            let w = 1140.0;
+            let w = if mono { 1200.0 } else { 1140.0 };
             o.add_stroke_arc(
                 w * 0.54,
                 cap * 0.5,
-                w * 0.42,
-                cap * 0.49,
-                0.70,
-                2.0 * std::f64::consts::PI - 0.70,
-                s,
+                w * 0.40,
+                cap * 0.50 + ov - h * 0.45,
+                0.68,
+                2.0 * std::f64::consts::PI - 0.68,
+                v * 0.94,
                 24,
             );
             w
         }
         'D' => {
-            let w = 1180.0;
-            o.add_stroke_segment(pad + s * 0.3, 0.0, pad + s * 0.3, cap, s);
-            o.add_stroke_segment(pad + s * 0.3, cap, w * 0.52, cap, s * 0.92);
-            o.add_stroke_segment(pad + s * 0.3, 0.0, w * 0.52, 0.0, s * 0.92);
+            let w = if mono { 1200.0 } else { 1180.0 };
+            let sx = pad + v * 0.42;
+            let ry = cap * 0.5 - h * 0.5;
+            let arc_cx = w * 0.50;
+            let rx = (w - pad - v * 0.5) - arc_cx;
+            o.add_vstem(sx, 0.0, cap, v);
+            o.add_hbar(sx - v * 0.5, arc_cx, cap - h * 0.5, h);
+            o.add_hbar(sx - v * 0.5, arc_cx, h * 0.5, h);
             o.add_stroke_arc(
-                w * 0.52,
+                arc_cx,
                 cap * 0.5,
-                w * 0.39,
-                cap * 0.5,
+                rx,
+                ry,
                 -std::f64::consts::FRAC_PI_2,
                 std::f64::consts::FRAC_PI_2,
-                s * 0.96,
+                v * 0.94,
                 20,
             );
             w
         }
         'E' => {
-            let w = 1080.0;
-            o.add_stroke_polyline(
-                &[
-                    (w - pad, cap),
-                    (pad + s * 0.3, cap),
-                    (pad + s * 0.3, 0.0),
-                    (w - pad, 0.0),
-                ],
-                s,
-                false,
-            );
-            o.add_stroke_segment(
-                pad + s * 0.3,
-                cap * 0.52,
-                w - pad - 120.0,
-                cap * 0.52,
-                s * 0.90,
-            );
+            let w = if mono { 1200.0 } else { 1080.0 };
+            let sx = pad + v * 0.45;
+            o.add_vstem(sx, 0.0, cap, v);
+            o.add_hbar(sx - v * 0.5, w - pad, cap - h * 0.5, h);
+            o.add_hbar(sx - v * 0.5, w - pad - 100.0, cap * 0.52, h * 0.94);
+            o.add_hbar(sx - v * 0.5, w - pad, h * 0.5, h);
             w
         }
         'F' => {
-            let w = 1040.0;
-            o.add_stroke_polyline(
-                &[(pad + s * 0.3, 0.0), (pad + s * 0.3, cap), (w - pad, cap)],
-                s,
-                false,
-            );
-            o.add_stroke_segment(
-                pad + s * 0.3,
-                cap * 0.52,
-                w - pad - 120.0,
-                cap * 0.52,
-                s * 0.90,
-            );
+            let w = if mono { 1200.0 } else { 1040.0 };
+            let sx = pad + v * 0.45;
+            o.add_vstem(sx, 0.0, cap, v);
+            o.add_hbar(sx - v * 0.5, w - pad, cap - h * 0.5, h);
+            o.add_hbar(sx - v * 0.5, w - pad - 110.0, cap * 0.52, h * 0.94);
             w
         }
         'G' => {
-            let w = 1180.0;
+            let w = if mono { 1200.0 } else { 1180.0 };
             o.add_stroke_arc(
                 w * 0.52,
                 cap * 0.5,
-                w * 0.41,
-                cap * 0.49,
-                0.70,
-                2.0 * std::f64::consts::PI - 0.15,
-                s,
+                w * 0.39,
+                cap * 0.50 + ov - h * 0.45,
+                0.68,
+                2.0 * std::f64::consts::PI - 0.14,
+                v * 0.94,
                 24,
             );
-            o.add_stroke_polyline(
-                &[
-                    (w * 0.54, cap * 0.46),
-                    (w - pad, cap * 0.46),
-                    (w - pad, 0.0),
-                ],
-                s * 0.92,
-                false,
-            );
+            let rx = w - pad - v * 0.45;
+            o.add_hbar(w * 0.54, rx + v * 0.5, cap * 0.47, h * 0.96);
+            o.add_vstem(rx, 0.0, cap * 0.47 + h * 0.48, v * 0.94);
             w
         }
         'H' => {
-            let w = 1180.0;
-            o.add_stroke_segment(pad + s * 0.3, 0.0, pad + s * 0.3, cap, s);
-            o.add_stroke_segment(w - pad - s * 0.3, 0.0, w - pad - s * 0.3, cap, s);
-            o.add_stroke_segment(
-                pad + s * 0.3,
-                cap * 0.52,
-                w - pad - s * 0.3,
-                cap * 0.52,
-                s * 0.92,
-            );
+            let w = if mono { 1200.0 } else { 1180.0 };
+            let lx = pad + v * 0.45;
+            let rx = w - pad - v * 0.45;
+            o.add_vstem(lx, 0.0, cap, v);
+            o.add_vstem(rx, 0.0, cap, v);
+            o.add_hbar(lx, rx, cap * 0.52, h);
             w
         }
         'I' => {
-            let w = 680.0;
-            o.add_stroke_segment(w * 0.5, 0.0, w * 0.5, cap, s);
-            o.add_stroke_segment(pad, cap, w - pad, cap, s * 0.88);
-            o.add_stroke_segment(pad, 0.0, w - pad, 0.0, s * 0.88);
+            let w = if mono { 1200.0 } else { 680.0 };
+            let sp = if mono { 240.0 } else { pad };
+            o.add_vstem(w * 0.5, 0.0, cap, v);
+            o.add_hbar(sp, w - sp, cap - h * 0.5, h);
+            o.add_hbar(sp, w - sp, h * 0.5, h);
             w
         }
         'J' => {
-            let w = 940.0;
-            o.add_stroke_segment(w - pad - s * 0.4, cap, w - pad - s * 0.4, cap * 0.32, s);
+            let w = if mono { 1200.0 } else { 940.0 };
+            let rx = w - pad - v * 0.55;
+            let lx = pad + v * 0.65;
+            o.add_vstem(rx, cap * 0.30, cap, v);
             o.add_stroke_arc(
-                w * 0.46,
+                (lx + rx) * 0.5,
                 cap * 0.30,
-                w * 0.32,
-                cap * 0.30,
+                (rx - lx) * 0.5,
+                cap * 0.30 + ov - h * 0.45,
                 std::f64::consts::PI,
                 2.0 * std::f64::consts::PI,
-                s,
+                v * 0.94,
                 16,
             );
+            if mono {
+                o.add_hbar(w * 0.38, rx + v * 0.5, cap - h * 0.5, h * 0.92);
+            }
             w
         }
         'K' => {
-            let w = 1140.0;
-            o.add_stroke_segment(pad + s * 0.3, 0.0, pad + s * 0.3, cap, s);
-            o.add_stroke_segment(w - pad - 20.0, cap, pad + s * 0.3, cap * 0.42, s * 0.94);
-            o.add_stroke_segment(w * 0.40, cap * 0.56, w - pad, 0.0, s * 0.94);
+            let w = if mono { 1200.0 } else { 1140.0 };
+            let sx = pad + v * 0.45;
+            o.add_vstem(sx, 0.0, cap, v);
+            o.add_stroke_segment(w - pad - 20.0, cap, sx + v * 0.1, cap * 0.42, d * 0.94);
+            o.add_stroke_segment(w * 0.42, cap * 0.56, w - pad, 0.0, d * 0.94);
             w
         }
         'L' => {
-            let w = 1020.0;
-            o.add_stroke_polyline(
-                &[(pad + s * 0.3, cap), (pad + s * 0.3, 0.0), (w - pad, 0.0)],
-                s,
-                false,
-            );
+            let w = if mono { 1200.0 } else { 1020.0 };
+            let sx = pad + v * 0.45;
+            o.add_vstem(sx, 0.0, cap, v);
+            o.add_hbar(sx - v * 0.5, w - pad, h * 0.5, h);
             w
         }
         'M' => {
-            let w = 1520.0;
+            let w = if mono { 1200.0 } else { 1520.0 };
+            let mp = if mono { 76.0 } else { pad + v * 0.25 };
+            let lx = mp + v * 0.42;
+            let rx = w - mp - v * 0.42;
+            let trap = master.ink_trap;
+            // Full unscaled vertical stems in both Mono and Proportional modes.
+            o.add_vstem(lx, 0.0, cap, v * 0.94);
+            o.add_vstem(rx, 0.0, cap, v * 0.94);
             o.add_stroke_polyline(
                 &[
-                    (pad + s * 0.25, 0.0),
-                    (pad + s * 0.25, cap),
-                    (w * 0.5, cap * 0.26),
-                    (w - pad - s * 0.25, cap),
-                    (w - pad - s * 0.25, 0.0),
+                    (lx, cap - trap),
+                    (w * 0.5, cap * 0.24),
+                    (rx, cap - trap),
                 ],
-                s * 0.96,
+                d * 0.92,
                 false,
             );
             w
         }
         'N' => {
-            let w = 1180.0;
-            o.add_stroke_polyline(
-                &[
-                    (pad + s * 0.3, 0.0),
-                    (pad + s * 0.3, cap),
-                    (w - pad - s * 0.3, 0.0),
-                    (w - pad - s * 0.3, cap),
-                ],
-                s * 0.96,
-                false,
-            );
+            let w = if mono { 1200.0 } else { 1180.0 };
+            let lx = pad + v * 0.45;
+            let rx = w - pad - v * 0.45;
+            let trap = master.ink_trap;
+            o.add_vstem(lx, 0.0, cap, v * 0.94);
+            o.add_vstem(rx, 0.0, cap, v * 0.94);
+            o.add_stroke_segment(lx + trap * 0.5, cap - trap, rx - trap * 0.5, trap, d * 0.92);
             w
         }
         'O' => {
-            let w = 1220.0;
+            let w = if mono { 1200.0 } else { 1220.0 };
             let cx = w * 0.5;
             let cy = cap * 0.5;
-            let rx = w * 0.42;
-            let ry = cap * 0.51;
-            o.add_ellipse(cx, cy, rx, ry, true);
-            o.add_ellipse(cx, cy, (rx - s).max(20.0), (ry - s * 0.95).max(20.0), false);
+            let rx = w * 0.5 - pad;
+            let ry = cap * 0.5 + ov;
+            o.add_oval_ring(cx, cy, rx, ry, v, h);
             w
         }
         'P' => {
-            let w = 1120.0;
-            o.add_stroke_segment(pad + s * 0.3, 0.0, pad + s * 0.3, cap, s);
-            o.add_stroke_polyline(
-                &[
-                    (pad + s * 0.3, cap),
-                    (w * 0.56, cap),
-                    (w - pad, cap * 0.84),
-                    (w - pad, cap * 0.62),
-                    (w * 0.56, cap * 0.46),
-                    (pad + s * 0.3, cap * 0.46),
-                ],
-                s * 0.94,
-                false,
+            let w = if mono { 1200.0 } else { 1120.0 };
+            let sx = pad + v * 0.45;
+            let mid_y = cap * 0.48;
+            let rx = (cap - mid_y) * 0.50;
+            let cx = (w - pad - rx).max(sx + 100.0);
+            o.add_vstem(sx, 0.0, cap, v);
+            o.add_hbar(sx - v * 0.5, cx, cap - h * 0.5, h);
+            o.add_hbar(sx - v * 0.5, cx, mid_y, h * 0.94);
+            o.add_stroke_arc(
+                cx,
+                (cap + mid_y) * 0.5 - h * 0.25,
+                rx,
+                (cap - mid_y) * 0.5 - h * 0.25,
+                -std::f64::consts::FRAC_PI_2,
+                std::f64::consts::FRAC_PI_2,
+                v * 0.90,
+                16,
             );
             w
         }
         'Q' => {
-            let w = 1220.0;
+            let w = if mono { 1200.0 } else { 1220.0 };
             let cx = w * 0.5;
             let cy = cap * 0.5;
-            let rx = w * 0.42;
-            let ry = cap * 0.51;
-            o.add_ellipse(cx, cy, rx, ry, true);
-            o.add_ellipse(cx, cy, (rx - s).max(20.0), (ry - s * 0.95).max(20.0), false);
-            o.add_stroke_segment(w * 0.58, cap * 0.28, w - pad + 20.0, -60.0, s * 0.92);
+            let rx = w * 0.5 - pad;
+            let ry = cap * 0.5 + ov;
+            o.add_oval_ring(cx, cy, rx, ry, v, h);
+            o.add_stroke_segment(w * 0.58, cap * 0.26, w - pad + 10.0, -70.0, d * 0.90);
             w
         }
         'R' => {
-            let w = 1140.0;
-            o.add_stroke_segment(pad + s * 0.3, 0.0, pad + s * 0.3, cap, s);
-            o.add_stroke_polyline(
-                &[
-                    (pad + s * 0.3, cap),
-                    (w * 0.56, cap),
-                    (w - pad, cap * 0.84),
-                    (w - pad, cap * 0.62),
-                    (w * 0.56, cap * 0.46),
-                    (pad + s * 0.3, cap * 0.46),
-                ],
-                s * 0.94,
-                false,
+            let w = if mono { 1200.0 } else { 1140.0 };
+            let sx = pad + v * 0.45;
+            let mid_y = cap * 0.49;
+            let rx = (cap - mid_y) * 0.50;
+            let cx = (w - pad - rx).max(sx + 100.0);
+            o.add_vstem(sx, 0.0, cap, v);
+            o.add_hbar(sx - v * 0.5, cx, cap - h * 0.5, h);
+            o.add_hbar(sx - v * 0.5, cx, mid_y, h * 0.94);
+            o.add_stroke_arc(
+                cx,
+                (cap + mid_y) * 0.5 - h * 0.25,
+                rx,
+                (cap - mid_y) * 0.5 - h * 0.25,
+                -std::f64::consts::FRAC_PI_2,
+                std::f64::consts::FRAC_PI_2,
+                v * 0.90,
+                16,
             );
-            o.add_stroke_segment(w * 0.54, cap * 0.46, w - pad + 10.0, 0.0, s * 0.95);
+            o.add_stroke_segment(w * 0.54, mid_y, w - pad, 0.0, d * 0.94);
             w
         }
         'S' => {
-            let w = 1100.0;
-            o.add_stroke_polyline(
+            let w = if mono { 1200.0 } else { 1100.0 };
+            let hw = v * 0.45;
+            let lx = pad + hw;
+            let rx = w - pad - hw;
+            let top_y = cap + ov - hw;
+            let bot_y = -ov + hw;
+            o.add_cubic_chain(
                 &[
-                    (w - pad - 40.0, cap * 0.84),
-                    (w * 0.54, cap),
-                    (w * 0.32, cap),
-                    (pad + 30.0, cap * 0.82),
-                    (pad + 30.0, cap * 0.66),
-                    (w * 0.34, cap * 0.54),
-                    (w * 0.66, cap * 0.46),
-                    (w - pad, cap * 0.34),
-                    (w - pad, cap * 0.16),
-                    (w * 0.66, 0.0),
-                    (w * 0.32, 0.0),
-                    (pad + 20.0, cap * 0.16),
+                    (
+                        (rx - 30.0, cap * 0.80),
+                        (rx - 20.0, top_y),
+                        (lx + 40.0, top_y + 10.0),
+                        (lx + 20.0, cap * 0.77),
+                    ),
+                    (
+                        (lx + 20.0, cap * 0.77),
+                        (lx, cap * 0.54),
+                        (rx, cap * 0.50),
+                        (rx, cap * 0.24),
+                    ),
+                    (
+                        (rx, cap * 0.24),
+                        (rx, bot_y - 10.0),
+                        (lx + 20.0, bot_y),
+                        (lx, cap * 0.21),
+                    ),
                 ],
-                s * 0.94,
-                false,
+                v * 0.92,
+                12,
             );
             w
         }
         'T' => {
-            let w = 1080.0;
-            o.add_stroke_segment(pad - 20.0, cap, w - pad + 20.0, cap, s);
-            o.add_stroke_segment(w * 0.5, 0.0, w * 0.5, cap, s);
+            let w = if mono { 1200.0 } else { 1080.0 };
+            o.add_hbar(pad - 10.0, w - pad + 10.0, cap - h * 0.5, h);
+            o.add_vstem(w * 0.5, 0.0, cap, v);
             w
         }
         'U' => {
-            let w = 1180.0;
-            o.add_stroke_segment(pad + s * 0.3, cap, pad + s * 0.3, cap * 0.34, s);
-            o.add_stroke_segment(w - pad - s * 0.3, cap, w - pad - s * 0.3, cap * 0.34, s);
+            let w = if mono { 1200.0 } else { 1180.0 };
+            let lx = pad + v * 0.45;
+            let rx = w - pad - v * 0.45;
+            o.add_vstem(lx, cap * 0.34, cap, v);
+            o.add_vstem(rx, cap * 0.34, cap, v);
             o.add_stroke_arc(
                 w * 0.5,
                 cap * 0.34,
-                w * 0.5 - pad - s * 0.3,
-                cap * 0.34,
+                (rx - lx) * 0.5,
+                cap * 0.34 + ov - h * 0.45,
                 std::f64::consts::PI,
                 2.0 * std::f64::consts::PI,
-                s,
+                v * 0.94,
                 16,
             );
             w
@@ -611,913 +707,1012 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
             let w = 1200.0;
             o.add_stroke_polyline(
                 &[(pad + 20.0, cap), (w * 0.5, 0.0), (w - pad - 20.0, cap)],
-                s,
+                d,
                 false,
             );
             w
         }
         'W' => {
-            let w = 1560.0;
+            let w = if mono { 1200.0 } else { 1560.0 };
+            let mp = if mono { 84.0 } else { pad };
             o.add_stroke_polyline(
                 &[
-                    (pad, cap),
-                    (w * 0.27, 0.0),
-                    (w * 0.50, cap * 0.68),
-                    (w * 0.73, 0.0),
-                    (w - pad, cap),
+                    (mp, cap),
+                    (w * 0.28, 0.0),
+                    (w * 0.50, cap * 0.66 - master.ink_trap),
+                    (w * 0.72, 0.0),
+                    (w - mp, cap),
                 ],
-                s * 0.94,
+                d * 0.90,
                 false,
             );
             w
         }
         'X' => {
-            let w = 1160.0;
-            o.add_stroke_segment(pad + 20.0, cap, w - pad - 20.0, 0.0, s);
-            o.add_stroke_segment(w - pad - 20.0, cap, pad + 20.0, 0.0, s);
+            let w = if mono { 1200.0 } else { 1160.0 };
+            o.add_stroke_segment(pad + 20.0, cap, w - pad - 20.0, 0.0, d);
+            o.add_stroke_segment(w - pad - 20.0, cap, pad + 20.0, 0.0, d);
             w
         }
         'Y' => {
-            let w = 1160.0;
+            let w = if mono { 1200.0 } else { 1160.0 };
             o.add_stroke_polyline(
                 &[
                     (pad + 20.0, cap),
                     (w * 0.5, cap * 0.48),
                     (w - pad - 20.0, cap),
                 ],
-                s,
+                d,
                 false,
             );
-            o.add_stroke_segment(w * 0.5, cap * 0.48, w * 0.5, 0.0, s);
+            o.add_vstem(w * 0.5, 0.0, cap * 0.48, v);
             w
         }
         'Z' => {
-            let w = 1080.0;
-            o.add_stroke_polyline(
-                &[
-                    (pad + 10.0, cap),
-                    (w - pad - 10.0, cap),
-                    (pad + 10.0, 0.0),
-                    (w - pad - 10.0, 0.0),
-                ],
-                s,
-                false,
-            );
+            let w = if mono { 1200.0 } else { 1080.0 };
+            o.add_hbar(pad, w - pad, cap - h * 0.5, h);
+            o.add_hbar(pad, w - pad, h * 0.5, h);
+            o.add_stroke_segment(w - pad - 20.0, cap - h * 0.4, pad + 20.0, h * 0.4, d * 0.94);
             w
         }
         'a' => {
-            let w = 1060.0;
-            let rx_stem = w - pad - s * 0.25;
-            let loop_left = pad + 15.0;
-            let loop_cx = (loop_left + rx_stem) * 0.5;
-            let loop_rx = (rx_stem - loop_left) * 0.5;
-            o.add_stroke_arc(
-                loop_cx,
-                xh * 0.30,
-                loop_rx,
-                xh * 0.30,
-                std::f64::consts::FRAC_PI_2,
-                std::f64::consts::PI * 1.95,
-                s * 0.90,
-                16,
-            );
-            o.add_stroke_polyline(
-                &[
-                    (pad + 60.0, xh * 0.85),
-                    (w * 0.56, xh),
-                    (rx_stem, xh * 0.78),
-                    (rx_stem, 0.0),
-                ],
-                s * 0.92,
-                false,
-            );
-            o.add_stroke_segment(loop_cx, xh * 0.56, rx_stem, xh * 0.56, s * 0.86);
+            let w = if mono { 1200.0 } else { 1060.0 };
+            let rx_stem = w - pad - v * 0.45;
+            if cursive {
+                // Single-storey cursive italic 'a' with smooth exit flick.
+                let bowl_left = pad + 10.0;
+                let cx = (bowl_left + rx_stem + v * 0.25) * 0.5;
+                let rx = (rx_stem + v * 0.25 - bowl_left) * 0.5;
+                o.add_oval_ring(cx, xh * 0.5, rx, xh * 0.5 + ov, v * 0.92, h * 0.88);
+                o.add_vstem(rx_stem, 150.0, xh, v * 0.92);
+                o.add_cubic_ribbon(
+                    (rx_stem, 165.0),
+                    (rx_stem, 20.0),
+                    (rx_stem + 45.0, -ov * 0.4),
+                    (w - pad + 40.0, 120.0),
+                    v * 0.86,
+                    10,
+                );
+            } else {
+                let loop_left = pad + 20.0;
+                let loop_cx = (loop_left + rx_stem) * 0.5;
+                let loop_rx = (rx_stem - loop_left) * 0.5;
+                o.add_stroke_arc(
+                    loop_cx,
+                    xh * 0.30,
+                    loop_rx,
+                    xh * 0.30 + ov - h * 0.4,
+                    std::f64::consts::FRAC_PI_2,
+                    std::f64::consts::PI * 1.95,
+                    v * 0.88,
+                    16,
+                );
+                o.add_stroke_polyline(
+                    &[
+                        (pad + 60.0, xh * 0.84),
+                        (w * 0.56, xh + ov - h * 0.45),
+                        (rx_stem, xh * 0.78),
+                    ],
+                    v * 0.88,
+                    false,
+                );
+                o.add_vstem(rx_stem, 0.0, xh * 0.78, v * 0.92);
+                o.add_hbar(loop_cx - 20.0, rx_stem, xh * 0.56, h * 0.88);
+            }
             w
         }
         'b' => {
-            let w = 1080.0;
-            let sx = pad + s * 0.25;
-            let bowl_left = sx - s * 0.35;
+            let w = if mono { 1200.0 } else { 1080.0 };
+            let sx = pad + v * 0.45;
+            let bowl_left = sx - v * 0.35;
             let bowl_right = w - pad;
             let cx = (bowl_left + bowl_right) * 0.5;
             let rx = (bowl_right - bowl_left) * 0.5;
-            o.add_stroke_segment(sx, 0.0, sx, cap, s * 0.94);
-            o.add_ellipse(cx, xh * 0.5, rx, xh * 0.51, true);
-            o.add_ellipse(
-                cx,
-                xh * 0.5,
-                (rx - s * 0.92).max(20.0),
-                (xh * 0.51 - s * 0.86).max(20.0),
-                false,
-            );
+            o.add_vstem(sx, 0.0, cap, v * 0.94);
+            o.add_oval_ring(cx, xh * 0.5, rx, xh * 0.5 + ov, v * 0.92, h * 0.88);
             w
         }
         'c' => {
-            let w = 1020.0;
+            let w = if mono { 1200.0 } else { 1020.0 };
             o.add_stroke_arc(
                 w * 0.54,
                 xh * 0.5,
-                w * 0.37,
-                xh * 0.48,
+                w * 0.36,
+                xh * 0.50 + ov - h * 0.44,
                 0.70,
                 2.0 * std::f64::consts::PI - 0.70,
-                s * 0.92,
+                v * 0.90,
                 20,
             );
             w
         }
         'd' => {
-            let w = 1080.0;
-            let sx = w - pad - s * 0.25;
+            let w = if mono { 1200.0 } else { 1080.0 };
+            let sx = w - pad - v * 0.45;
             let bowl_left = pad;
-            let bowl_right = sx + s * 0.35;
+            let bowl_right = sx + v * 0.35;
             let cx = (bowl_left + bowl_right) * 0.5;
             let rx = (bowl_right - bowl_left) * 0.5;
-            o.add_stroke_segment(sx, 0.0, sx, cap, s * 0.94);
-            o.add_ellipse(cx, xh * 0.5, rx, xh * 0.51, true);
-            o.add_ellipse(
-                cx,
-                xh * 0.5,
-                (rx - s * 0.92).max(20.0),
-                (xh * 0.51 - s * 0.86).max(20.0),
-                false,
-            );
+            o.add_vstem(sx, 0.0, cap, v * 0.94);
+            o.add_oval_ring(cx, xh * 0.5, rx, xh * 0.5 + ov, v * 0.92, h * 0.88);
             w
         }
         'e' => {
-            let w = 1060.0;
+            let w = if mono { 1200.0 } else { 1060.0 };
+            let bar_y = if cursive { xh * 0.54 } else { xh * 0.52 };
+            let lower_end = if cursive {
+                2.0 * std::f64::consts::PI - 0.62
+            } else {
+                2.0 * std::f64::consts::PI - 0.75
+            };
+            let rx = w * 0.35;
             o.add_stroke_arc(
                 w * 0.5,
                 xh * 0.5,
-                w * 0.36,
-                xh * 0.47,
+                rx,
+                xh * 0.50 + ov - h * 0.44,
                 0.0,
-                2.0 * std::f64::consts::PI - 0.75,
-                s * 0.90,
+                lower_end,
+                v * 0.88,
                 24,
             );
-            o.add_stroke_segment(w * 0.14, xh * 0.52, w * 0.86, xh * 0.52, s * 0.86);
+            o.add_hbar(w * 0.5 - rx, w * 0.5 + rx, bar_y, h * 0.88);
             w
         }
         'f' => {
-            let w = 740.0;
-            o.add_stroke_segment(w * 0.46, 0.0, w * 0.46, cap * 0.84, s * 0.92);
-            o.add_stroke_arc(
-                w * 0.66,
-                cap * 0.84,
-                w * 0.20,
-                cap * 0.16,
-                std::f64::consts::FRAC_PI_2 - 0.3,
-                std::f64::consts::PI,
-                s * 0.90,
-                10,
-            );
-            o.add_stroke_segment(pad + 10.0, xh, w - pad, xh, s * 0.86);
+            let w = if mono { 1200.0 } else { 740.0 };
+            let sx = w * 0.48;
+            if cursive {
+                // Calligraphic descending cursive italic 'f'.
+                o.add_vstem(sx, desc * 0.55, cap * 0.82, v * 0.92);
+                o.add_stroke_arc(
+                    sx + 170.0,
+                    cap * 0.82,
+                    170.0,
+                    cap * 0.18 + ov - h * 0.42,
+                    std::f64::consts::FRAC_PI_2 - 0.32,
+                    std::f64::consts::PI,
+                    v * 0.88,
+                    12,
+                );
+                o.add_stroke_arc(
+                    sx - 165.0,
+                    desc * 0.55,
+                    165.0,
+                    110.0,
+                    -std::f64::consts::FRAC_PI_2 - 0.15,
+                    0.0,
+                    v * 0.88,
+                    12,
+                );
+                let cross_l = if mono { 240.0 } else { pad + 10.0 };
+                let cross_r = if mono { w - 240.0 } else { w - pad };
+                o.add_hbar(cross_l, cross_r, xh - h * 0.1, h * 0.86);
+            } else {
+                o.add_vstem(sx, 0.0, cap * 0.83, v * 0.92);
+                o.add_stroke_arc(
+                    sx + 185.0,
+                    cap * 0.83,
+                    185.0,
+                    cap * 0.17 + ov - h * 0.42,
+                    std::f64::consts::FRAC_PI_2 - 0.30,
+                    std::f64::consts::PI,
+                    v * 0.88,
+                    10,
+                );
+                let cross_l = if mono { 260.0 } else { pad + 10.0 };
+                let cross_r = if mono { w - 260.0 } else { w - pad };
+                o.add_hbar(cross_l, cross_r, xh - h * 0.1, h * 0.86);
+            }
             w
         }
         'g' => {
-            let w = 1080.0;
-            let sx = w - pad - s * 0.25;
+            let w = if mono { 1200.0 } else { 1080.0 };
+            let sx = w - pad - v * 0.45;
             let bowl_left = pad + 10.0;
-            let bowl_right = sx + s * 0.35;
+            let bowl_right = sx + v * 0.35;
             let cx = (bowl_left + bowl_right) * 0.5;
             let rx = (bowl_right - bowl_left) * 0.5;
-            o.add_ellipse(cx, xh * 0.5, rx, xh * 0.48, true);
-            o.add_ellipse(
-                cx,
-                xh * 0.5,
-                (rx - s * 0.88).max(20.0),
-                (xh * 0.48 - s * 0.84).max(20.0),
-                false,
-            );
-            o.add_stroke_segment(sx, xh, sx, desc * 0.50, s * 0.92);
-            let tail_left = pad + 60.0;
+            o.add_oval_ring(cx, xh * 0.5, rx, xh * 0.48 + ov, v * 0.88, h * 0.84);
+            let tail_y = if cursive { desc * 0.58 } else { desc * 0.50 };
+            o.add_vstem(sx, tail_y, xh, v * 0.92);
+            let tail_left = if cursive { pad + 90.0 } else { pad + 60.0 };
             let tail_cx = (tail_left + sx) * 0.5;
             let tail_rx = (sx - tail_left) * 0.5;
             o.add_stroke_arc(
                 tail_cx,
-                desc * 0.50,
+                tail_y,
                 tail_rx,
-                desc.abs() * 0.50,
+                tail_y.abs() * 0.52,
                 std::f64::consts::PI,
                 2.0 * std::f64::consts::PI,
-                s * 0.90,
+                v * 0.88,
                 14,
             );
             w
         }
         'h' => {
-            let w = 1060.0;
-            let lx = pad + s * 0.25;
-            let rx_stem = w - pad - s * 0.25;
+            let w = if mono { 1200.0 } else { 1060.0 };
+            let lx = pad + v * 0.45;
+            let rx_stem = w - pad - v * 0.45;
             let cx = (lx + rx_stem) * 0.5;
             let arch_rx = (rx_stem - lx) * 0.5;
-            o.add_stroke_segment(lx, 0.0, lx, cap, s * 0.94);
+            o.add_vstem(lx, 0.0, cap, v * 0.94);
             o.add_stroke_arc(
                 cx,
                 xh * 0.62,
                 arch_rx,
-                xh * 0.36,
+                xh * 0.38 + ov - h * 0.42,
                 0.0,
                 std::f64::consts::PI,
-                s * 0.90,
+                v * 0.90,
                 14,
             );
-            o.add_stroke_segment(rx_stem, xh * 0.62, rx_stem, 0.0, s * 0.94);
+            o.add_vstem(rx_stem, 0.0, xh * 0.62, v * 0.94);
             w
         }
         'i' => {
-            let w = 520.0;
-            o.add_stroke_segment(w * 0.5, 0.0, w * 0.5, xh, s * 0.94);
-            o.add_circle(w * 0.5, cap * 0.94, s * 0.60, true);
+            let w = if mono { 1200.0 } else { 520.0 };
+            let sx = w * 0.5;
+            o.add_vstem(sx, 0.0, xh, v * 0.94);
+            if mono {
+                o.add_hbar(w * 0.28, sx + v * 0.4, xh - h * 0.45, h * 0.88);
+                o.add_hbar(w * 0.26, w * 0.74, h * 0.45, h * 0.88);
+            }
+            o.add_circle(sx, cap * 0.94, (v * 0.56).max(66.0), true);
             w
         }
         'j' => {
-            let w = 580.0;
-            o.add_stroke_segment(w * 0.56, xh, w * 0.56, desc * 0.35, s * 0.94);
+            let w = if mono { 1200.0 } else { 580.0 };
+            let sx = if mono { w * 0.58 } else { w * 0.56 };
+            o.add_vstem(sx, desc * 0.35, xh, v * 0.94);
+            if mono {
+                o.add_hbar(w * 0.32, sx + v * 0.4, xh - h * 0.45, h * 0.88);
+            }
             o.add_stroke_arc(
-                w * 0.32,
+                sx - 180.0,
                 desc * 0.35,
-                w * 0.24,
-                desc.abs() * 0.55,
+                180.0,
+                desc.abs() * 0.50,
                 std::f64::consts::PI,
                 2.0 * std::f64::consts::PI,
-                s * 0.90,
-                10,
+                v * 0.88,
+                12,
             );
-            o.add_circle(w * 0.56, cap * 0.94, s * 0.60, true);
+            o.add_circle(sx, cap * 0.94, (v * 0.56).max(66.0), true);
             w
         }
         'k' => {
-            let w = 1000.0;
-            o.add_stroke_segment(pad + s * 0.25, 0.0, pad + s * 0.25, cap, s * 0.94);
-            o.add_stroke_segment(w - pad, xh, pad + s * 0.25, xh * 0.38, s * 0.90);
-            o.add_stroke_segment(w * 0.42, xh * 0.54, w - pad, 0.0, s * 0.92);
+            let w = if mono { 1200.0 } else { 1000.0 };
+            let sx = pad + v * 0.45;
+            o.add_vstem(sx, 0.0, cap, v * 0.94);
+            if cursive {
+                // Cursive looped upper arm + smooth kicked exit leg.
+                o.add_cubic_ribbon(
+                    (sx + 10.0, xh * 0.46),
+                    (w * 0.62, xh * 0.62),
+                    (w - pad - 40.0, xh * 0.82),
+                    (w * 0.72, xh + ov * 0.5),
+                    v * 0.84,
+                    10,
+                );
+                o.add_cubic_ribbon(
+                    (w * 0.72, xh + ov * 0.5),
+                    (w * 0.56, xh * 0.96),
+                    (w * 0.48, xh * 0.62),
+                    (w * 0.44, xh * 0.48),
+                    v * 0.82,
+                    10,
+                );
+                o.add_cubic_ribbon(
+                    (w * 0.44, xh * 0.48),
+                    (w * 0.60, xh * 0.24),
+                    (w * 0.74, 20.0),
+                    (w - pad + 20.0, 95.0),
+                    d * 0.88,
+                    10,
+                );
+            } else {
+                o.add_stroke_segment(w - pad, xh, sx + v * 0.1, xh * 0.38, d * 0.90);
+                o.add_stroke_segment(w * 0.42, xh * 0.54, w - pad, 0.0, d * 0.92);
+            }
             w
         }
         'l' => {
-            let w = 540.0;
-            o.add_stroke_segment(w * 0.5, 0.0, w * 0.5, cap, s * 0.94);
-            o.add_stroke_segment(w * 0.5, 0.0, w * 0.72, 0.0, s * 0.80);
-            o.add_stroke_segment(w * 0.28, cap, w * 0.5, cap, s * 0.80);
+            let w = if mono { 1200.0 } else { 540.0 };
+            let sx = w * 0.5;
+            if cursive {
+                let top_l = if mono { w * 0.30 } else { w * 0.28 };
+                o.add_hbar(top_l, sx + v * 0.4, cap - h * 0.45, h * 0.84);
+                o.add_vstem(sx, 145.0, cap, v * 0.94);
+                o.add_stroke_arc(
+                    sx + 135.0,
+                    145.0,
+                    135.0,
+                    125.0,
+                    std::f64::consts::PI,
+                    std::f64::consts::PI * 1.72,
+                    v * 0.88,
+                    10,
+                );
+            } else {
+                o.add_vstem(sx, 0.0, cap, v * 0.94);
+                if mono {
+                    o.add_hbar(w * 0.28, sx + v * 0.4, cap - h * 0.45, h * 0.84);
+                    o.add_hbar(sx - v * 0.4, w * 0.76, h * 0.45, h * 0.84);
+                } else {
+                    o.add_hbar(w * 0.28, sx + v * 0.4, cap - h * 0.45, h * 0.82);
+                    o.add_hbar(sx - v * 0.4, w * 0.74, h * 0.45, h * 0.82);
+                }
+            }
             w
         }
         'm' => {
-            let w = 1520.0;
-            let x0 = pad + s * 0.25;
-            let x2 = w - pad - s * 0.25;
+            let w = if mono { 1200.0 } else { 1520.0 };
+            let mp = if mono { 76.0 } else { pad };
+            let x0 = mp + v * 0.42;
+            let x2 = w - mp - v * 0.42;
             let x1 = (x0 + x2) * 0.5;
-            o.add_stroke_segment(x0, 0.0, x0, xh, s * 0.92);
+            let ms = if mono { v * 0.88 } else { v * 0.92 };
+            o.add_vstem(x0, 0.0, xh, ms);
             o.add_stroke_arc(
                 (x0 + x1) * 0.5,
                 xh * 0.66,
                 (x1 - x0) * 0.5,
-                xh * 0.32,
+                xh * 0.34 + ov - h * 0.42,
                 0.0,
                 std::f64::consts::PI,
-                s * 0.88,
-                10,
+                ms * 0.94,
+                12,
             );
-            o.add_stroke_segment(x1, xh * 0.66, x1, 0.0, s * 0.92);
+            o.add_vstem(x1, 0.0, xh * 0.66, ms);
             o.add_stroke_arc(
                 (x1 + x2) * 0.5,
                 xh * 0.66,
                 (x2 - x1) * 0.5,
-                xh * 0.32,
+                xh * 0.34 + ov - h * 0.42,
                 0.0,
                 std::f64::consts::PI,
-                s * 0.88,
-                10,
+                ms * 0.94,
+                12,
             );
-            o.add_stroke_segment(x2, xh * 0.66, x2, 0.0, s * 0.92);
+            o.add_vstem(x2, 0.0, xh * 0.66, ms);
             w
         }
         'n' => {
-            let w = 1060.0;
-            let lx = pad + s * 0.25;
-            let rx_stem = w - pad - s * 0.25;
+            let w = if mono { 1200.0 } else { 1060.0 };
+            let lx = pad + v * 0.45;
+            let rx_stem = w - pad - v * 0.45;
             let cx = (lx + rx_stem) * 0.5;
             let arch_rx = (rx_stem - lx) * 0.5;
-            o.add_stroke_segment(lx, 0.0, lx, xh, s * 0.94);
+            o.add_vstem(lx, 0.0, xh, v * 0.94);
             o.add_stroke_arc(
                 cx,
                 xh * 0.62,
                 arch_rx,
-                xh * 0.36,
+                xh * 0.38 + ov - h * 0.42,
                 0.0,
                 std::f64::consts::PI,
-                s * 0.90,
+                v * 0.90,
                 14,
             );
-            o.add_stroke_segment(rx_stem, xh * 0.62, rx_stem, 0.0, s * 0.94);
+            o.add_vstem(rx_stem, 0.0, xh * 0.62, v * 0.94);
             w
         }
         'o' => {
-            let w = 1080.0;
-            o.add_ellipse(w * 0.5, xh * 0.5, w * 0.38, xh * 0.51, true);
-            o.add_ellipse(
-                w * 0.5,
-                xh * 0.5,
-                (w * 0.38 - s * 0.92).max(20.0),
-                (xh * 0.51 - s * 0.86).max(20.0),
-                false,
-            );
+            let w = if mono { 1200.0 } else { 1080.0 };
+            o.add_oval_ring(w * 0.5, xh * 0.5, w * 0.5 - pad, xh * 0.5 + ov, v * 0.92, h * 0.88);
             w
         }
         'p' => {
-            let w = 1080.0;
-            let sx = pad + s * 0.25;
-            let bowl_left = sx - s * 0.35;
+            let w = if mono { 1200.0 } else { 1080.0 };
+            let sx = pad + v * 0.45;
+            let bowl_left = sx - v * 0.35;
             let bowl_right = w - pad;
             let cx = (bowl_left + bowl_right) * 0.5;
             let rx = (bowl_right - bowl_left) * 0.5;
-            o.add_stroke_segment(sx, desc, sx, xh, s * 0.94);
-            o.add_ellipse(cx, xh * 0.5, rx, xh * 0.51, true);
-            o.add_ellipse(
-                cx,
-                xh * 0.5,
-                (rx - s * 0.92).max(20.0),
-                (xh * 0.51 - s * 0.86).max(20.0),
-                false,
-            );
+            o.add_vstem(sx, desc, xh, v * 0.94);
+            o.add_oval_ring(cx, xh * 0.5, rx, xh * 0.5 + ov, v * 0.92, h * 0.88);
             w
         }
         'q' => {
-            let w = 1080.0;
-            let sx = w - pad - s * 0.25;
+            let w = if mono { 1200.0 } else { 1080.0 };
+            let sx = w - pad - v * 0.45;
             let bowl_left = pad;
-            let bowl_right = sx + s * 0.35;
+            let bowl_right = sx + v * 0.35;
             let cx = (bowl_left + bowl_right) * 0.5;
             let rx = (bowl_right - bowl_left) * 0.5;
-            o.add_stroke_segment(sx, desc, sx, xh, s * 0.94);
-            o.add_ellipse(cx, xh * 0.5, rx, xh * 0.51, true);
-            o.add_ellipse(
-                cx,
-                xh * 0.5,
-                (rx - s * 0.92).max(20.0),
-                (xh * 0.51 - s * 0.86).max(20.0),
-                false,
-            );
+            o.add_vstem(sx, desc, xh, v * 0.94);
+            o.add_oval_ring(cx, xh * 0.5, rx, xh * 0.5 + ov, v * 0.92, h * 0.88);
             w
         }
         'r' => {
-            let w = 780.0;
-            let lx = pad + s * 0.3;
-            let shoulder_r = w - pad;
+            let w = if mono { 1200.0 } else { 780.0 };
+            let lx = if mono { w * 0.28 } else { pad + v * 0.45 };
+            let shoulder_r = if mono { w * 0.78 } else { w - pad };
             let cx = (lx + shoulder_r) * 0.5;
             let arch_rx = (shoulder_r - lx) * 0.5;
-            o.add_stroke_segment(lx, 0.0, lx, xh, s * 0.94);
-            o.add_stroke_arc(
-                cx,
-                xh * 0.62,
-                arch_rx,
-                xh * 0.36,
-                0.55,
-                std::f64::consts::PI,
-                s * 0.90,
-                10,
-            );
+            o.add_vstem(lx, 0.0, xh, v * 0.94);
+            if cursive {
+                o.add_cubic_ribbon(
+                    (lx + 10.0, xh * 0.60),
+                    (lx + arch_rx * 0.55, xh + ov),
+                    (shoulder_r - 20.0, xh + ov),
+                    (shoulder_r, xh * 0.74),
+                    v * 0.88,
+                    12,
+                );
+            } else {
+                o.add_stroke_arc(
+                    cx,
+                    xh * 0.62,
+                    arch_rx,
+                    xh * 0.38 + ov - h * 0.42,
+                    0.50,
+                    std::f64::consts::PI,
+                    v * 0.90,
+                    12,
+                );
+            }
             w
         }
         's' => {
-            let w = 980.0;
-            o.add_stroke_polyline(
+            let w = if mono { 1200.0 } else { 980.0 };
+            let hw = v * 0.44;
+            let lx = pad + hw + 10.0;
+            let rx = w - pad - hw - 10.0;
+            let top_y = xh + ov - hw;
+            let bot_y = -ov + hw;
+            o.add_cubic_chain(
                 &[
-                    (w - pad - 20.0, xh * 0.82),
-                    (w * 0.54, xh),
-                    (w * 0.32, xh),
-                    (pad + 30.0, xh * 0.80),
-                    (pad + 30.0, xh * 0.64),
-                    (w * 0.36, xh * 0.54),
-                    (w * 0.68, xh * 0.46),
-                    (w - pad, xh * 0.34),
-                    (w - pad, xh * 0.16),
-                    (w * 0.68, 0.0),
-                    (w * 0.32, 0.0),
-                    (pad + 20.0, xh * 0.18),
+                    (
+                        (rx - 20.0, xh * 0.78),
+                        (rx - 10.0, top_y),
+                        (lx + 20.0, top_y + 10.0),
+                        (lx + 15.0, xh * 0.76),
+                    ),
+                    (
+                        (lx + 15.0, xh * 0.76),
+                        (lx, xh * 0.52),
+                        (rx, xh * 0.50),
+                        (rx, xh * 0.25),
+                    ),
+                    (
+                        (rx, xh * 0.25),
+                        (rx, bot_y - 10.0),
+                        (lx + 15.0, bot_y),
+                        (lx, xh * 0.22),
+                    ),
                 ],
-                s * 0.90,
-                false,
+                v * 0.88,
+                12,
             );
             w
         }
         't' => {
-            let w = 760.0;
-            o.add_stroke_segment(w * 0.45, cap * 0.84, w * 0.45, xh * 0.22, s * 0.92);
+            let w = if mono { 1200.0 } else { 760.0 };
+            let sx = w * 0.44;
+            o.add_vstem(sx, xh * 0.22, cap * 0.84, v * 0.92);
             o.add_stroke_arc(
-                w * 0.65,
+                sx + 170.0,
                 xh * 0.22,
-                w * 0.20,
-                xh * 0.22,
+                170.0,
+                xh * 0.22 + ov - h * 0.42,
                 std::f64::consts::PI,
                 std::f64::consts::PI * 1.65,
-                s * 0.90,
+                v * 0.88,
                 10,
             );
-            o.add_stroke_segment(pad + 10.0, xh, w - pad, xh, s * 0.86);
+            let cl = if mono { 240.0 } else { pad + 10.0 };
+            let cr = if mono { w - 240.0 } else { w - pad };
+            o.add_hbar(cl, cr, xh - h * 0.1, h * 0.86);
             w
         }
         'u' => {
-            let w = 1060.0;
-            let lx = pad + s * 0.25;
-            let rx_stem = w - pad - s * 0.25;
+            let w = if mono { 1200.0 } else { 1060.0 };
+            let lx = pad + v * 0.45;
+            let rx_stem = w - pad - v * 0.45;
             let cx = (lx + rx_stem) * 0.5;
             let arch_rx = (rx_stem - lx) * 0.5;
-            o.add_stroke_segment(lx, xh, lx, xh * 0.38, s * 0.94);
+            o.add_vstem(lx, xh * 0.38, xh, v * 0.94);
             o.add_stroke_arc(
                 cx,
                 xh * 0.38,
                 arch_rx,
-                xh * 0.38,
+                xh * 0.38 + ov - h * 0.42,
                 std::f64::consts::PI,
                 2.0 * std::f64::consts::PI,
-                s * 0.90,
+                v * 0.90,
                 14,
             );
-            o.add_stroke_segment(rx_stem, xh, rx_stem, 0.0, s * 0.94);
+            o.add_vstem(rx_stem, 0.0, xh, v * 0.94);
             w
         }
         'v' => {
-            let w = 1040.0;
+            let w = if mono { 1200.0 } else { 1040.0 };
             o.add_stroke_polyline(
                 &[(pad + 20.0, xh), (w * 0.5, 0.0), (w - pad - 20.0, xh)],
-                s * 0.94,
+                d * 0.94,
                 false,
             );
             w
         }
         'w' => {
-            let w = 1480.0;
+            let w = if mono { 1200.0 } else { 1480.0 };
+            let mp = if mono { 84.0 } else { pad };
             o.add_stroke_polyline(
                 &[
-                    (pad, xh),
-                    (w * 0.27, 0.0),
-                    (w * 0.50, xh * 0.72),
-                    (w * 0.73, 0.0),
-                    (w - pad, xh),
+                    (mp, xh),
+                    (w * 0.28, 0.0),
+                    (w * 0.50, xh * 0.70 - master.ink_trap),
+                    (w * 0.72, 0.0),
+                    (w - mp, xh),
                 ],
-                s * 0.92,
+                d * 0.90,
                 false,
             );
             w
         }
         'x' => {
-            let w = 1020.0;
-            o.add_stroke_segment(pad + 20.0, xh, w - pad - 20.0, 0.0, s * 0.92);
-            o.add_stroke_segment(w - pad - 20.0, xh, pad + 20.0, 0.0, s * 0.92);
+            let w = if mono { 1200.0 } else { 1020.0 };
+            o.add_stroke_segment(pad + 20.0, xh, w - pad - 20.0, 0.0, d * 0.92);
+            o.add_stroke_segment(w - pad - 20.0, xh, pad + 20.0, 0.0, d * 0.92);
             w
         }
         'y' => {
-            let w = 1040.0;
-            o.add_stroke_polyline(
-                &[(pad + 20.0, xh), (w * 0.50, 0.0), (w - pad - 20.0, xh)],
-                s * 0.92,
-                false,
-            );
-            o.add_stroke_segment(w * 0.50, 0.0, w * 0.30, desc, s * 0.92);
+            let w = if mono { 1200.0 } else { 1040.0 };
+            if cursive {
+                // Smooth cursive U-bowl flowing into sweeping descender tail.
+                let lx = pad + v * 0.45;
+                let rx = w - pad - v * 0.45;
+                o.add_vstem(lx, xh * 0.44, xh, v * 0.90);
+                o.add_stroke_arc(
+                    w * 0.5,
+                    xh * 0.44,
+                    (rx - lx) * 0.5,
+                    xh * 0.40,
+                    std::f64::consts::PI,
+                    2.0 * std::f64::consts::PI,
+                    v * 0.88,
+                    12,
+                );
+                o.add_vstem(rx, desc * 0.42, xh, v * 0.90);
+                o.add_cubic_ribbon(
+                    (rx, desc * 0.40),
+                    (rx, desc * 0.85),
+                    (w * 0.52, desc * 0.92),
+                    (lx + 40.0, desc * 0.68),
+                    v * 0.86,
+                    12,
+                );
+            } else {
+                o.add_stroke_polyline(
+                    &[(pad + 20.0, xh), (w * 0.50, 0.0), (w - pad - 20.0, xh)],
+                    d * 0.92,
+                    false,
+                );
+                o.add_stroke_segment(w * 0.50, 0.0, w * 0.30, desc, d * 0.92);
+            }
             w
         }
         'z' => {
-            let w = 980.0;
-            o.add_stroke_polyline(
-                &[
-                    (pad + 10.0, xh),
-                    (w - pad - 10.0, xh),
-                    (pad + 10.0, 0.0),
-                    (w - pad - 10.0, 0.0),
-                ],
-                s * 0.92,
-                false,
-            );
+            let w = if mono { 1200.0 } else { 980.0 };
+            o.add_hbar(pad + 10.0, w - pad - 10.0, xh - h * 0.45, h * 0.92);
+            o.add_hbar(pad + 10.0, w - pad - 10.0, h * 0.45, h * 0.92);
+            o.add_stroke_segment(w - pad - 30.0, xh - h * 0.4, pad + 30.0, h * 0.4, d * 0.90);
             w
         }
-        // Tabular digits 0-9 (consistent 1120 advance in Normal so numbers align cleanly)
+        // Tabular digits 0-9 (consistent 1120 advance in Normal, 1200 in Mono)
         '0' => {
-            let w = 1120.0;
-            o.add_ellipse(w * 0.5, cap * 0.5, w * 0.36, cap * 0.50, true);
-            o.add_ellipse(
-                w * 0.5,
-                cap * 0.5,
-                (w * 0.36 - s * 0.92).max(20.0),
-                (cap * 0.50 - s * 0.90).max(20.0),
-                false,
-            );
+            let w = if mono { 1200.0 } else { 1120.0 };
+            o.add_oval_ring(w * 0.5, cap * 0.5, w * 0.36, cap * 0.50 + ov, v * 0.94, h * 0.92);
             // Slashed zero distinguishes 0 from O in code.
-            o.add_stroke_segment(w * 0.24, cap * 0.14, w * 0.76, cap * 0.86, s * 0.62);
+            o.add_stroke_segment(w * 0.24, cap * 0.14, w * 0.76, cap * 0.86, d * 0.60);
             w
         }
         '1' => {
-            let w = 1120.0;
-            o.add_stroke_segment(w * 0.54, 0.0, w * 0.54, cap, s);
-            o.add_stroke_segment(w * 0.26, cap * 0.76, w * 0.54, cap, s * 0.90);
-            o.add_stroke_segment(w * 0.24, 0.0, w * 0.84, 0.0, s * 0.90);
+            let w = if mono { 1200.0 } else { 1120.0 };
+            o.add_vstem(w * 0.54, 0.0, cap, v);
+            o.add_stroke_segment(w * 0.26, cap * 0.76, w * 0.54, cap - h * 0.25, d * 0.88);
+            o.add_hbar(w * 0.22, w * 0.86, h * 0.46, h * 0.92);
             w
         }
         '2' => {
-            let w = 1120.0;
+            let w = if mono { 1200.0 } else { 1120.0 };
             o.add_stroke_arc(
                 w * 0.50,
-                cap * 0.74,
+                cap * 0.73,
                 w * 0.34,
-                cap * 0.25,
-                -0.25,
-                std::f64::consts::PI - 0.15,
-                s * 0.95,
+                cap * 0.27 + ov - h * 0.44,
+                -0.28,
+                std::f64::consts::PI - 0.12,
+                v * 0.92,
                 16,
             );
-            o.add_stroke_polyline(
-                &[(w * 0.82, cap * 0.66), (w * 0.18, 0.0), (w * 0.88, 0.0)],
-                s * 0.95,
-                false,
-            );
+            o.add_stroke_segment(w * 0.82, cap * 0.66, w * 0.18, h * 0.48, d * 0.92);
+            o.add_hbar(w * 0.16, w * 0.88, h * 0.46, h * 0.92);
             w
         }
         '3' => {
-            let w = 1120.0;
+            let w = if mono { 1200.0 } else { 1120.0 };
             o.add_stroke_arc(
                 w * 0.48,
-                cap * 0.75,
-                w * 0.34,
-                cap * 0.24,
+                cap * 0.74,
+                w * 0.33,
+                cap * 0.26 + ov - h * 0.42,
                 -std::f64::consts::FRAC_PI_2,
-                std::f64::consts::PI * 0.88,
-                s * 0.94,
+                std::f64::consts::PI * 0.86,
+                v * 0.92,
                 14,
             );
             o.add_stroke_arc(
                 w * 0.48,
                 cap * 0.26,
-                w * 0.36,
-                cap * 0.26,
-                -std::f64::consts::PI * 0.88,
+                w * 0.35,
+                cap * 0.26 + ov - h * 0.42,
+                -std::f64::consts::PI * 0.86,
                 std::f64::consts::FRAC_PI_2,
-                s * 0.94,
+                v * 0.92,
                 14,
             );
             w
         }
         '4' => {
-            let w = 1120.0;
-            o.add_stroke_polyline(
-                &[
-                    (w * 0.72, 0.0),
-                    (w * 0.72, cap),
-                    (w * 0.16, cap * 0.34),
-                    (w * 0.90, cap * 0.34),
-                ],
-                s * 0.95,
-                false,
-            );
+            let w = if mono { 1200.0 } else { 1120.0 };
+            o.add_vstem(w * 0.72, 0.0, cap, v * 0.94);
+            o.add_stroke_segment(w * 0.72, cap - h * 0.2, w * 0.16, cap * 0.34, d * 0.92);
+            o.add_hbar(w * 0.14, w * 0.90, cap * 0.34, h * 0.92);
             w
         }
         '5' => {
-            let w = 1120.0;
-            o.add_stroke_polyline(
+            let w = if mono { 1200.0 } else { 1120.0 };
+            let hw = v * 0.45;
+            o.add_hbar(w * 0.22, w * 0.84, cap - h * 0.46, h * 0.92);
+            o.add_vstem(w * 0.22 + hw * 0.65, cap * 0.54, cap, v * 0.90);
+            o.add_cubic_chain(
                 &[
-                    (w * 0.82, cap),
-                    (w * 0.24, cap),
-                    (w * 0.20, cap * 0.56),
-                    (w * 0.54, cap * 0.60),
-                    (w * 0.84, cap * 0.42),
-                    (w * 0.84, cap * 0.18),
-                    (w * 0.54, 0.0),
-                    (w * 0.20, cap * 0.10),
+                    (
+                        (w * 0.22 + hw * 0.65, cap * 0.56),
+                        (w * 0.45, cap * 0.66),
+                        (w * 0.84, cap * 0.56),
+                        (w * 0.84, cap * 0.30),
+                    ),
+                    (
+                        (w * 0.84, cap * 0.30),
+                        (w * 0.84, -ov + hw),
+                        (w * 0.45, -ov + hw),
+                        (w * 0.19, cap * 0.12),
+                    ),
                 ],
-                s * 0.94,
-                false,
+                v * 0.90,
+                12,
             );
             w
         }
         '6' => {
-            let w = 1120.0;
-            o.add_ellipse(w * 0.50, cap * 0.30, w * 0.34, cap * 0.30, true);
-            o.add_ellipse(
-                w * 0.50,
-                cap * 0.30,
-                (w * 0.34 - s * 0.90).max(20.0),
-                (cap * 0.30 - s * 0.86).max(20.0),
-                false,
-            );
-            o.add_stroke_polyline(
-                &[
-                    (w * 0.18, cap * 0.36),
-                    (w * 0.42, cap * 0.86),
-                    (w * 0.76, cap),
-                ],
-                s * 0.94,
-                false,
+            let w = if mono { 1200.0 } else { 1120.0 };
+            o.add_oval_ring(w * 0.50, cap * 0.30, w * 0.34, cap * 0.30 + ov, v * 0.90, h * 0.86);
+            o.add_cubic_ribbon(
+                (w * 0.18, cap * 0.35),
+                (w * 0.20, cap * 0.72),
+                (w * 0.46, cap + ov * 0.5),
+                (w * 0.76, cap - h * 0.25),
+                v * 0.90,
+                12,
             );
             w
         }
         '7' => {
-            let w = 1120.0;
-            o.add_stroke_polyline(
-                &[(w * 0.16, cap), (w * 0.86, cap), (w * 0.36, 0.0)],
-                s * 0.96,
-                false,
-            );
+            let w = if mono { 1200.0 } else { 1120.0 };
+            o.add_hbar(w * 0.16, w * 0.86, cap - h * 0.46, h * 0.94);
+            o.add_stroke_segment(w * 0.82, cap - h * 0.3, w * 0.34, 0.0, d * 0.94);
             w
         }
         '8' => {
-            let w = 1120.0;
-            o.add_ellipse(w * 0.50, cap * 0.75, w * 0.30, cap * 0.24, true);
-            o.add_ellipse(
-                w * 0.50,
-                cap * 0.75,
-                (w * 0.30 - s * 0.86).max(16.0),
-                (cap * 0.24 - s * 0.80).max(16.0),
-                false,
-            );
-            o.add_ellipse(w * 0.50, cap * 0.27, w * 0.35, cap * 0.27, true);
-            o.add_ellipse(
-                w * 0.50,
-                cap * 0.27,
-                (w * 0.35 - s * 0.88).max(16.0),
-                (cap * 0.27 - s * 0.82).max(16.0),
-                false,
-            );
+            let w = if mono { 1200.0 } else { 1120.0 };
+            o.add_oval_ring(w * 0.50, cap * 0.75, w * 0.30, cap * 0.25 + ov * 0.6, v * 0.86, h * 0.82);
+            o.add_oval_ring(w * 0.50, cap * 0.27, w * 0.35, cap * 0.27 + ov, v * 0.88, h * 0.84);
             w
         }
         '9' => {
-            let w = 1120.0;
-            o.add_ellipse(w * 0.50, cap * 0.70, w * 0.34, cap * 0.30, true);
-            o.add_ellipse(
-                w * 0.50,
-                cap * 0.70,
-                (w * 0.34 - s * 0.90).max(20.0),
-                (cap * 0.30 - s * 0.86).max(20.0),
-                false,
-            );
-            o.add_stroke_polyline(
-                &[
-                    (w * 0.82, cap * 0.64),
-                    (w * 0.58, cap * 0.14),
-                    (w * 0.26, 0.0),
-                ],
-                s * 0.94,
-                false,
+            let w = if mono { 1200.0 } else { 1120.0 };
+            o.add_oval_ring(w * 0.50, cap * 0.70, w * 0.34, cap * 0.30 + ov, v * 0.90, h * 0.86);
+            o.add_cubic_ribbon(
+                (w * 0.82, cap * 0.65),
+                (w * 0.80, cap * 0.28),
+                (w * 0.54, -ov * 0.5),
+                (w * 0.24, h * 0.25),
+                v * 0.90,
+                12,
             );
             w
         }
         // Punctuation and programming operators
         '.' => {
-            let w = 540.0;
+            let w = if mono { 1200.0 } else { 540.0 };
             o.add_circle(w * 0.5, s * 0.68, s * 0.68, true);
             w
         }
         ',' => {
-            let w = 540.0;
+            let w = if mono { 1200.0 } else { 540.0 };
             o.add_circle(w * 0.52, s * 0.64, s * 0.62, true);
             o.add_stroke_segment(w * 0.54, s * 0.50, w * 0.34, -220.0, s * 0.66);
             w
         }
         ':' => {
-            let w = 540.0;
+            let w = if mono { 1200.0 } else { 540.0 };
             o.add_circle(w * 0.5, s * 0.68, s * 0.66, true);
             o.add_circle(w * 0.5, xh * 0.84, s * 0.66, true);
             w
         }
         ';' => {
-            let w = 540.0;
+            let w = if mono { 1200.0 } else { 540.0 };
             o.add_circle(w * 0.52, s * 0.64, s * 0.62, true);
             o.add_stroke_segment(w * 0.54, s * 0.50, w * 0.34, -220.0, s * 0.66);
             o.add_circle(w * 0.52, xh * 0.84, s * 0.66, true);
             w
         }
         '!' => {
-            let w = 560.0;
-            o.add_stroke_segment(w * 0.5, cap, w * 0.5, cap * 0.30, s * 0.96);
+            let w = if mono { 1200.0 } else { 560.0 };
+            o.add_vstem(w * 0.5, cap * 0.30, cap, v * 0.94);
             o.add_circle(w * 0.5, s * 0.68, s * 0.66, true);
             w
         }
         '?' => {
-            let w = 980.0;
+            let w = if mono { 1200.0 } else { 980.0 };
             o.add_stroke_arc(
                 w * 0.5,
                 cap * 0.74,
-                w * 0.31,
-                cap * 0.25,
+                w * 0.28,
+                cap * 0.26 + ov - h * 0.42,
                 -0.30,
                 std::f64::consts::PI - 0.15,
-                s * 0.94,
+                v * 0.92,
                 14,
             );
-            o.add_stroke_polyline(
-                &[
-                    (w * 0.76, cap * 0.66),
-                    (w * 0.50, cap * 0.44),
-                    (w * 0.50, cap * 0.30),
-                ],
-                s * 0.94,
-                false,
+            o.add_cubic_ribbon(
+                (w * 0.76, cap * 0.66),
+                (w * 0.72, cap * 0.50),
+                (w * 0.50, cap * 0.46),
+                (w * 0.50, cap * 0.30),
+                v * 0.90,
+                10,
             );
             o.add_circle(w * 0.50, s * 0.68, s * 0.66, true);
             w
         }
         '-' => {
-            let w = 920.0;
-            o.add_stroke_segment(pad + 20.0, xh * 0.58, w - pad - 20.0, xh * 0.58, s * 0.90);
+            let w = if mono { 1200.0 } else { 920.0 };
+            o.add_hbar(pad + 20.0, w - pad - 20.0, xh * 0.58, h * 0.90);
             w
         }
         '_' => {
-            let w = 1040.0;
-            o.add_stroke_segment(40.0, -220.0, w - 40.0, -220.0, s * 0.88);
+            let w = if mono { 1200.0 } else { 1040.0 };
+            o.add_hbar(40.0, w - 40.0, -220.0, h * 0.88);
             w
         }
         '+' => {
-            let w = 1040.0;
-            o.add_stroke_segment(pad, xh * 0.58, w - pad, xh * 0.58, s * 0.92);
-            o.add_stroke_segment(
-                w * 0.5,
-                xh * 0.58 - 380.0,
-                w * 0.5,
-                xh * 0.58 + 380.0,
-                s * 0.92,
-            );
+            let w = if mono { 1200.0 } else { 1040.0 };
+            o.add_hbar(pad, w - pad, xh * 0.58, h * 0.92);
+            o.add_vstem(w * 0.5, xh * 0.58 - 380.0, xh * 0.58 + 380.0, v * 0.90);
             w
         }
         '=' => {
-            let w = 1040.0;
-            o.add_stroke_segment(pad, xh * 0.76, w - pad, xh * 0.76, s * 0.90);
-            o.add_stroke_segment(pad, xh * 0.38, w - pad, xh * 0.38, s * 0.90);
+            let w = if mono { 1200.0 } else { 1040.0 };
+            o.add_hbar(pad, w - pad, xh * 0.76, h * 0.90);
+            o.add_hbar(pad, w - pad, xh * 0.38, h * 0.90);
             w
         }
         '<' => {
-            let w = 980.0;
+            let w = if mono { 1200.0 } else { 980.0 };
             o.add_stroke_polyline(
                 &[
                     (w - pad - 30.0, cap * 0.74),
                     (pad + 30.0, xh * 0.58),
                     (w - pad - 30.0, cap * 0.14),
                 ],
-                s * 0.92,
+                d * 0.92,
                 false,
             );
             w
         }
         '>' => {
-            let w = 980.0;
+            let w = if mono { 1200.0 } else { 980.0 };
             o.add_stroke_polyline(
                 &[
                     (pad + 30.0, cap * 0.74),
                     (w - pad - 30.0, xh * 0.58),
                     (pad + 30.0, cap * 0.14),
                 ],
-                s * 0.92,
+                d * 0.92,
                 false,
             );
             w
         }
         '/' => {
-            let w = 780.0;
-            o.add_stroke_segment(pad, desc * 0.65, w - pad, cap * 1.02, s * 0.88);
+            let w = if mono { 1200.0 } else { 780.0 };
+            o.add_stroke_segment(pad + 40.0, desc * 0.65, w - pad - 40.0, cap * 1.02, d * 0.88);
             w
         }
         '\\' => {
-            let w = 780.0;
-            o.add_stroke_segment(pad, cap * 1.02, w - pad, desc * 0.65, s * 0.88);
+            let w = if mono { 1200.0 } else { 780.0 };
+            o.add_stroke_segment(pad + 40.0, cap * 1.02, w - pad - 40.0, desc * 0.65, d * 0.88);
             w
         }
         '|' => {
-            let w = 540.0;
-            o.add_stroke_segment(w * 0.5, desc * 0.90, w * 0.5, cap * 1.06, s * 0.86);
+            let w = if mono { 1200.0 } else { 540.0 };
+            o.add_vstem(w * 0.5, desc * 0.90, cap * 1.06, v * 0.86);
             w
         }
         '(' => {
-            let w = 680.0;
+            let w = if mono { 1200.0 } else { 680.0 };
+            let cx = if mono { w * 0.86 } else { w * 1.25 };
+            let rx = if mono { 460.0 } else { w * 0.88 };
             o.add_stroke_arc(
-                w * 1.25,
+                cx,
                 cap * 0.44,
-                w * 0.88,
+                rx,
                 cap * 0.72,
                 std::f64::consts::PI - 0.88,
                 std::f64::consts::PI + 0.88,
-                s * 0.88,
+                v * 0.88,
                 16,
             );
             w
         }
         ')' => {
-            let w = 680.0;
+            let w = if mono { 1200.0 } else { 680.0 };
+            let cx = if mono { w * 0.14 } else { -w * 0.25 };
+            let rx = if mono { 460.0 } else { w * 0.88 };
             o.add_stroke_arc(
-                -w * 0.25,
+                cx,
                 cap * 0.44,
-                w * 0.88,
+                rx,
                 cap * 0.72,
                 -0.88,
                 0.88,
-                s * 0.88,
+                v * 0.88,
                 16,
             );
             w
         }
         '[' => {
-            let w = 680.0;
-            o.add_stroke_polyline(
-                &[
-                    (w - 130.0, cap * 1.04),
-                    (200.0, cap * 1.04),
-                    (200.0, desc * 0.72),
-                    (w - 130.0, desc * 0.72),
-                ],
-                s * 0.86,
-                false,
-            );
+            let w = if mono { 1200.0 } else { 680.0 };
+            let lx = if mono { 340.0 } else { 200.0 };
+            let rx = if mono { 860.0 } else { w - 130.0 };
+            o.add_vstem(lx, desc * 0.72, cap * 1.04, v * 0.86);
+            o.add_hbar(lx - v * 0.43, rx, cap * 1.04 - h * 0.42, h * 0.84);
+            o.add_hbar(lx - v * 0.43, rx, desc * 0.72 + h * 0.42, h * 0.84);
             w
         }
         ']' => {
-            let w = 680.0;
-            o.add_stroke_polyline(
-                &[
-                    (130.0, cap * 1.04),
-                    (w - 200.0, cap * 1.04),
-                    (w - 200.0, desc * 0.72),
-                    (130.0, desc * 0.72),
-                ],
-                s * 0.86,
-                false,
-            );
+            let w = if mono { 1200.0 } else { 680.0 };
+            let lx = if mono { 340.0 } else { 130.0 };
+            let rx = if mono { 860.0 } else { w - 200.0 };
+            o.add_vstem(rx, desc * 0.72, cap * 1.04, v * 0.86);
+            o.add_hbar(lx, rx + v * 0.43, cap * 1.04 - h * 0.42, h * 0.84);
+            o.add_hbar(lx, rx + v * 0.43, desc * 0.72 + h * 0.42, h * 0.84);
             w
         }
         '{' => {
-            let w = 780.0;
-            o.add_stroke_polyline(
+            let w = if mono { 1200.0 } else { 780.0 };
+            let mid_x = if mono { 580.0 } else { 360.0 };
+            let tip_x = if mono { 300.0 } else { 140.0 };
+            let end_x = if mono { 860.0 } else { w - 140.0 };
+            let mid_y = cap * 0.42;
+            o.add_cubic_chain(
                 &[
-                    (w - 140.0, cap * 1.02),
-                    (360.0, cap * 0.92),
-                    (360.0, cap * 0.56),
-                    (140.0, cap * 0.42),
-                    (360.0, cap * 0.28),
-                    (360.0, desc * 0.62),
-                    (w - 140.0, desc * 0.72),
+                    (
+                        (end_x, cap * 1.02),
+                        (mid_x + 40.0, cap * 1.02),
+                        (mid_x, cap * 0.90),
+                        (mid_x, cap * 0.74),
+                    ),
+                    (
+                        (mid_x, cap * 0.74),
+                        (mid_x, cap * 0.56),
+                        (mid_x - 40.0, mid_y + 30.0),
+                        (tip_x, mid_y),
+                    ),
+                    (
+                        (tip_x, mid_y),
+                        (mid_x - 40.0, mid_y - 30.0),
+                        (mid_x, cap * 0.28),
+                        (mid_x, cap * 0.10),
+                    ),
+                    (
+                        (mid_x, cap * 0.10),
+                        (mid_x, desc * 0.58),
+                        (mid_x + 40.0, desc * 0.72),
+                        (end_x, desc * 0.72),
+                    ),
                 ],
-                s * 0.86,
-                false,
+                v * 0.86,
+                10,
             );
             w
         }
         '}' => {
-            let w = 780.0;
-            o.add_stroke_polyline(
+            let w = if mono { 1200.0 } else { 780.0 };
+            let mid_x = if mono { 620.0 } else { 420.0 };
+            let tip_x = if mono { 900.0 } else { 640.0 };
+            let end_x = if mono { 340.0 } else { 140.0 };
+            let mid_y = cap * 0.42;
+            o.add_cubic_chain(
                 &[
-                    (140.0, cap * 1.02),
-                    (420.0, cap * 0.92),
-                    (420.0, cap * 0.56),
-                    (640.0, cap * 0.42),
-                    (420.0, cap * 0.28),
-                    (420.0, desc * 0.62),
-                    (140.0, desc * 0.72),
+                    (
+                        (end_x, cap * 1.02),
+                        (mid_x - 40.0, cap * 1.02),
+                        (mid_x, cap * 0.90),
+                        (mid_x, cap * 0.74),
+                    ),
+                    (
+                        (mid_x, cap * 0.74),
+                        (mid_x, cap * 0.56),
+                        (mid_x + 40.0, mid_y + 30.0),
+                        (tip_x, mid_y),
+                    ),
+                    (
+                        (tip_x, mid_y),
+                        (mid_x + 40.0, mid_y - 30.0),
+                        (mid_x, cap * 0.28),
+                        (mid_x, cap * 0.10),
+                    ),
+                    (
+                        (mid_x, cap * 0.10),
+                        (mid_x, desc * 0.58),
+                        (mid_x - 40.0, desc * 0.72),
+                        (end_x, desc * 0.72),
+                    ),
                 ],
-                s * 0.86,
-                false,
+                v * 0.86,
+                10,
             );
             w
         }
         '\'' => {
-            let w = 480.0;
-            o.add_stroke_segment(w * 0.5, cap, w * 0.5, cap * 0.66, s * 0.88);
+            let w = if mono { 1200.0 } else { 480.0 };
+            o.add_vstem(w * 0.5, cap * 0.66, cap, v * 0.88);
             w
         }
         '"' => {
-            let w = 760.0;
-            o.add_stroke_segment(w * 0.30, cap, w * 0.30, cap * 0.66, s * 0.86);
-            o.add_stroke_segment(w * 0.70, cap, w * 0.70, cap * 0.66, s * 0.86);
+            let w = if mono { 1200.0 } else { 760.0 };
+            o.add_vstem(w * 0.34, cap * 0.66, cap, v * 0.86);
+            o.add_vstem(w * 0.66, cap * 0.66, cap, v * 0.86);
             w
         }
         '`' => {
-            let w = 640.0;
-            o.add_stroke_segment(w * 0.34, cap * 1.02, w * 0.68, cap * 0.74, s * 0.84);
+            let w = if mono { 1200.0 } else { 640.0 };
+            o.add_stroke_segment(w * 0.34, cap * 1.02, w * 0.68, cap * 0.74, d * 0.84);
             w
         }
         '~' => {
-            let w = 1040.0;
-            o.add_stroke_polyline(
-                &[
-                    (pad, xh * 0.54),
-                    (w * 0.34, xh * 0.74),
-                    (w * 0.66, xh * 0.42),
-                    (w - pad, xh * 0.62),
-                ],
-                s * 0.86,
-                false,
+            let w = if mono { 1200.0 } else { 1040.0 };
+            o.add_cubic_ribbon(
+                (pad, xh * 0.54),
+                (w * 0.36, xh * 0.90),
+                (w * 0.64, xh * 0.24),
+                (w - pad, xh * 0.62),
+                v * 0.86,
+                16,
             );
             w
         }
         '^' => {
-            let w = 960.0;
+            let w = if mono { 1200.0 } else { 960.0 };
             o.add_stroke_polyline(
                 &[
-                    (pad + 30.0, cap * 0.66),
+                    (pad + 60.0, cap * 0.66),
                     (w * 0.5, cap),
-                    (w - pad - 30.0, cap * 0.66),
+                    (w - pad - 60.0, cap * 0.66),
                 ],
-                s * 0.86,
+                d * 0.86,
                 false,
             );
             w
         }
         '*' => {
-            let w = 960.0;
+            let w = if mono { 1200.0 } else { 960.0 };
             let cx = w * 0.5;
             let cy = cap * 0.68;
             let r = 320.0;
@@ -1525,80 +1720,76 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
                 let a = (k as f64) * std::f64::consts::PI / 3.0 + std::f64::consts::FRAC_PI_2;
                 let ca = crate::math::cos(a);
                 let sa = crate::math::sin(a);
-                o.add_stroke_segment(cx - r * ca, cy - r * sa, cx + r * ca, cy + r * sa, s * 0.78);
+                o.add_stroke_segment(cx - r * ca, cy - r * sa, cx + r * ca, cy + r * sa, d * 0.78);
             }
             w
         }
         '#' => {
-            let w = 1140.0;
-            o.add_stroke_segment(w * 0.32, cap * 0.04, w * 0.44, cap * 0.96, s * 0.84);
-            o.add_stroke_segment(w * 0.62, cap * 0.04, w * 0.74, cap * 0.96, s * 0.84);
-            o.add_stroke_segment(pad + 10.0, cap * 0.66, w - pad - 10.0, cap * 0.66, s * 0.84);
-            o.add_stroke_segment(pad - 10.0, cap * 0.32, w - pad - 30.0, cap * 0.32, s * 0.84);
+            let w = if mono { 1200.0 } else { 1140.0 };
+            o.add_stroke_segment(w * 0.32, cap * 0.04, w * 0.44, cap * 0.96, d * 0.84);
+            o.add_stroke_segment(w * 0.62, cap * 0.04, w * 0.74, cap * 0.96, d * 0.84);
+            o.add_hbar(pad + 10.0, w - pad - 10.0, cap * 0.66, h * 0.84);
+            o.add_hbar(pad - 10.0, w - pad - 30.0, cap * 0.32, h * 0.84);
             w
         }
         '$' => {
-            let w = 1080.0;
-            o.add_stroke_polyline(
+            let w = if mono { 1200.0 } else { 1080.0 };
+            let hw = v * 0.42;
+            let lx = pad + hw + 10.0;
+            let rx = w - pad - hw - 10.0;
+            o.add_cubic_chain(
                 &[
-                    (w - pad - 40.0, cap * 0.84),
-                    (w * 0.54, cap * 0.96),
-                    (w * 0.32, cap * 0.96),
-                    (pad + 40.0, cap * 0.78),
-                    (pad + 40.0, cap * 0.62),
-                    (w * 0.34, cap * 0.52),
-                    (w * 0.66, cap * 0.44),
-                    (w - pad - 20.0, cap * 0.32),
-                    (w - pad - 20.0, cap * 0.16),
-                    (w * 0.66, cap * 0.04),
-                    (w * 0.32, cap * 0.04),
-                    (pad + 20.0, cap * 0.18),
+                    (
+                        (rx - 20.0, cap * 0.80),
+                        (rx - 15.0, cap * 0.96),
+                        (lx + 20.0, cap * 0.96),
+                        (lx + 15.0, cap * 0.74),
+                    ),
+                    (
+                        (lx + 15.0, cap * 0.74),
+                        (lx, cap * 0.52),
+                        (rx, cap * 0.48),
+                        (rx, cap * 0.24),
+                    ),
+                    (
+                        (rx, cap * 0.24),
+                        (rx, cap * 0.04),
+                        (lx + 20.0, cap * 0.04),
+                        (lx, cap * 0.20),
+                    ),
                 ],
-                s * 0.86,
-                false,
+                v * 0.86,
+                12,
             );
-            o.add_stroke_segment(w * 0.5, -140.0, w * 0.5, cap * 1.10, s * 0.72);
+            o.add_vstem(w * 0.5, -140.0, cap * 1.10, v * 0.70);
             w
         }
         '%' => {
-            let w = 1220.0;
-            o.add_stroke_segment(w * 0.22, 0.0, w * 0.78, cap, s * 0.84);
-            o.add_ring(w * 0.28, cap * 0.76, 200.0, 200.0 - s * 0.70);
-            o.add_ring(w * 0.72, cap * 0.24, 200.0, 200.0 - s * 0.70);
+            let w = if mono { 1200.0 } else { 1220.0 };
+            o.add_stroke_segment(w * 0.22, 0.0, w * 0.78, cap, d * 0.84);
+            o.add_oval_ring(w * 0.28, cap * 0.76, 195.0, 205.0, v * 0.68, h * 0.64);
+            o.add_oval_ring(w * 0.72, cap * 0.24, 195.0, 205.0, v * 0.68, h * 0.64);
             w
         }
         '&' => {
-            let w = 1140.0;
-            o.add_ring(w * 0.46, cap * 0.76, 210.0, (210.0 - s * 0.76).max(20.0));
-            o.add_stroke_polyline(
-                &[
-                    (w * 0.40, cap * 0.58),
-                    (w * 0.18, cap * 0.34),
-                    (w * 0.18, cap * 0.14),
-                    (w * 0.42, 0.0),
-                    (w * 0.64, cap * 0.10),
-                    (w * 0.84, cap * 0.42),
-                ],
-                s * 0.88,
-                false,
-            );
-            o.add_stroke_segment(w * 0.40, cap * 0.58, w * 0.88, 0.0, s * 0.88);
+            let w = if mono { 1200.0 } else { 1140.0 };
+            o = draw_ampersand_outline(master, w);
             w
         }
         '@' => {
-            let w = 1240.0;
+            let w = if mono { 1200.0 } else { 1240.0 };
             o.add_stroke_arc(
                 w * 0.50,
                 cap * 0.48,
-                w * 0.40,
-                cap * 0.49,
+                w * 0.39,
+                cap * 0.49 + ov - h * 0.35,
                 -0.60,
                 2.0 * std::f64::consts::PI - 0.15,
-                s * 0.76,
+                v * 0.74,
                 24,
             );
-            o.add_ring(w * 0.49, cap * 0.46, 230.0, (230.0 - s * 0.68).max(20.0));
-            o.add_stroke_segment(w * 0.70, cap * 0.70, w * 0.70, cap * 0.24, s * 0.70);
+            o.add_oval_ring(w * 0.49, cap * 0.46, 220.0, 235.0, v * 0.66, h * 0.62);
+            o.add_vstem(w * 0.69, cap * 0.24, cap * 0.70, v * 0.66);
             w
         }
         _ => {
