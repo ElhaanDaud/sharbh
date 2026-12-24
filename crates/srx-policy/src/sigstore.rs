@@ -4,9 +4,10 @@
 //! and RFC 6962 SHA-256 Merkle inclusion proofs without network access or extra crates.
 
 use crate::is_invisible_format;
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
 
@@ -122,6 +123,10 @@ fn has_unsafe_str(s: &str, max_bytes: usize) -> bool {
         || s.chars().any(|c| c.is_control() || is_invisible_format(c))
 }
 
+fn has_unsafe_ident(s: &str, max_bytes: usize) -> bool {
+    has_unsafe_str(s, max_bytes) || s.trim() != s
+}
+
 fn is_lower_hex_len(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -165,8 +170,19 @@ fn decode_hex_fixed<const N: usize>(s: &str, label: &str) -> Result<[u8; N], Sig
 
 fn verifying_key_from_hex(hex: &str, label: &str) -> Result<VerifyingKey, SigstoreError> {
     let raw = decode_hex_fixed::<32>(hex, label)?;
-    VerifyingKey::from_bytes(&raw)
-        .map_err(|_| SigstoreError::InvalidField(format!("{label} is not a valid Ed25519 key")))
+    if raw == [0u8; 32] {
+        return Err(SigstoreError::InvalidField(format!(
+            "{label} must not be all-zero"
+        )));
+    }
+    let vk = VerifyingKey::from_bytes(&raw)
+        .map_err(|_| SigstoreError::InvalidField(format!("{label} is not a valid Ed25519 key")))?;
+    if vk.is_weak() {
+        return Err(SigstoreError::InvalidField(format!(
+            "{label} is a weak small-order Ed25519 key"
+        )));
+    }
+    Ok(vk)
 }
 
 fn signature_from_hex(hex: &str, label: &str) -> Result<Signature, SigstoreError> {
@@ -374,12 +390,17 @@ pub fn sign_offline_sigstore_bundle(
     peer_leaves: &[&[u8]],
     log_index: u64,
 ) -> Result<OfflineSigstoreBundle, SigstoreError> {
-    if has_unsafe_str(tlog_id, MAX_FIELD_BYTES)
-        || has_unsafe_str(tlog_origin, MAX_FIELD_BYTES)
-        || has_unsafe_str(signer_id, MAX_FIELD_BYTES)
+    if has_unsafe_ident(tlog_id, MAX_FIELD_BYTES)
+        || has_unsafe_ident(tlog_origin, MAX_FIELD_BYTES)
+        || has_unsafe_ident(signer_id, MAX_FIELD_BYTES)
     {
         return Err(SigstoreError::InvalidField(
-            "tlog_id, tlog_origin, and signer_id must be safe non-empty strings".to_owned(),
+            "tlog_id, tlog_origin, and signer_id must be safe trimmed non-empty strings".to_owned(),
+        ));
+    }
+    if signer_seed.iter().all(|&b| b == 0) || tlog_seed.iter().all(|&b| b == 0) {
+        return Err(SigstoreError::InvalidField(
+            "Ed25519 signing seeds must not be all-zero".to_owned(),
         ));
     }
     if !is_lower_hex_len(artifact_sha256_hex, 64) {
@@ -454,20 +475,62 @@ pub fn verify_offline_sigstore_bundle(
     if root.schema_version != OFFLINE_SIGSTORE_SCHEMA_VERSION {
         return Err(SigstoreError::InvalidSchema(root.schema_version));
     }
-    if has_unsafe_str(&root.tlog_id, MAX_FIELD_BYTES)
-        || has_unsafe_str(&root.tlog_origin, MAX_FIELD_BYTES)
-        || has_unsafe_str(&bundle.tlog_id, MAX_FIELD_BYTES)
-        || has_unsafe_str(&bundle.signer_id, MAX_FIELD_BYTES)
+    if has_unsafe_ident(&root.tlog_id, MAX_FIELD_BYTES)
+        || has_unsafe_ident(&root.tlog_origin, MAX_FIELD_BYTES)
+        || has_unsafe_ident(&bundle.tlog_id, MAX_FIELD_BYTES)
+        || has_unsafe_ident(&bundle.signer_id, MAX_FIELD_BYTES)
         || has_unsafe_str(&bundle.log_entry_body_jcs, MAX_LOG_ENTRY_BYTES)
     {
         return Err(SigstoreError::InvalidField(
-            "bundle or root contains empty, oversized, control, or invisible field".to_owned(),
+            "bundle or root contains empty, padded, oversized, control, or invisible field"
+                .to_owned(),
         ));
     }
     if root.signer_identities.len() > MAX_SIGSTORE_TRUSTED_SIGNERS {
         return Err(SigstoreError::InvalidField(
             "trusted root exceeds MAX_SIGSTORE_TRUSTED_SIGNERS".to_owned(),
         ));
+    }
+    let tlog_vk = verifying_key_from_hex(&root.tlog_public_key_hex, "tlog_public_key_hex")?;
+    let mut seen_signers = BTreeSet::new();
+    let mut matched_signer: Option<(&TrustedSignerIdentity, VerifyingKey)> = None;
+    for entry in &root.signer_identities {
+        if has_unsafe_ident(&entry.id, MAX_FIELD_BYTES) {
+            return Err(SigstoreError::InvalidField(
+                "trusted root signer id is empty, padded, oversized, or unsafe".to_owned(),
+            ));
+        }
+        if !seen_signers.insert(entry.id.as_str()) {
+            return Err(SigstoreError::InvalidField(format!(
+                "duplicate signer identity '{}' in trusted root",
+                entry.id
+            )));
+        }
+        let vk = verifying_key_from_hex(&entry.public_key_hex, "signer public_key_hex")?;
+        if let Some(from) = entry.valid_from_secs
+            && from <= 0
+        {
+            return Err(SigstoreError::InvalidField(
+                "signer valid_from_secs must be positive".to_owned(),
+            ));
+        }
+        if let Some(until) = entry.valid_until_secs
+            && until <= 0
+        {
+            return Err(SigstoreError::InvalidField(
+                "signer valid_until_secs must be positive".to_owned(),
+            ));
+        }
+        if let (Some(from), Some(until)) = (entry.valid_from_secs, entry.valid_until_secs)
+            && from > until
+        {
+            return Err(SigstoreError::InvalidField(
+                "signer valid_from_secs exceeds valid_until_secs".to_owned(),
+            ));
+        }
+        if entry.id == bundle.signer_id {
+            matched_signer = Some((entry, vk));
+        }
     }
     if bundle.integrated_time_secs <= 0 {
         return Err(SigstoreError::InvalidField(
@@ -487,11 +550,8 @@ pub fn verify_offline_sigstore_bundle(
         });
     }
 
-    let signer = root
-        .signer_identities
-        .iter()
-        .find(|s| s.id == bundle.signer_id)
-        .ok_or_else(|| SigstoreError::UntrustedSigner(bundle.signer_id.clone()))?;
+    let (signer, signer_vk) =
+        matched_signer.ok_or_else(|| SigstoreError::UntrustedSigner(bundle.signer_id.clone()))?;
     if let Some(from) = signer.valid_from_secs
         && bundle.integrated_time_secs < from
     {
@@ -515,11 +575,10 @@ pub fn verify_offline_sigstore_bundle(
         }
     }
 
-    let signer_vk = verifying_key_from_hex(&signer.public_key_hex, "signer public_key_hex")?;
     let artifact_sig =
         signature_from_hex(&bundle.artifact_signature_hex, "artifact_signature_hex")?;
     signer_vk
-        .verify(
+        .verify_strict(
             &sigstore_artifact_signing_bytes(&bundle.artifact_sha256_hex),
             &artifact_sig,
         )
@@ -538,8 +597,27 @@ pub fn verify_offline_sigstore_bundle(
             "log entry fields do not match bundle metadata".to_owned(),
         ));
     }
+    let expected_jcs = canonical_rekor_log_entry_jcs(
+        &bundle.tlog_id,
+        &bundle.signer_id,
+        &bundle.artifact_sha256_hex,
+        bundle.integrated_time_secs,
+    );
+    if bundle.log_entry_body_jcs != expected_jcs {
+        return Err(SigstoreError::LogEntryBindingMismatch(
+            "log_entry_body_jcs is not in canonical JCS form".to_owned(),
+        ));
+    }
 
-    let tlog_vk = verifying_key_from_hex(&root.tlog_public_key_hex, "tlog_public_key_hex")?;
+    if bundle.inclusion_proof.tree_size == 0
+        || bundle.inclusion_proof.log_index >= bundle.inclusion_proof.tree_size
+    {
+        return Err(SigstoreError::InclusionProofInvalid(
+            "inclusion proof tree_size or log_index out of bounds".to_owned(),
+        ));
+    }
+    let _ = decode_hex_fixed::<32>(&bundle.inclusion_proof.root_hash_hex, "root_hash_hex")?;
+
     let checkpoint_sig =
         signature_from_hex(&bundle.checkpoint_signature_hex, "checkpoint_signature_hex")?;
     let checkpoint_bytes = rekor_checkpoint_signing_bytes(
@@ -549,7 +627,7 @@ pub fn verify_offline_sigstore_bundle(
         bundle.integrated_time_secs,
     );
     tlog_vk
-        .verify(&checkpoint_bytes, &checkpoint_sig)
+        .verify_strict(&checkpoint_bytes, &checkpoint_sig)
         .map_err(|_| SigstoreError::SignatureInvalid("checkpoint signature failed"))?;
 
     verify_rfc6962_inclusion_proof(
@@ -713,6 +791,134 @@ mod tests {
         bidi_bundle.signer_id.push('\u{202E}');
         assert!(matches!(
             verify_offline_sigstore_bundle(&bidi_bundle, &root, Some(&artifact_sha)),
+            Err(SigstoreError::InvalidField(_))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn offline_sigstore_rejects_weak_keys_duplicates_windows_and_non_canonical_jcs()
+    -> Result<(), SigstoreError> {
+        let (root, signer_seed, tlog_seed) = test_root_and_seeds();
+        let artifact_sha = "cd".repeat(32);
+        let integrated = 1_750_000_000i64;
+        let bundle = sign_offline_sigstore_bundle(
+            &root.tlog_id,
+            &root.tlog_origin,
+            "release@sharbh.test",
+            &artifact_sha,
+            integrated,
+            &signer_seed,
+            &tlog_seed,
+            &[],
+            0,
+        )?;
+
+        // All-zero and small-order Ed25519 keys rejected in both tlog and signer positions.
+        let weak_point_hex = format!("01{}", "00".repeat(31));
+        for bad_key in ["00".repeat(32), weak_point_hex] {
+            let mut bad_tlog = root.clone();
+            bad_tlog.tlog_public_key_hex = bad_key.clone();
+            assert!(matches!(
+                verify_offline_sigstore_bundle(&bundle, &bad_tlog, Some(&artifact_sha)),
+                Err(SigstoreError::InvalidField(_))
+            ));
+            let mut bad_signer = root.clone();
+            bad_signer.signer_identities[0].public_key_hex = bad_key;
+            assert!(matches!(
+                verify_offline_sigstore_bundle(&bundle, &bad_signer, Some(&artifact_sha)),
+                Err(SigstoreError::InvalidField(_))
+            ));
+        }
+
+        // Duplicate signer identity rejected even when first entry matches.
+        let mut dup_root = root.clone();
+        let second = dup_root.signer_identities[0].clone();
+        dup_root.signer_identities.push(second);
+        assert!(matches!(
+            verify_offline_sigstore_bundle(&bundle, &dup_root, Some(&artifact_sha)),
+            Err(SigstoreError::InvalidField(_))
+        ));
+
+        // Non-positive and inverted validity windows rejected.
+        for (from, until) in [
+            (Some(0), None),
+            (None, Some(0)),
+            (Some(1_800_000_000), Some(1_700_000_000)),
+        ] {
+            let mut bad_win = root.clone();
+            bad_win.signer_identities[0].valid_from_secs = from;
+            bad_win.signer_identities[0].valid_until_secs = until;
+            assert!(matches!(
+                verify_offline_sigstore_bundle(&bundle, &bad_win, Some(&artifact_sha)),
+                Err(SigstoreError::InvalidField(_))
+            ));
+        }
+
+        // Padded identifiers and newline-bearing root_hash_hex rejected.
+        let mut padded_root = root.clone();
+        padded_root.tlog_id = " rekor-local-1".to_owned();
+        assert!(matches!(
+            verify_offline_sigstore_bundle(&bundle, &padded_root, Some(&artifact_sha)),
+            Err(SigstoreError::InvalidField(_))
+        ));
+        let mut bad_root_hash = bundle.clone();
+        bad_root_hash.inclusion_proof.root_hash_hex = format!("{}\n", "ab".repeat(31));
+        assert!(matches!(
+            verify_offline_sigstore_bundle(&bad_root_hash, &root, Some(&artifact_sha)),
+            Err(SigstoreError::InvalidField(_))
+        ));
+
+        // Non-canonical JSON body rejected even with freshly signed checkpoint and valid proof.
+        let non_canonical = format!(
+            "{{\"tlog_id\":\"{}\",\"signer_id\":\"release@sharbh.test\",\"artifact_sha256_hex\":\"{artifact_sha}\",\"integrated_time_secs\":{integrated}}}",
+            root.tlog_id
+        );
+        let non_canon_proof = build_rfc6962_inclusion_proof(&[non_canonical.as_bytes()], 0)?;
+        let tlog_key = SigningKey::from_bytes(&tlog_seed);
+        let non_canon_cp = tlog_key.sign(&rekor_checkpoint_signing_bytes(
+            &root.tlog_origin,
+            non_canon_proof.tree_size,
+            &non_canon_proof.root_hash_hex,
+            integrated,
+        ));
+        let mut non_canon_bundle = bundle;
+        non_canon_bundle.log_entry_body_jcs = non_canonical;
+        non_canon_bundle.inclusion_proof = non_canon_proof;
+        non_canon_bundle.checkpoint_signature_hex = hex_encode(&non_canon_cp.to_bytes());
+        assert!(matches!(
+            verify_offline_sigstore_bundle(&non_canon_bundle, &root, Some(&artifact_sha)),
+            Err(SigstoreError::LogEntryBindingMismatch(_))
+        ));
+
+        // All-zero seeds rejected by signer.
+        let zero_seed = [0u8; 32];
+        assert!(matches!(
+            sign_offline_sigstore_bundle(
+                &root.tlog_id,
+                &root.tlog_origin,
+                "release@sharbh.test",
+                &artifact_sha,
+                integrated,
+                &zero_seed,
+                &tlog_seed,
+                &[],
+                0,
+            ),
+            Err(SigstoreError::InvalidField(_))
+        ));
+        assert!(matches!(
+            sign_offline_sigstore_bundle(
+                &root.tlog_id,
+                &root.tlog_origin,
+                "release@sharbh.test",
+                &artifact_sha,
+                integrated,
+                &signer_seed,
+                &zero_seed,
+                &[],
+                0,
+            ),
             Err(SigstoreError::InvalidField(_))
         ));
         Ok(())

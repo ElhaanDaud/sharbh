@@ -10,8 +10,11 @@ use sha2::{Digest, Sha256};
 use srx_wit::ExtensionLimits;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf};
-use wasmtime::{Config, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder, Trap, Val};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use wasmtime::{
+    Config, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder, Trap, Val, ValType,
+};
 
 /// Pinned `wasmtime` LTS baseline version (`ADR-0015`, `FF-172`).
 pub const WASMTIME_LTS_BASELINE: &str = "48.0.12";
@@ -20,7 +23,48 @@ pub const MAX_CWASM_ENTRY_BYTES: u64 = 100 * 1024 * 1024;
 /// Hard ceiling for total `.cwasm` cache directory bytes (`1 GiB`).
 pub const MAX_CWASM_CACHE_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 
-const FORBIDDEN_LOCKFILE_EXTENSIONS: &[&str] = &[".cwasm", ".so", ".dylib", ".dll"];
+const MAX_CWASM_CACHE_ENTRIES: usize = 4_096;
+const MAX_LOCKFILE_NAME_BYTES: usize = 512;
+const MAX_EXPORT_NAME_BYTES: usize = 256;
+const MAX_EXPORT_RESULTS: usize = 64;
+const FORBIDDEN_LOCKFILE_EXTENSIONS: &[&str] = &[
+    ".cwasm", ".so", ".dylib", ".dll", ".exe", ".node", ".pyd", ".bundle", ".a", ".o", ".obj",
+    ".lib",
+];
+static CWASM_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+struct TempFileGuard(Option<PathBuf>);
+
+impl TempFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self(Some(path))
+    }
+
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take() {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+fn is_unsafe_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+}
 
 /// Deterministic key for a machine-local ephemeral `.cwasm` cache entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +88,9 @@ fn hex_encode_32(bytes: &[u8; 32]) -> String {
 fn is_safe_key_token(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 64
+        && !s.starts_with(['.', '-'])
+        && !s.ends_with(['.', '-'])
+        && !s.contains("..")
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
 }
@@ -98,9 +145,23 @@ pub fn reject_precompiled_lockfile_artifact(
     path_or_name: &str,
     bytes: &[u8],
 ) -> Result<(), WasmError> {
-    let lower = path_or_name.to_ascii_lowercase();
+    if path_or_name.is_empty()
+        || path_or_name.len() > MAX_LOCKFILE_NAME_BYTES
+        || path_or_name.chars().any(is_unsafe_char)
+        || Path::new(path_or_name)
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(WasmError::InvalidModule(
+            "lockfile artifact path is empty, oversized, traverses '..', or contains unsafe chars"
+                .to_owned(),
+        ));
+    }
+    let normalized = path_or_name
+        .trim_end_matches(['.', ' '])
+        .to_ascii_lowercase();
     for ext in FORBIDDEN_LOCKFILE_EXTENSIONS {
-        if lower.ends_with(ext) {
+        if normalized.ends_with(ext) {
             return Err(WasmError::InvalidModule(format!(
                 "lockfiles must pin portable .wasm only; rejected '{path_or_name}'"
             )));
@@ -122,6 +183,16 @@ pub fn write_ephemeral_cwasm_cache(
             "cwasm entry size {entry_len} outside 1..={MAX_CWASM_ENTRY_BYTES}"
         )));
     }
+    if cache_dir.as_os_str().is_empty()
+        || cache_dir
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+        || cache_dir.to_string_lossy().chars().any(is_unsafe_char)
+    {
+        return Err(WasmError::InvalidModule(
+            "cwasm cache dir is empty, traverses '..', or contains unsafe chars".to_owned(),
+        ));
+    }
     let filename = key.cache_filename()?;
 
     let dir_meta = fs::symlink_metadata(cache_dir)
@@ -142,9 +213,13 @@ pub fn write_ephemeral_cwasm_cache(
     }
 
     let mut total_existing = 0u64;
-    for entry_res in fs::read_dir(cache_dir)
+    for (entry_count, entry_res) in fs::read_dir(cache_dir)
         .map_err(|e| WasmError::InvalidModule(format!("read cwasm cache dir failed: {e}")))?
+        .enumerate()
     {
+        if entry_count >= MAX_CWASM_CACHE_ENTRIES {
+            return Err(WasmError::MemoryLimitExceeded);
+        }
         let entry = entry_res.map_err(|e| {
             WasmError::InvalidModule(format!("iterate cwasm cache dir failed: {e}"))
         })?;
@@ -155,6 +230,11 @@ pub fn write_ephemeral_cwasm_cache(
         }
         let meta = fs::symlink_metadata(entry.path())
             .map_err(|e| WasmError::InvalidModule(format!("stat cwasm entry failed: {e}")))?;
+        if meta.file_type().is_symlink() {
+            return Err(WasmError::InvalidModule(
+                "cwasm cache directory must not contain symlink entries".to_owned(),
+            ));
+        }
         if meta.file_type().is_file() {
             total_existing = total_existing.saturating_add(meta.len());
         }
@@ -163,20 +243,14 @@ pub fn write_ephemeral_cwasm_cache(
         return Err(WasmError::MemoryLimitExceeded);
     }
 
-    let tmp_path = cache_dir.join(format!(".{filename}.{}.tmp", std::process::id()));
-    if let Ok(tmp_meta) = fs::symlink_metadata(&tmp_path)
-        && tmp_meta.file_type().is_symlink()
-    {
-        return Err(WasmError::InvalidModule(
-            "cwasm temp path must not be a symlink".to_owned(),
-        ));
-    }
+    let seq = CWASM_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = cache_dir.join(format!(".{filename}.{}.{seq}.tmp", std::process::id()));
     let mut opts = OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        // Platform-specific O_NOFOLLOW avoids unsafe libc dependency.
+        // Platform-specific O_NOFOLLOW | O_NONBLOCK avoids unsafe libc dependency.
         #[cfg(any(
             target_os = "macos",
             target_os = "ios",
@@ -185,7 +259,7 @@ pub fn write_ephemeral_cwasm_cache(
             target_os = "netbsd",
             target_os = "dragonfly"
         ))]
-        const O_NOFOLLOW: i32 = 0x0100;
+        const O_NOFOLLOW_NONBLOCK: i32 = 0x0100 | 0x0004;
         #[cfg(all(
             unix,
             not(any(
@@ -198,7 +272,7 @@ pub fn write_ephemeral_cwasm_cache(
             )),
             any(target_arch = "aarch64", target_arch = "arm")
         ))]
-        const O_NOFOLLOW: i32 = 0o100000;
+        const O_NOFOLLOW_NONBLOCK: i32 = 0o100000 | 0o4000;
         #[cfg(all(
             unix,
             not(any(
@@ -211,12 +285,27 @@ pub fn write_ephemeral_cwasm_cache(
             )),
             not(any(target_arch = "aarch64", target_arch = "arm"))
         ))]
-        const O_NOFOLLOW: i32 = 0o400000;
-        opts.custom_flags(O_NOFOLLOW).mode(0o600);
+        const O_NOFOLLOW_NONBLOCK: i32 = 0o400000 | 0o4000;
+        opts.custom_flags(O_NOFOLLOW_NONBLOCK).mode(0o600);
     }
     let mut file = opts
         .open(&tmp_path)
         .map_err(|e| WasmError::InvalidModule(format!("open cwasm temp file failed: {e}")))?;
+    let mut guard = TempFileGuard::new(tmp_path.clone());
+    let file_meta = file
+        .metadata()
+        .map_err(|e| WasmError::InvalidModule(format!("stat cwasm temp file failed: {e}")))?;
+    if !file_meta.file_type().is_file() {
+        return Err(WasmError::InvalidModule(
+            "cwasm temp target must be a regular non-symlink file".to_owned(),
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|e| WasmError::InvalidModule(format!("chmod cwasm temp file failed: {e}")))?;
+    }
     file.write_all(cwasm_bytes)
         .map_err(|e| WasmError::InvalidModule(format!("write cwasm temp file failed: {e}")))?;
     file.sync_all()
@@ -224,6 +313,7 @@ pub fn write_ephemeral_cwasm_cache(
     drop(file);
     fs::rename(&tmp_path, &dest)
         .map_err(|e| WasmError::InvalidModule(format!("rename cwasm cache entry failed: {e}")))?;
+    guard.disarm();
     Ok(dest)
 }
 
@@ -256,9 +346,16 @@ impl WasmtimeAotHost {
         let _ = ParsedWasmModule::parse(wasm_bytes)?;
         let module = Module::new(&self.engine, wasm_bytes)
             .map_err(|e| WasmError::InvalidModule(format!("wasmtime compile failed: {e}")))?;
-        module
+        let bytes = module
             .serialize()
-            .map_err(|e| WasmError::InvalidModule(format!("wasmtime serialize failed: {e}")))
+            .map_err(|e| WasmError::InvalidModule(format!("wasmtime serialize failed: {e}")))?;
+        if (bytes.len() as u64) > MAX_CWASM_ENTRY_BYTES {
+            return Err(WasmError::InvalidModule(format!(
+                "serialized cwasm size {} exceeds {MAX_CWASM_ENTRY_BYTES}",
+                bytes.len()
+            )));
+        }
+        Ok(bytes)
     }
 
     /// Executes an exported `i32` function inside a fresh `Store` with fuel and memory caps
@@ -270,6 +367,14 @@ impl WasmtimeAotHost {
         args: &[i32],
         limits: &ExtensionLimits,
     ) -> Result<WasmExecResult, WasmError> {
+        if export_name.is_empty()
+            || export_name.len() > MAX_EXPORT_NAME_BYTES
+            || export_name.chars().any(is_unsafe_char)
+        {
+            return Err(WasmError::InvalidModule(
+                "export name is empty, oversized, or contains unsafe characters".to_owned(),
+            ));
+        }
         limits
             .validate()
             .map_err(|e| WasmError::InvalidModule(format!("invalid extension limits: {e}")))?;
@@ -299,8 +404,23 @@ impl WasmtimeAotHost {
             .get_func(&mut store, export_name)
             .ok_or_else(|| WasmError::InvalidModule(format!("missing export '{export_name}'")))?;
 
+        let func_ty = func.ty(&store);
+        if func_ty.params().len() != args.len()
+            || !func_ty.params().all(|t| matches!(t, ValType::I32))
+        {
+            return Err(WasmError::InvalidModule(
+                "export parameter signature does not match supplied i32 arguments".to_owned(),
+            ));
+        }
+        let result_count = func_ty.results().len();
+        if result_count > MAX_EXPORT_RESULTS
+            || !func_ty.results().all(|t| matches!(t, ValType::I32))
+        {
+            return Err(WasmError::InvalidModule(
+                "export result signature must contain <= 64 i32 values".to_owned(),
+            ));
+        }
         let val_args: Vec<Val> = args.iter().copied().map(Val::I32).collect();
-        let result_count = func.ty(&store).results().len();
         let mut results = vec![Val::I32(0); result_count];
         if let Err(err) = func.call(&mut store, &val_args, &mut results) {
             if let Some(trap) = err.downcast_ref::<Trap>() {
@@ -468,6 +588,78 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn wasm_01_hardening_guards_key_tokens_lockfile_names_tmp_cleanup_and_arity()
+    -> Result<(), WasmError> {
+        let host = WasmtimeAotHost::new()?;
+        let wasm = asm_fixture::add_module();
+        let cwasm = host.compile_portable_wasm_to_cwasm_bytes(&wasm)?;
+        let base_key = CwasmCacheKey::for_current_host(&wasm);
+
+        for bad_tok in ["..", ".1", "1.", "a..b", "-bad", "bad-"] {
+            let bad_key = CwasmCacheKey {
+                wasmtime_version: bad_tok.to_owned(),
+                ..base_key.clone()
+            };
+            assert!(
+                bad_key.validate().is_err(),
+                "expected key token rejection for '{bad_tok}'"
+            );
+        }
+
+        for bad_name in [
+            "plugin.cwasm.",
+            "plugin.dll ",
+            "../plugin.wasm",
+            "plugin\u{202e}.wasm",
+            "plugin.exe",
+            "",
+        ] {
+            assert!(
+                reject_precompiled_lockfile_artifact(bad_name, &wasm).is_err(),
+                "expected lockfile rejection for '{bad_name}'"
+            );
+        }
+
+        assert!(write_ephemeral_cwasm_cache(Path::new("../bad"), &base_key, &cwasm).is_err());
+        assert!(
+            write_ephemeral_cwasm_cache(Path::new("/tmp/bad\u{200b}dir"), &base_key, &cwasm)
+                .is_err()
+        );
+
+        let base = std::env::temp_dir().join(format!("srx-cwasm-hardening-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base)
+            .map_err(|e| WasmError::InvalidModule(format!("mkdir cache dir: {e}")))?;
+        assert!(write_ephemeral_cwasm_cache(&base, &base_key, &[]).is_err());
+        let _ = write_ephemeral_cwasm_cache(&base, &base_key, &cwasm)?;
+        let _ = write_ephemeral_cwasm_cache(&base, &base_key, &cwasm)?;
+        for entry in fs::read_dir(&base)
+            .map_err(|e| WasmError::InvalidModule(format!("read_dir failed: {e}")))?
+        {
+            let name = entry
+                .map_err(|e| WasmError::InvalidModule(format!("dir entry failed: {e}")))?
+                .file_name();
+            assert!(!name.to_string_lossy().ends_with(".tmp"));
+        }
+        let _ = fs::remove_dir_all(&base);
+
+        let limits = ExtensionLimits::default();
+        assert!(matches!(
+            host.execute_i32_export(&wasm, "", &[1, 2], &limits),
+            Err(WasmError::InvalidModule(_))
+        ));
+        assert!(matches!(
+            host.execute_i32_export(&wasm, "add\u{202e}", &[1, 2], &limits),
+            Err(WasmError::InvalidModule(_))
+        ));
+        assert!(matches!(
+            host.execute_i32_export(&wasm, "add", &[1], &limits),
+            Err(WasmError::InvalidModule(_))
+        ));
         Ok(())
     }
 }

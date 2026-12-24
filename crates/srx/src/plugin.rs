@@ -2756,8 +2756,8 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             } else {
                 println!(
                     "OK: Sigstore bundle verified signer={} tlog={} log_index={}/{} rekor_ns={}",
-                    verified.signer_id,
-                    verified.tlog_id,
+                    crate::audit::sanitize_terminal_text(&verified.signer_id),
+                    crate::audit::sanitize_terminal_text(&verified.tlog_id),
                     verified.log_index,
                     verified.tree_size,
                     verified.rekor_integrated_ns
