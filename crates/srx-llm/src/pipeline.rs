@@ -231,3 +231,129 @@ pub fn dequantize_activation_group_i8(
     }
     Ok(out)
 }
+
+/// Binary header size for quantized activation payloads on `sharbh/tensor/1`:
+/// `[seq_len: u32 LE][hidden_dim: u32 LE][group_size: u16 LE][stage_index: u16 LE][scales_count: u32 LE]`.
+pub const ACTIVATION_WIRE_HEADER_LEN: usize = 16;
+
+/// Maximum serialized activation wire payload size (`32 MiB`, matching `MAX_TENSOR_FRAME_BYTES`).
+pub const MAX_ACTIVATION_WIRE_BYTES: usize = 32 * 1024 * 1024;
+
+/// Encodes a [`QuantizedActivationBlock`] into its compact little-endian `sharbh/tensor/1` wire bytes.
+pub fn encode_quantized_activation_wire(block: &QuantizedActivationBlock) -> Result<Vec<u8>, String> {
+    let h = &block.header;
+    let gs = usize::from(h.group_size);
+    if gs == 0 {
+        return Err("group_size must be > 0".to_owned());
+    }
+    let expected_elems = usize::try_from(h.seq_len)
+        .ok()
+        .and_then(|s| usize::try_from(h.hidden_dim).ok().and_then(|d| s.checked_mul(d)))
+        .ok_or_else(|| "activation shape overflows usize".to_owned())?;
+    if block.data.len() != expected_elems {
+        return Err("quantized data length mismatch".to_owned());
+    }
+    let expected_groups = expected_elems.div_ceil(gs);
+    if block.scales.len() != expected_groups
+        || usize::try_from(h.scales_count).ok() != Some(expected_groups)
+    {
+        return Err("quantized scales length mismatch".to_owned());
+    }
+    if block.scales.iter().any(|s| !s.is_finite() || *s <= 0.0) {
+        return Err("quantized scale must be finite and > 0".to_owned());
+    }
+    let scale_bytes = expected_groups
+        .checked_mul(4)
+        .ok_or_else(|| "scales byte length overflow".to_owned())?;
+    let total_bytes = ACTIVATION_WIRE_HEADER_LEN
+        .checked_add(scale_bytes)
+        .and_then(|v| v.checked_add(expected_elems))
+        .ok_or_else(|| "activation wire length overflow".to_owned())?;
+    if total_bytes > MAX_ACTIVATION_WIRE_BYTES {
+        return Err(format!(
+            "activation wire payload {total_bytes} exceeds cap {MAX_ACTIVATION_WIRE_BYTES}"
+        ));
+    }
+
+    let mut out = Vec::with_capacity(total_bytes);
+    out.extend_from_slice(&h.seq_len.to_le_bytes());
+    out.extend_from_slice(&h.hidden_dim.to_le_bytes());
+    out.extend_from_slice(&h.group_size.to_le_bytes());
+    out.extend_from_slice(&h.stage_index.to_le_bytes());
+    out.extend_from_slice(&h.scales_count.to_le_bytes());
+    for &s in &block.scales {
+        out.extend_from_slice(&s.to_le_bytes());
+    }
+    for &q in &block.data {
+        out.push(q as u8);
+    }
+    Ok(out)
+}
+
+/// Decodes and validates a [`QuantizedActivationBlock`] from little-endian wire bytes.
+pub fn decode_quantized_activation_wire(bytes: &[u8]) -> Result<QuantizedActivationBlock, String> {
+    if bytes.len() < ACTIVATION_WIRE_HEADER_LEN {
+        return Err("truncated activation wire header".to_owned());
+    }
+    if bytes.len() > MAX_ACTIVATION_WIRE_BYTES {
+        return Err(format!(
+            "activation wire payload {} exceeds cap {MAX_ACTIVATION_WIRE_BYTES}",
+            bytes.len()
+        ));
+    }
+    let seq_len = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    let hidden_dim = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+    let group_size = u16::from_le_bytes([bytes[8], bytes[9]]);
+    let stage_index = u16::from_le_bytes([bytes[10], bytes[11]]);
+    let scales_count = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
+
+    let gs = usize::from(group_size);
+    if gs == 0 {
+        return Err("group_size must be > 0".to_owned());
+    }
+    let expected_elems = usize::try_from(seq_len)
+        .ok()
+        .and_then(|s| usize::try_from(hidden_dim).ok().and_then(|d| s.checked_mul(d)))
+        .ok_or_else(|| "activation shape overflows usize".to_owned())?;
+    let expected_groups = expected_elems.div_ceil(gs);
+    if usize::try_from(scales_count).ok() != Some(expected_groups) {
+        return Err("activation wire scales_count mismatch".to_owned());
+    }
+    let scale_bytes = expected_groups
+        .checked_mul(4)
+        .ok_or_else(|| "scales byte length overflow".to_owned())?;
+    let total_bytes = ACTIVATION_WIRE_HEADER_LEN
+        .checked_add(scale_bytes)
+        .and_then(|v| v.checked_add(expected_elems))
+        .ok_or_else(|| "activation wire length overflow".to_owned())?;
+    if bytes.len() != total_bytes {
+        return Err(format!(
+            "activation wire length mismatch: expected {total_bytes}, got {}",
+            bytes.len()
+        ));
+    }
+
+    let scales_start = ACTIVATION_WIRE_HEADER_LEN;
+    let data_start = scales_start + scale_bytes;
+    let mut scales = Vec::with_capacity(expected_groups);
+    for &chunk in bytes[scales_start..data_start].as_chunks::<4>().0 {
+        let s = f32::from_le_bytes(chunk);
+        if !s.is_finite() || s <= 0.0 {
+            return Err("activation wire scale must be finite and > 0".to_owned());
+        }
+        scales.push(s);
+    }
+    let data: Vec<i8> = bytes[data_start..].iter().map(|&b| b as i8).collect();
+
+    Ok(QuantizedActivationBlock {
+        header: ActivationQuantHeader {
+            seq_len,
+            hidden_dim,
+            group_size,
+            stage_index,
+            scales_count,
+        },
+        scales,
+        data,
+    })
+}

@@ -70,8 +70,10 @@ pub use gqa::{ArchSpec, GqaModel, GqaStage, validate_stage_plan};
 #[cfg(feature = "local-infer")]
 pub use kv::KvQuant;
 pub use pipeline::{
-    PipelineRejectReason, QuantizedActivationBlock, check_wired_pipeline_gate,
-    dequantize_activation_group_i8, plan_pipeline_stages, quantize_activation_group_i8,
+    ACTIVATION_WIRE_HEADER_LEN, MAX_ACTIVATION_WIRE_BYTES, PipelineRejectReason,
+    QuantizedActivationBlock, check_wired_pipeline_gate, decode_quantized_activation_wire,
+    dequantize_activation_group_i8, encode_quantized_activation_wire, plan_pipeline_stages,
+    quantize_activation_group_i8,
 };
 pub use pool::{
     DEFAULT_REFRESH_TIMEOUT_MS, MAX_ACCOUNTS_PER_PROVIDER, MAX_CONSECUTIVE_FAULTS, MAX_PROVIDERS,

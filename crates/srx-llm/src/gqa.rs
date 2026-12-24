@@ -15,7 +15,7 @@ use crate::kv::{
 };
 use candle_core::quantized::{QMatMul, QTensor, gguf_file};
 use candle_core::{DType, Device, Module, Tensor};
-use srx_proto::PipelineStagePlan;
+use srx_proto::{HoldReason, PipelineStagePlan, SpecDraftBatchReq, SpecVerifyBatchResp};
 use std::io::{Read, Seek};
 use std::sync::Arc;
 
@@ -362,6 +362,108 @@ impl GqaModel {
             .squeeze(0)?
             .squeeze(0)?
             .to_dtype(DType::F32)
+    }
+
+    /// Runs forward through all layers and returns 2D `[seq_len, vocab_size]` `F32` logits.
+    pub fn forward_all_logits(
+        &self,
+        kv: &mut KvSlot,
+        tokens: &[u32],
+        index_pos: usize,
+    ) -> candle_core::Result<Tensor> {
+        let h = self.forward_hidden(kv, tokens, index_pos)?;
+        let normed = self.output_norm.forward(&h)?;
+        self.lm_head
+            .forward(&normed)?
+            .squeeze(0)?
+            .to_dtype(DType::F32)
+    }
+
+    /// Verifies a Phase 1.5 speculative draft batch in one batched target forward pass
+    /// and rolls back `kv` to `prefix_len + 1 + accepted_count`.
+    pub fn verify_speculative_batch(
+        &self,
+        kv: &mut KvSlot,
+        anchor_token: u32,
+        req: &SpecDraftBatchReq,
+        local_tokenizer_sha256: &[u8; 32],
+        uniform_draws_bps: &[u16],
+    ) -> candle_core::Result<SpecVerifyBatchResp> {
+        let deny = || SpecVerifyBatchResp {
+            session_id: req.session_id,
+            round_seq: req.round_seq,
+            accepted_count: 0,
+            bonus_token: None,
+            hold_reason: Some(HoldReason::PolicyDenied),
+        };
+        if &req.tokenizer_sha256 != local_tokenizer_sha256
+            || req.draft_tokens.is_empty()
+            || req.draft_tokens.len() != req.draft_probs_bps.len()
+            || req.draft_tokens.len() != uniform_draws_bps.len()
+            || req.prefix_len as usize != kv.valid_len()
+        {
+            return Ok(deny());
+        }
+
+        let prefix_len = req.prefix_len as usize;
+        let k = req.draft_tokens.len();
+        let mut batch = Vec::with_capacity(k + 1);
+        batch.push(anchor_token);
+        batch.extend_from_slice(&req.draft_tokens);
+
+        let logits_2d = self.forward_all_logits(kv, &batch, prefix_len)?;
+        let (rows, vocab_size) = logits_2d.dims2()?;
+        if rows != k + 1 {
+            candle_core::bail!("unexpected logits row count {rows} for batch len {}", k + 1);
+        }
+
+        let mut target_probs_bps = Vec::with_capacity(k);
+        for (i, &draft_tok) in req.draft_tokens.iter().enumerate() {
+            let draft_id = draft_tok as usize;
+            if draft_id >= vocab_size {
+                kv.commit_tokens(&[], prefix_len);
+                return Ok(deny());
+            }
+            let row = logits_2d.get(i)?.to_vec1::<f32>()?;
+            let max_v = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            let denom: f32 = row.iter().map(|&v| (v - max_v).exp()).sum();
+            if !denom.is_finite() || denom <= 0.0 {
+                candle_core::bail!("non-finite softmax denominator in speculative verifier");
+            }
+            let prob = ((row[draft_id] - max_v).exp() / denom).clamp(0.0, 1.0);
+            let bps = (prob * 10_000.0).round().clamp(0.0, 10_000.0) as u16;
+            target_probs_bps.push(bps);
+        }
+
+        let (accepted_count, _) = crate::speculative::verify_draft_tokens_bps(
+            &req.draft_tokens,
+            &req.draft_probs_bps,
+            &target_probs_bps,
+            None,
+            uniform_draws_bps,
+        )
+        .map_err(candle_core::Error::Msg)?;
+
+        let bonus_row = logits_2d.get(usize::from(accepted_count))?.to_vec1::<f32>()?;
+        let (argmax_idx, _) = bonus_row
+            .iter()
+            .copied()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .ok_or_else(|| candle_core::Error::Msg("empty bonus logits row".to_owned()))?;
+        let bonus_token = u32::try_from(argmax_idx)
+            .map_err(|_| candle_core::Error::Msg("bonus token index overflow".to_owned()))?;
+
+        // Roll back KV strictly to anchor + accepted draft tokens.
+        kv.commit_tokens(&batch[..=usize::from(accepted_count)], prefix_len);
+
+        Ok(SpecVerifyBatchResp {
+            session_id: req.session_id,
+            round_seq: req.round_seq,
+            accepted_count,
+            bonus_token: Some(bonus_token),
+            hold_reason: None,
+        })
     }
 
     fn forward_hidden(

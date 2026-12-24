@@ -3,8 +3,9 @@
 //! Phase 2 wired `--dedicated` `PersonalFleet` pipeline-parallelism tests (`ADR-0022`).
 
 use srx_llm::{
-    PipelineRejectReason, check_wired_pipeline_gate, dequantize_activation_group_i8,
-    plan_pipeline_stages, quantize_activation_group_i8,
+    ACTIVATION_WIRE_HEADER_LEN, PipelineRejectReason, check_wired_pipeline_gate,
+    decode_quantized_activation_wire, dequantize_activation_group_i8,
+    encode_quantized_activation_wire, plan_pipeline_stages, quantize_activation_group_i8,
 };
 use srx_proto::{DonorProfile, EgressTier, MeshTrustTier, WiredLinkMetrics};
 
@@ -134,6 +135,27 @@ fn activation_group_i8_round_trips_and_rejects_non_finite() -> Result<(), String
 
     assert!(quantize_activation_group_i8(&[f32::NAN; 4], 2, 2, 2, 0).is_err());
     assert!(quantize_activation_group_i8(&[f32::INFINITY; 4], 2, 2, 2, 0).is_err());
+    Ok(())
+}
+
+#[test]
+fn activation_wire_codec_round_trips_and_rejects_malformed_frames() -> Result<(), String> {
+    let values: Vec<f32> = (0..64).map(|i| (i as f32 - 32.0) * 0.5).collect();
+    let block = quantize_activation_group_i8(&values, 2, 32, 16, 1)?;
+    let wire = encode_quantized_activation_wire(&block)?;
+    assert_eq!(wire.len(), ACTIVATION_WIRE_HEADER_LEN + 4 * 4 + 64);
+
+    let decoded = decode_quantized_activation_wire(&wire)?;
+    assert_eq!(decoded, block);
+
+    assert!(decode_quantized_activation_wire(&wire[..10]).is_err());
+    assert!(decode_quantized_activation_wire(&wire[..wire.len() - 1]).is_err());
+
+    let mut bad_scale = wire.clone();
+    bad_scale[16..20].copy_from_slice(&0.0f32.to_le_bytes());
+    assert!(decode_quantized_activation_wire(&bad_scale).is_err());
+    bad_scale[16..20].copy_from_slice(&f32::NAN.to_le_bytes());
+    assert!(decode_quantized_activation_wire(&bad_scale).is_err());
     Ok(())
 }
 
@@ -387,8 +409,14 @@ fn gqa_two_stage_pipeline_matches_full_model_logits_and_quantized_handoff()
     let quant_handoff = |h: &Tensor, seq_len: u32| -> Result<Tensor, Box<dyn std::error::Error>> {
         let flat = h.flatten_all()?.to_vec1::<f32>()?;
         let block = quantize_activation_group_i8(&flat, seq_len, HIDDEN as u32, 16, 0)?;
-        let recon = dequantize_activation_group_i8(&block)?;
-        Ok(Tensor::from_vec(recon, (1, seq_len as usize, HIDDEN), &device)?)
+        let wire = encode_quantized_activation_wire(&block)?;
+        let decoded = decode_quantized_activation_wire(&wire)?;
+        let recon = dequantize_activation_group_i8(&decoded)?;
+        Ok(Tensor::from_vec(
+            recon,
+            (1, seq_len as usize, HIDDEN),
+            &device,
+        )?)
     };
 
     let h0q_pre = stage0.forward_tokens_to_hidden(&mut kv0_q, &[2, 3, 4], 0)?;
