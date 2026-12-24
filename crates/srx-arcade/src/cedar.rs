@@ -427,43 +427,24 @@ impl PayloadKind {
     }
 
     pub fn caption_for(self, kind: GameKind) -> &'static str {
-        let idx = match self {
-            Self::PermitBenign => 0,
-            Self::ForbidSecret => 1,
-            Self::ForbidSsrf => 2,
-            Self::ApprovalPush => 3,
-            Self::ApprovalTaint => 4,
-            Self::ForbidVoiceTrap => 5,
-        };
-        kind.spec().captions[idx]
+        kind.spec().captions[self as usize]
     }
 
     pub fn color(self, cvd: bool, hc: bool) -> [f32; 4] {
-        if hc {
-            return match self {
-                Self::PermitBenign => [0.22, 0.74, 0.97, 1.0],
-                Self::ForbidSecret | Self::ForbidSsrf | Self::ForbidVoiceTrap => {
-                    [1.0, 0.45, 0.45, 1.0]
-                }
-                Self::ApprovalPush | Self::ApprovalTaint => [0.99, 0.90, 0.54, 1.0],
-            };
-        }
-        if cvd {
-            return match self {
-                Self::PermitBenign => [0.22, 0.74, 0.97, 1.0],
-                Self::ForbidSecret | Self::ForbidSsrf | Self::ForbidVoiceTrap => {
-                    [0.97, 0.44, 0.44, 1.0]
-                }
-                Self::ApprovalPush | Self::ApprovalTaint => [0.99, 0.90, 0.54, 1.0],
-            };
-        }
         match self {
+            Self::PermitBenign if hc || cvd => [0.22, 0.74, 0.97, 1.0],
             Self::PermitBenign => [0.29, 0.87, 0.50, 1.0],
+            Self::ForbidSecret | Self::ForbidSsrf | Self::ForbidVoiceTrap if hc => {
+                [1.0, 0.45, 0.45, 1.0]
+            }
+            Self::ForbidSecret | Self::ForbidSsrf | Self::ForbidVoiceTrap if cvd => {
+                [0.97, 0.44, 0.44, 1.0]
+            }
             Self::ForbidSecret | Self::ForbidSsrf | Self::ForbidVoiceTrap => {
                 [0.96, 0.31, 0.22, 1.0]
             }
-            Self::ApprovalPush => [0.96, 0.62, 0.04, 1.0],
-            Self::ApprovalTaint => [0.99, 0.90, 0.54, 1.0],
+            Self::ApprovalPush if !(hc || cvd) => [0.96, 0.62, 0.04, 1.0],
+            Self::ApprovalPush | Self::ApprovalTaint => [0.99, 0.90, 0.54, 1.0],
         }
     }
 }
@@ -659,29 +640,17 @@ impl CedarGame {
     }
 
     pub fn header_flags(&self) -> u32 {
-        let mut f = 0u32;
-        if self.xray {
-            f |= HDR_FLAG_XRAY;
-        }
-        if self.focus_timer > 0.0 {
-            f |= HDR_FLAG_FOCUS;
-        }
-        if self.game_over {
-            f |= HDR_FLAG_GAME_OVER;
-        }
-        if self.reduced_motion {
-            f |= HDR_FLAG_REDUCED_MOTION;
-        }
-        if self.veil_active {
-            f |= HDR_FLAG_VEIL_ACTIVE;
-        }
-        if self.preset_open {
-            f |= HDR_FLAG_PRESET_ACTIVE;
-        }
-        if self.victory {
-            f |= HDR_FLAG_VICTORY;
-        }
-        f
+        [
+            (self.xray, HDR_FLAG_XRAY),
+            (self.focus_timer > 0.0, HDR_FLAG_FOCUS),
+            (self.game_over, HDR_FLAG_GAME_OVER),
+            (self.reduced_motion, HDR_FLAG_REDUCED_MOTION),
+            (self.veil_active, HDR_FLAG_VEIL_ACTIVE),
+            (self.preset_open, HDR_FLAG_PRESET_ACTIVE),
+            (self.victory, HDR_FLAG_VICTORY),
+        ]
+        .into_iter()
+        .fold(0, |f, (on, bit)| if on { f | bit } else { f })
     }
 
     fn trigger_flash(&mut self, amt: f32) {
@@ -1141,7 +1110,14 @@ impl CedarGame {
         } else {
             -self.recoil * 0.35 - if self.focus_timer > 0.0 { 0.45 } else { 0.0 }
         };
-        let eye = Vec3::new(self.cam_x + shx, 3.6 + shy, 7.6 + z_kick);
+        let boss_on = self.payloads.iter().any(|p| p.active && p.boss_hp > 0);
+        let cam_y = 3.6 + shy
+            - if boss_on && !self.reduced_motion {
+                0.18
+            } else {
+                0.0
+            };
+        let eye = Vec3::new(self.cam_x + shx, cam_y, 7.6 + z_kick);
         let vp = Mat4::perspective(fov, aspect, 0.2, 80.0).combine(Mat4::look_at(
             eye,
             Vec3::new(0.0, 0.8, -12.0),
@@ -1186,7 +1162,11 @@ impl CedarGame {
         } else {
             spec.arch_rgba
         };
-        let arch_speed = if overdrive { 2.4 } else { 1.4 };
+        let arch_speed = if overdrive {
+            2.8
+        } else {
+            1.4 + f32::from(self.wave.saturating_sub(1)) * 0.35
+        };
         let arch_em = if self.xray {
             0.3
         } else {
@@ -1309,6 +1289,15 @@ impl CedarGame {
                         [0.85, 0.18, 0.72, 0.0],
                     );
                 }
+                for sx in [-1.06f32, 1.06] {
+                    draw(
+                        MeshId::HexPrism,
+                        Mat4::translation(lx + sx, 0.72, INTERCEPT_Z + z_off)
+                            .combine(Mat4::scale(0.14, 1.35, 0.14)),
+                        col,
+                        [0.9, 0.18, if lock_perfect { 0.9 } else { 0.45 }, flash],
+                    );
+                }
             }
         }
         // Intercept laser beam flash.
@@ -1421,6 +1410,14 @@ impl CedarGame {
                         [0.85, 0.2, 0.75, self.flash_timer * 4.0],
                     );
                 }
+                draw(
+                    MeshId::SpikedOctahedron,
+                    Mat4::translation(x + weave, 3.18 + bob, p.z)
+                        .combine(Mat4::rotate_y(-self.time_s * 4.5))
+                        .combine(Mat4::scale(0.36, 0.36, 0.36)),
+                    [1.0, 0.28, 0.22, 1.0],
+                    [0.92, 0.14, 0.9, self.flash_timer * 4.0],
+                );
             }
         }
         // Fracture shards.
