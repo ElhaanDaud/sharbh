@@ -94,18 +94,18 @@ void main(){
   spec += irid * F * ndl * metal * 0.22;
   spec += vec3(1.0) * ggx(ndh, 0.08) * ndl * (0.06 + 0.16 * metal);
   spec += mix(vec3(0.03,0.05,0.08),rimTint*.38,clamp(reflect(-V,N).y*.5+.5,0.,1.))*F*metal;
-  vec3 diff = base * (1.0 - metal) * (hemi + vec3(1.0, 0.96, 0.90) * ndl * 0.88 + rimTint * ndl2 * 0.32 + gateTint * ndlg * att * 0.55);
-  float rim = pow(1.0 - ndv, 3.0);
-  vec3 rimCol = rimTint * rim * 0.60;
+  vec3 diff = base*(1.0-metal)*(hemi+vec3(1.0,0.96,0.90)*ndl*0.88+rimTint*ndl2*0.32+gateTint*ndlg*att*0.55);
+  float rim = pow(1.0-ndv,3.0);
+  vec3 rimCol = rimTint*rim*0.60;
   float pulse = 0.0;
   if (uRipple > 0.01) {
-    float d = abs(length(vec2(vPos.x, vPos.z + 2.2)) - (uRipple * 14.0));
-    pulse = smoothstep(0.85, 0.0, d) * (1.0 - uRipple) * 0.65;
-    pulse += smoothstep(0.45, 0.0, abs(d - 0.75)) * (1.0 - uRipple) * 0.35;
+    float d = abs(length(vec2(vPos.x,vPos.z+2.2))-(uRipple*14.0));
+    pulse = smoothstep(0.85,0.0,d)*(1.0-uRipple)*0.65;
+    pulse += smoothstep(0.45,0.0,abs(d-0.75))*(1.0-uRipple)*0.35;
   }
-  float vein = em > 0.12 ? (0.86 + 0.14 * sin(vPos.z * 5.0 - uTime * 9.0)) : 1.0;
-  float holo = em > 0.35 ? (0.88 + 0.12 * sin(vPos.y * 28.0 - uTime * 14.0)) : 1.0;
-  vec3 col = diff + spec + rimCol + base * (em * vein * holo + fl * 0.28 + pow(1.0 - ndv, 3.5) * (em > 0.35 ? 0.42 : 0.0)) + mix(rimTint, gateTint, 0.45) * pulse;
+  float vein = em > 0.12 ? (0.86+0.14*sin(vPos.z*5.0-uTime*9.0)) : 1.0;
+  float holo = em > 0.35 ? (0.88+0.12*sin(vPos.y*28.0-uTime*14.0)) : 1.0;
+  vec3 col = diff+spec+rimCol+base*(em*vein*holo+fl*0.28+pow(1.0-ndv,3.5)*(em>0.35?0.42:0.0))+mix(rimTint,gateTint,0.45)*pulse;
   if (vPos.y > 4.10 && N.y < -0.5) {
     col += rimTint * smoothstep(3.8, 0.6, abs(vPos.x)) * (0.48 + 0.12 * sin(uTime * 3.0 + vPos.z * 0.25));
   }
