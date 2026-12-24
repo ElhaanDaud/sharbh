@@ -693,7 +693,264 @@ pub fn dispatch_submitted_line(
             return TuiLoopAction::Continue;
         }
         "/diff-comments" => {
-            app.push_chat_line("[diff-comments] Hash-anchored review comments synced via `srxd` (use `srx-ui` or `srx-web` to add comments).");
+            let Some(b) = bridge else {
+                app.push_chat_line("[diff-comments] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            match b.list_diff_comments(None) {
+                Ok(rows) if rows.is_empty() => {
+                    app.push_chat_line("[diff-comments] No inline diff comments.");
+                }
+                Ok(rows) => {
+                    app.push_chat_line(&format!("[diff-comments] {} diff comment(s):", rows.len()));
+                    for c in rows.iter().take(16) {
+                        app.push_chat_line(&format!(
+                            "  {}:{}-{} [{}] {}",
+                            app.scrub_text(&c.file_path),
+                            c.line_start,
+                            c.line_end,
+                            app.scrub_text(&c.author),
+                            app.scrub_text(&c.body)
+                        ));
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[diff-comments] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/new" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[new] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            let agent_mode = if rest.is_empty() {
+                None
+            } else {
+                match rest.to_ascii_lowercase().as_str() {
+                    "build" => Some("Build".to_owned()),
+                    "plan" => Some("Plan".to_owned()),
+                    "general" => Some("General".to_owned()),
+                    "explore" => Some("Explore".to_owned()),
+                    other => {
+                        app.push_chat_line(&format!(
+                            "[new] Unknown agent mode '{other}' (use Build, Plan, General, Explore)."
+                        ));
+                        return TuiLoopAction::Continue;
+                    }
+                }
+            };
+            match b.create_chat_session(&srx_proto::ChatSessionCreateReq {
+                agent_mode,
+                ..srx_proto::ChatSessionCreateReq::default()
+            }) {
+                Ok(s) => app.push_chat_line(&format!(
+                    "[new] created {} ({})",
+                    app.scrub_text(&s.session_id),
+                    app.scrub_text(&s.agent_mode)
+                )),
+                Err(e) => app.push_chat_line(&format!("[new] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/agent" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[agent] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            if rest.is_empty() {
+                app.push_chat_line(
+                    "[agent] Available modes: Build, Plan, General, Explore (`/agent <mode>`).",
+                );
+            } else {
+                let mode = match rest.to_ascii_lowercase().as_str() {
+                    "build" => Some("Build"),
+                    "plan" => Some("Plan"),
+                    "general" => Some("General"),
+                    "explore" => Some("Explore"),
+                    _ => None,
+                };
+                match mode {
+                    Some(canonical) => {
+                        match b.create_chat_session(&srx_proto::ChatSessionCreateReq {
+                            agent_mode: Some(canonical.to_owned()),
+                            ..srx_proto::ChatSessionCreateReq::default()
+                        }) {
+                            Ok(s) => app.push_chat_line(&format!(
+                                "[agent] mode={canonical} session={}",
+                                app.scrub_text(&s.session_id)
+                            )),
+                            Err(e) => app.push_chat_line(&format!("[agent] {e}")),
+                        }
+                    }
+                    None => app.push_chat_line(
+                        "[agent] Invalid mode. Use Build, Plan, General, or Explore.",
+                    ),
+                }
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/move" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[move] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            let mut parts = rest.split_whitespace();
+            let Some(target_repo_id) = parts.next() else {
+                app.push_chat_line("[move] Usage: /move <target_repo_id> [<session_id>]");
+                return TuiLoopAction::Continue;
+            };
+            let session_id = if let Some(explicit) = parts.next() {
+                explicit.to_owned()
+            } else {
+                match b.list_chat_sessions() {
+                    Ok(rows) => match rows.first() {
+                        Some(first) => first.session_id.clone(),
+                        None => {
+                            app.push_chat_line("[move] No active durable session.");
+                            return TuiLoopAction::Continue;
+                        }
+                    },
+                    Err(e) => {
+                        app.push_chat_line(&format!("[move] {e}"));
+                        return TuiLoopAction::Continue;
+                    }
+                }
+            };
+            match b.move_chat_session(&srx_proto::ChatSessionMoveReq {
+                session_id: session_id.clone(),
+                target_repo_id: target_repo_id.to_owned(),
+            }) {
+                Ok(moved) => app.push_chat_line(&format!(
+                    "[move] {} -> {} (moved={moved})",
+                    app.scrub_text(&session_id),
+                    app.scrub_text(target_repo_id)
+                )),
+                Err(e) => app.push_chat_line(&format!("[move] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/delete" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[delete] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            let session_id = if !rest.is_empty() {
+                rest.to_owned()
+            } else {
+                match b.list_chat_sessions() {
+                    Ok(rows) => match rows.first() {
+                        Some(first) => first.session_id.clone(),
+                        None => {
+                            app.push_chat_line("[delete] No active durable session.");
+                            return TuiLoopAction::Continue;
+                        }
+                    },
+                    Err(e) => {
+                        app.push_chat_line(&format!("[delete] {e}"));
+                        return TuiLoopAction::Continue;
+                    }
+                }
+            };
+            match b.delete_chat_session(&session_id) {
+                Ok(()) => app.push_chat_line(&format!(
+                    "[delete] archived {}",
+                    app.scrub_text(&session_id)
+                )),
+                Err(e) => app.push_chat_line(&format!("[delete] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/import" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[import] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            if rest.is_empty() {
+                app.push_chat_line("[import] Usage: /import <sanitized-export.json>");
+                return TuiLoopAction::Continue;
+            }
+            let path = Path::new(rest);
+            let meta = match std::fs::symlink_metadata(path) {
+                Ok(m) => m,
+                Err(e) => {
+                    app.push_chat_line(&format!("[import] {e}"));
+                    return TuiLoopAction::Continue;
+                }
+            };
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                app.push_chat_line("[import] Refused: path must be a regular non-symlink file.");
+                return TuiLoopAction::Continue;
+            }
+            const MAX_IMPORT_BYTES: u64 = 512 * 1024;
+            if meta.len() > MAX_IMPORT_BYTES {
+                app.push_chat_line("[import] Refused: snapshot exceeds 512 KiB limit.");
+                return TuiLoopAction::Continue;
+            }
+            let raw = match std::fs::read(path) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    app.push_chat_line(&format!("[import] {e}"));
+                    return TuiLoopAction::Continue;
+                }
+            };
+            let snapshot: srx_proto::ChatSessionExportResp = match serde_json::from_slice(&raw) {
+                Ok(s) => s,
+                Err(e) => {
+                    app.push_chat_line(&format!("[import] Invalid snapshot JSON: {e}"));
+                    return TuiLoopAction::Continue;
+                }
+            };
+            match b.import_chat_session(&snapshot) {
+                Ok(s) => app.push_chat_line(&format!(
+                    "[import] imported {} (tainted={})",
+                    app.scrub_text(&s.session_id),
+                    s.tainted
+                )),
+                Err(e) => app.push_chat_line(&format!("[import] {e}")),
+            }
+            return TuiLoopAction::Continue;
+        }
+        "/cancel-inbox" => {
+            let Some(b) = bridge else {
+                app.push_chat_line("[cancel-inbox] Offline: connect with `--state-dir <path>`.");
+                return TuiLoopAction::Continue;
+            };
+            let mut parts = rest.split_whitespace();
+            let Some(inbox_raw) = parts.next() else {
+                app.push_chat_line("[cancel-inbox] Usage: /cancel-inbox <inbox_id> [<session_id>]");
+                return TuiLoopAction::Continue;
+            };
+            let Ok(inbox_id) = inbox_raw.parse::<i64>() else {
+                app.push_chat_line("[cancel-inbox] inbox_id must be an integer.");
+                return TuiLoopAction::Continue;
+            };
+            let session_id = if let Some(explicit) = parts.next() {
+                explicit.to_owned()
+            } else {
+                match b.list_chat_sessions() {
+                    Ok(rows) => match rows.first() {
+                        Some(first) => first.session_id.clone(),
+                        None => {
+                            app.push_chat_line("[cancel-inbox] No active durable session.");
+                            return TuiLoopAction::Continue;
+                        }
+                    },
+                    Err(e) => {
+                        app.push_chat_line(&format!("[cancel-inbox] {e}"));
+                        return TuiLoopAction::Continue;
+                    }
+                }
+            };
+            match b.cancel_chat_inbox(&srx_proto::ChatInboxCancelReq {
+                session_id: session_id.clone(),
+                inbox_id,
+            }) {
+                Ok(cancelled) => app.push_chat_line(&format!(
+                    "[cancel-inbox] session={} inbox_id={inbox_id} cancelled={cancelled}",
+                    app.scrub_text(&session_id)
+                )),
+                Err(e) => app.push_chat_line(&format!("[cancel-inbox] {e}")),
+            }
             return TuiLoopAction::Continue;
         }
         "/themes" => {

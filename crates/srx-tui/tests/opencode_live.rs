@@ -210,6 +210,96 @@ mod unix_tui_opencode_tests {
         assert!(w5_log.contains("[auth] status="), "{w5_log}");
         assert!(w5_log.contains("[interrupt] requested for"), "{w5_log}");
 
+        // Wave 6 live slash commands: /diff-comments, /new, /agent, /move, /import, /cancel-inbox, /delete.
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/diff-comments",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ =
+            dispatch_submitted_line(&mut app, "/new Plan", &ctx, Some(&work_dir), Some(&bridge));
+        let _ = dispatch_submitted_line(
+            &mut app,
+            "/agent Explore",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            &format!("/move repo-alt {sid}"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let exp = bridge
+            .export_chat(sid)
+            .unwrap_or_else(|e| panic!("export_chat for import: {e}"));
+        let snap_path = work_dir.join("snap.json");
+        let snap_bytes = serde_json::to_vec(&exp).unwrap_or_else(|e| panic!("encode snap: {e}"));
+        fs::write(&snap_path, &snap_bytes).unwrap_or_else(|e| panic!("write snap: {e}"));
+        let symlink_path = work_dir.join("snap-link.json");
+        std::os::unix::fs::symlink(&snap_path, &symlink_path)
+            .unwrap_or_else(|e| panic!("symlink snap: {e}"));
+        let _ = dispatch_submitted_line(
+            &mut app,
+            &format!("/import {}", symlink_path.display()),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            &format!("/import {}", snap_path.display()),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let queued = bridge
+            .send_chat_prompt("queued turn", InboxDeliveryMode::Queue, false)
+            .unwrap_or_else(|e| panic!("send queued prompt: {e}"));
+        let cancel_id = queued.inbox_id.unwrap_or(1);
+        let _ = dispatch_submitted_line(
+            &mut app,
+            &format!("/cancel-inbox {cancel_id} {sid}"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let _ = dispatch_submitted_line(
+            &mut app,
+            &format!("/delete {sid}"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let w6_log = app.chat_lines.join("\n");
+        assert!(
+            w6_log.contains("[diff-comments] 1 diff comment(s):"),
+            "{w6_log}"
+        );
+        assert!(w6_log.contains("[new] created "), "{w6_log}");
+        assert!(w6_log.contains("[agent] mode=Explore session="), "{w6_log}");
+        assert!(w6_log.contains("-> repo-alt (moved=true)"), "{w6_log}");
+        assert!(
+            w6_log.contains("[import] Refused: path must be a regular non-symlink file."),
+            "{w6_log}"
+        );
+        assert!(w6_log.contains("[import] imported "), "{w6_log}");
+        assert!(w6_log.contains("tainted="), "{w6_log}");
+        assert!(
+            w6_log.contains(&format!(
+                "[cancel-inbox] session={sid} inbox_id={cancel_id} cancelled="
+            )),
+            "{w6_log}"
+        );
+        assert!(
+            w6_log.contains(&format!("[delete] archived {sid}")),
+            "{w6_log}"
+        );
+
         // Offline fallback check when bridge is None.
         let mut offline_app = TuiApp::default();
         for cmd in [
@@ -219,6 +309,13 @@ mod unix_tui_opencode_tests {
             "/pair",
             "/auth",
             "/interrupt",
+            "/diff-comments",
+            "/new",
+            "/agent",
+            "/move",
+            "/delete",
+            "/import",
+            "/cancel-inbox",
         ] {
             let _ = dispatch_submitted_line(&mut offline_app, cmd, &ctx, Some(&work_dir), None);
         }
@@ -230,6 +327,19 @@ mod unix_tui_opencode_tests {
         assert!(offline_log.contains("[auth] Offline:"), "{offline_log}");
         assert!(
             offline_log.contains("[interrupt] Offline:"),
+            "{offline_log}"
+        );
+        assert!(
+            offline_log.contains("[diff-comments] Offline:"),
+            "{offline_log}"
+        );
+        assert!(offline_log.contains("[new] Offline:"), "{offline_log}");
+        assert!(offline_log.contains("[agent] Offline:"), "{offline_log}");
+        assert!(offline_log.contains("[move] Offline:"), "{offline_log}");
+        assert!(offline_log.contains("[delete] Offline:"), "{offline_log}");
+        assert!(offline_log.contains("[import] Offline:"), "{offline_log}");
+        assert!(
+            offline_log.contains("[cancel-inbox] Offline:"),
             "{offline_log}"
         );
 

@@ -227,6 +227,116 @@ impl DaemonBridge {
         Err("UDS daemon bridge is only available on Unix".to_owned())
     }
 
+    /// Creates a durable OpenCode chat session (`CMD_CHAT_SESSION_CREATE`).
+    #[cfg(unix)]
+    pub fn create_chat_session(
+        &self,
+        req: &srx_proto::ChatSessionCreateReq,
+    ) -> Result<srx_proto::ChatSessionRecord, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(req).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_CHAT_SESSION_CREATE, payload)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn create_chat_session(
+        &self,
+        _req: &srx_proto::ChatSessionCreateReq,
+    ) -> Result<srx_proto::ChatSessionRecord, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Archives a durable OpenCode chat session (`CMD_CHAT_SESSION_DELETE`).
+    #[cfg(unix)]
+    pub fn delete_chat_session(&self, session_id: &str) -> Result<(), String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(&srx_proto::ChatSessionIdReq {
+            session_id: session_id.to_owned(),
+        })
+        .map_err(|e| e.to_string())?;
+        let _ = client
+            .call_raw(srx_proto::CMD_CHAT_SESSION_DELETE, payload)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    #[cfg(not(unix))]
+    pub fn delete_chat_session(&self, _session_id: &str) -> Result<(), String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Moves a durable OpenCode chat session to another repo (`CMD_CHAT_SESSION_MOVE`).
+    #[cfg(unix)]
+    pub fn move_chat_session(&self, req: &srx_proto::ChatSessionMoveReq) -> Result<bool, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(req).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_CHAT_SESSION_MOVE, payload)
+            .map_err(|e| e.to_string())?;
+        let val: serde_json::Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+        Ok(val.get("moved").and_then(|v| v.as_bool()).unwrap_or(false))
+    }
+
+    #[cfg(not(unix))]
+    pub fn move_chat_session(&self, _req: &srx_proto::ChatSessionMoveReq) -> Result<bool, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Imports a secret-sanitized chat session snapshot (`CMD_CHAT_SESSION_IMPORT`).
+    #[cfg(unix)]
+    pub fn import_chat_session(
+        &self,
+        snapshot: &srx_proto::ChatSessionExportResp,
+    ) -> Result<srx_proto::ChatSessionRecord, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(snapshot).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_CHAT_SESSION_IMPORT, payload)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn import_chat_session(
+        &self,
+        _snapshot: &srx_proto::ChatSessionExportResp,
+    ) -> Result<srx_proto::ChatSessionRecord, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
+    /// Cancels a pending `session_inbox` entry (`CMD_CHAT_INBOX_CANCEL`).
+    #[cfg(unix)]
+    pub fn cancel_chat_inbox(&self, req: &srx_proto::ChatInboxCancelReq) -> Result<bool, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let payload = serde_json::to_vec(req).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(srx_proto::CMD_CHAT_INBOX_CANCEL, payload)
+            .map_err(|e| e.to_string())?;
+        let val: serde_json::Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+        Ok(val
+            .get("cancelled")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false))
+    }
+
+    #[cfg(not(unix))]
+    pub fn cancel_chat_inbox(&self, _req: &srx_proto::ChatInboxCancelReq) -> Result<bool, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
     /// Executes two-phase chat revert (`CMD_CHAT_REVERT`).
     #[cfg(unix)]
     pub fn revert_chat(
