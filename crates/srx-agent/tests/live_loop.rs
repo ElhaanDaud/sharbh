@@ -168,3 +168,190 @@ async fn loop_thrash_guard_halts_after_three_identical_errors() {
     assert_eq!(outcome.tool_calls_executed, 3);
     let _ = std::fs::remove_dir_all(&ws);
 }
+
+#[tokio::test]
+async fn loopback_transport_hoists_anthropic_cache_control_and_parses_cache_usage() {
+    use srx_agent::{
+        AccountHandle, BlobDigest, CacheRetention, GrammarConstraint, LlmRequest, LlmTransport,
+        ModelIntent,
+    };
+    use srx_proto::{ContentDigest, IdempotencyKey, SessionId};
+
+    async fn read_full_http_req(sock: &mut tokio::net::TcpStream) -> String {
+        let mut raw = Vec::new();
+        let mut tmp = [0u8; 4096];
+        let mut header_end = None;
+        let mut content_len = 0usize;
+        while let Ok(n) = sock.read(&mut tmp).await {
+            if n == 0 {
+                break;
+            }
+            raw.extend_from_slice(&tmp[..n]);
+            if header_end.is_none()
+                && let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n")
+            {
+                let end = pos + 4;
+                header_end = Some(end);
+                let hdr = String::from_utf8_lossy(&raw[..end]);
+                for line in hdr.lines() {
+                    if let Some((k, v)) = line.split_once(':')
+                        && k.trim().eq_ignore_ascii_case("content-length")
+                    {
+                        content_len = v.trim().parse::<usize>().unwrap_or(0);
+                    }
+                }
+            }
+            if let Some(end) = header_end
+                && raw.len() >= end + content_len
+            {
+                break;
+            }
+        }
+        String::from_utf8_lossy(&raw).into_owned()
+    }
+
+    let make_req = |retention: CacheRetention| LlmRequest {
+        session: SessionId([1u8; 16]),
+        idempotency_key: IdempotencyKey([2u8; 16]),
+        prefix_hash: BlobDigest(ContentDigest([0xabu8; 32])),
+        model_id: "claude-sonnet-4".to_owned(),
+        intent: ModelIntent::Standard,
+        cache_retention: retention,
+        grammar: GrammarConstraint::None,
+        max_output_tokens: 64,
+        messages_json: serde_json::json!([
+            { "role": "system", "content": "You are Sharbh." },
+            { "role": "user", "content": "turn 1" },
+            { "role": "assistant", "content": "reply 1" },
+            { "role": "user", "content": "turn 2" },
+        ])
+        .to_string(),
+    };
+
+    // 1. Anthropic SSE: system hoisted with cache_control, message_start + message_delta merged.
+    let listener1 = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind1: {e}"));
+    let port1 = listener1
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr1: {e}"))
+        .port();
+    let srv1 = tokio::spawn(async move {
+        let mut req_str = String::new();
+        if let Ok((mut sock, _)) = listener1.accept().await {
+            req_str = read_full_http_req(&mut sock).await;
+            let body = concat!(
+                "event: message_start\n",
+                "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":100,\"cache_read_input_tokens\":800,\"cache_creation_input_tokens\":200,\"output_tokens\":1}}}\n\n",
+                "event: content_block_delta\n",
+                "data: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"ok\"}}\n\n",
+                "event: message_delta\n",
+                "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":45}}\n\n",
+                "event: message_stop\n",
+                "data: {\"type\":\"message_stop\"}\n\n"
+            );
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+        req_str
+    });
+
+    let anth = LoopbackProxyTransport::new("127.0.0.1", port1)
+        .unwrap_or_else(|e| panic!("anth: {e}"))
+        .with_protocol(WireProtocol::AnthropicMessages);
+    let (_, u1) = anth
+        .stream(
+            &AccountHandle("acct-anth".to_owned()),
+            make_req(CacheRetention::Default),
+            CancelToken::new(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("anth stream: {e}"));
+    let req1_raw = srv1.await.unwrap_or_else(|e| panic!("srv1: {e}"));
+    let (_, req1_body) = req1_raw
+        .split_once("\r\n\r\n")
+        .unwrap_or_else(|| panic!("missing body in req1"));
+    let v1: serde_json::Value =
+        serde_json::from_str(req1_body).unwrap_or_else(|e| panic!("parse req1: {e}"));
+    assert_eq!(v1["system"][0]["cache_control"]["type"], "ephemeral");
+    let msgs1 = v1["messages"]
+        .as_array()
+        .unwrap_or_else(|| panic!("messages array"));
+    assert!(msgs1.iter().all(|m| m["role"] != "system"));
+    assert_eq!(msgs1[1]["content"][0]["cache_control"]["type"], "ephemeral");
+    assert_eq!(u1.input_tokens, 100);
+    assert_eq!(u1.cached_input_tokens, 800);
+    assert_eq!(u1.cache_creation_input_tokens, 200);
+    assert_eq!(u1.output_tokens, 45);
+
+    // 2. OpenAI SSE: prompt_cache_key + prompt_cache_hit_tokens + timings merge + cache_prompt:false.
+    let listener2 = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind2: {e}"));
+    let port2 = listener2
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr2: {e}"))
+        .port();
+    let srv2 = tokio::spawn(async move {
+        let mut captured = Vec::new();
+        for _ in 0..2 {
+            if let Ok((mut sock, _)) = listener2.accept().await {
+                captured.push(read_full_http_req(&mut sock).await);
+                let body = concat!(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}],\"usage\":{\"prompt_tokens\":120,\"completion_tokens\":5,\"prompt_cache_hit_tokens\":96}}\n\n",
+                    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"timings\":{\"cache_n\":96,\"prompt_n\":24,\"predicted_n\":12}}\n\n",
+                    "data: [DONE]\n\n"
+                );
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        }
+        captured
+    });
+
+    let oai = LoopbackProxyTransport::new("127.0.0.1", port2)
+        .unwrap_or_else(|e| panic!("oai: {e}"))
+        .with_protocol(WireProtocol::OpenAiChat);
+    let (_, u2) = oai
+        .stream(
+            &AccountHandle("acct-oai".to_owned()),
+            make_req(CacheRetention::Default),
+            CancelToken::new(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("oai stream default: {e}"));
+    let (_, _u3) = oai
+        .stream(
+            &AccountHandle("acct-oai".to_owned()),
+            make_req(CacheRetention::None),
+            CancelToken::new(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("oai stream none: {e}"));
+    let reqs = srv2.await.unwrap_or_else(|e| panic!("srv2: {e}"));
+    assert_eq!(reqs.len(), 2);
+    let (_, b_def) = reqs[0]
+        .split_once("\r\n\r\n")
+        .unwrap_or_else(|| panic!("missing b_def"));
+    let (_, b_none) = reqs[1]
+        .split_once("\r\n\r\n")
+        .unwrap_or_else(|| panic!("missing b_none"));
+    let v_def: serde_json::Value =
+        serde_json::from_str(b_def).unwrap_or_else(|e| panic!("parse b_def: {e}"));
+    let v_none: serde_json::Value =
+        serde_json::from_str(b_none).unwrap_or_else(|e| panic!("parse b_none: {e}"));
+    assert_eq!(v_def["prompt_cache_key"], "ab".repeat(32));
+    assert_eq!(v_def["stream_options"]["include_usage"], true);
+    assert!(v_def.get("cache_prompt").is_none());
+    assert_eq!(v_none["cache_prompt"], false);
+    assert!(v_none.get("prompt_cache_key").is_none());
+    assert_eq!(u2.input_tokens, 120);
+    assert_eq!(u2.cached_input_tokens, 96);
+    assert_eq!(u2.output_tokens, 12);
+}

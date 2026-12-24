@@ -150,6 +150,208 @@ pub struct LoopbackProxyTransport {
     protocol: WireProtocol,
 }
 
+fn hex_32(bytes: &[u8; 32]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(64);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn content_to_ephemeral_blocks(content: serde_json::Value) -> serde_json::Value {
+    match content {
+        serde_json::Value::String(s) => serde_json::json!([{
+            "type": "text",
+            "text": s,
+            "cache_control": { "type": "ephemeral" },
+        }]),
+        serde_json::Value::Array(mut blocks) => {
+            if let Some(last) = blocks.last_mut().and_then(serde_json::Value::as_object_mut) {
+                last.insert(
+                    "cache_control".to_owned(),
+                    serde_json::json!({ "type": "ephemeral" }),
+                );
+            }
+            serde_json::Value::Array(blocks)
+        }
+        other => other,
+    }
+}
+
+fn build_loopback_request_body(protocol: WireProtocol, req: &LlmRequest, stream: bool) -> String {
+    let raw_messages: serde_json::Value = serde_json::from_str(&req.messages_json)
+        .unwrap_or_else(|_| serde_json::json!([{ "role": "user", "content": req.messages_json }]));
+    let use_cache = req.cache_retention != CacheRetention::None;
+    match protocol {
+        WireProtocol::AnthropicMessages => {
+            let mut system_blocks = Vec::new();
+            let mut messages = Vec::new();
+            if let serde_json::Value::Array(items) = raw_messages {
+                for item in items {
+                    let is_system = item
+                        .get("role")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|r| r == "system");
+                    if is_system {
+                        if let Some(content) = item.get("content") {
+                            match content {
+                                serde_json::Value::String(s) => {
+                                    system_blocks.push(serde_json::json!({
+                                        "type": "text",
+                                        "text": s,
+                                    }));
+                                }
+                                serde_json::Value::Array(arr) => {
+                                    system_blocks.extend(arr.iter().cloned());
+                                }
+                                _ => {}
+                            }
+                        }
+                    } else {
+                        messages.push(item);
+                    }
+                }
+            }
+            let mut breakpoints_used = 0usize;
+            if use_cache
+                && let Some(last) = system_blocks
+                    .last_mut()
+                    .and_then(serde_json::Value::as_object_mut)
+            {
+                last.insert(
+                    "cache_control".to_owned(),
+                    serde_json::json!({ "type": "ephemeral" }),
+                );
+                breakpoints_used += 1;
+            }
+            if use_cache && breakpoints_used < 4 && messages.len() >= 2 {
+                let target_idx = messages.len() - 2;
+                if let Some(obj) = messages[target_idx].as_object_mut()
+                    && let Some(content) = obj.remove("content")
+                {
+                    obj.insert("content".to_owned(), content_to_ephemeral_blocks(content));
+                }
+            }
+            let mut body = serde_json::Map::new();
+            body.insert("model".to_owned(), serde_json::json!(req.model_id));
+            if !system_blocks.is_empty() {
+                body.insert("system".to_owned(), serde_json::Value::Array(system_blocks));
+            }
+            body.insert("messages".to_owned(), serde_json::Value::Array(messages));
+            body.insert(
+                "max_tokens".to_owned(),
+                serde_json::json!(req.max_output_tokens),
+            );
+            body.insert("stream".to_owned(), serde_json::json!(stream));
+            serde_json::Value::Object(body).to_string()
+        }
+        WireProtocol::OpenAiChat | WireProtocol::SrxRaw => {
+            let mut body = serde_json::Map::new();
+            body.insert("model".to_owned(), serde_json::json!(req.model_id));
+            body.insert("messages".to_owned(), raw_messages);
+            body.insert(
+                "max_tokens".to_owned(),
+                serde_json::json!(req.max_output_tokens),
+            );
+            body.insert("stream".to_owned(), serde_json::json!(stream));
+            if stream {
+                body.insert(
+                    "stream_options".to_owned(),
+                    serde_json::json!({ "include_usage": true }),
+                );
+            }
+            if use_cache && req.prefix_hash.0.0 != [0u8; 32] {
+                body.insert(
+                    "prompt_cache_key".to_owned(),
+                    serde_json::Value::String(hex_32(&req.prefix_hash.0.0)),
+                );
+            }
+            if !use_cache {
+                body.insert("cache_prompt".to_owned(), serde_json::json!(false));
+            }
+            serde_json::Value::Object(body).to_string()
+        }
+    }
+}
+
+fn json_u32(val: &serde_json::Value, key: &str) -> u32 {
+    val.get(key)
+        .and_then(serde_json::Value::as_u64)
+        .map(|n| n.min(u32::MAX as u64) as u32)
+        .unwrap_or(0)
+}
+
+fn merge_loopback_usage(acc: &mut LlmUsage, val: &serde_json::Value) {
+    let timings = val.get("timings").filter(|v| !v.is_null());
+    let usage_objs = [
+        val.pointer("/message/usage").filter(|v| !v.is_null()),
+        val.get("usage").filter(|v| !v.is_null()),
+    ];
+    for u in usage_objs.into_iter().flatten() {
+        let cached = u
+            .get("prompt_tokens_details")
+            .map(|d| json_u32(d, "cached_tokens"))
+            .filter(|&v| v > 0)
+            .or_else(|| Some(json_u32(u, "prompt_cache_hit_tokens")).filter(|&v| v > 0))
+            .or_else(|| Some(json_u32(u, "cache_read_input_tokens")).filter(|&v| v > 0))
+            .or_else(|| timings.map(|t| json_u32(t, "cache_n")).filter(|&v| v > 0))
+            .unwrap_or(0);
+        let write = json_u32(u, "cache_creation_input_tokens");
+        let input = {
+            let p = json_u32(u, "prompt_tokens");
+            let i = json_u32(u, "input_tokens");
+            if p > 0 {
+                p
+            } else if i > 0 {
+                i
+            } else if let Some(t) = timings {
+                let pn = json_u32(t, "prompt_n");
+                if pn > 0 { cached.saturating_add(pn) } else { 0 }
+            } else {
+                0
+            }
+        };
+        let output = {
+            let c = json_u32(u, "completion_tokens");
+            let o = json_u32(u, "output_tokens");
+            if c > 0 {
+                c
+            } else if o > 0 {
+                o
+            } else {
+                timings.map(|t| json_u32(t, "predicted_n")).unwrap_or(0)
+            }
+        };
+        if input > 0 {
+            acc.input_tokens = input;
+        }
+        if cached > 0 {
+            acc.cached_input_tokens = cached;
+        }
+        if write > 0 {
+            acc.cache_creation_input_tokens = write;
+        }
+        acc.output_tokens = acc.output_tokens.max(output);
+    }
+    if usage_objs.iter().all(Option::is_none)
+        && let Some(t) = timings
+    {
+        let cached = json_u32(t, "cache_n");
+        let prompt_n = json_u32(t, "prompt_n");
+        let predicted_n = json_u32(t, "predicted_n");
+        let input = cached.saturating_add(prompt_n);
+        if input > 0 {
+            acc.input_tokens = input;
+        }
+        if cached > 0 {
+            acc.cached_input_tokens = cached;
+        }
+        acc.output_tokens = acc.output_tokens.max(predicted_n);
+    }
+}
+
 impl LoopbackProxyTransport {
     /// Creates a strictly loopback HTTP/1.1 transport.
     pub fn new(host: &str, port: u16) -> Result<Self, LlmError> {
@@ -194,20 +396,11 @@ impl LoopbackProxyTransport {
                 })?,
             self.port,
         );
-        let messages: serde_json::Value = serde_json::from_str(&req.messages_json).unwrap_or_else(
-            |_| serde_json::json!([{ "role": "user", "content": req.messages_json }]),
-        );
         let path = match self.protocol {
             WireProtocol::AnthropicMessages => "/v1/messages",
             WireProtocol::OpenAiChat | WireProtocol::SrxRaw => "/v1/chat/completions",
         };
-        let body = serde_json::json!({
-            "model": req.model_id,
-            "messages": messages,
-            "max_tokens": req.max_output_tokens,
-            "stream": stream,
-        })
-        .to_string();
+        let body = build_loopback_request_body(self.protocol, req, stream);
         let host_hdr = if self.host.contains(':') {
             format!("[{}]:{}", self.host, self.port)
         } else {
@@ -298,22 +491,15 @@ impl LlmTransport for LoopbackProxyTransport {
                 .and_then(|v| v.as_str())
                 .unwrap_or(&body)
                 .to_owned();
-            let usage = LlmUsage {
-                input_tokens: val
-                    .pointer("/usage/prompt_tokens")
-                    .or_else(|| val.pointer("/usage/input_tokens"))
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(0) as u32,
+            let mut usage = LlmUsage {
+                input_tokens: 0,
                 cached_input_tokens: 0,
                 cache_creation_input_tokens: 0,
-                output_tokens: val
-                    .pointer("/usage/completion_tokens")
-                    .or_else(|| val.pointer("/usage/output_tokens"))
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(0) as u32,
+                output_tokens: 0,
                 cache_miss_reason: None,
                 estimated_usd_micros: 0,
             };
+            merge_loopback_usage(&mut usage, &val);
             return Ok((text, usage));
         }
         Ok((
@@ -361,17 +547,7 @@ impl LlmTransport for LoopbackProxyTransport {
                     break;
                 }
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(data) {
-                    if let Some(in_tok) =
-                        val.pointer("/usage/prompt_tokens").and_then(|v| v.as_u64())
-                    {
-                        usage.input_tokens = in_tok as u32;
-                    }
-                    if let Some(out_tok) = val
-                        .pointer("/usage/completion_tokens")
-                        .and_then(|v| v.as_u64())
-                    {
-                        usage.output_tokens = out_tok as u32;
-                    }
+                    merge_loopback_usage(&mut usage, &val);
                     let delta = val
                         .pointer("/choices/0/delta/content")
                         .or_else(|| val.pointer("/delta/text"))

@@ -280,5 +280,15 @@ fn gqa_verify_speculative_batch_accepts_target_matches_rolls_back_kv_on_reject_a
     assert_eq!(resp_c.accepted_count, 1);
     assert_eq!(resp_c.bonus_token, Some(t1));
     assert_eq!(kv_rej.valid_len(), 4);
+
+    // Case D: Speculative batch exceeding KV slot capacity fails closed without mutating KV.
+    let mut kv_cap = KvSlot::new(1, HEADS_KV, HEAD_DIM, 4, DType::F32, device);
+    model.forward_prefill_chunk(&mut kv_cap, &[2, 3], 0)?;
+    let resp_d =
+        model.verify_speculative_batch(&mut kv_cap, anchor, &ok_req, &tok_sha, &[0, 0, 0])?;
+    assert_eq!(resp_d.hold_reason, Some(HoldReason::PolicyDenied));
+    assert_eq!(resp_d.accepted_count, 0);
+    assert_eq!(resp_d.bonus_token, None);
+    assert_eq!(kv_cap.valid_len(), 2);
     Ok(())
 }

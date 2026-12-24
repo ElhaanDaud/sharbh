@@ -407,6 +407,13 @@ impl GqaModel {
 
         let prefix_len = req.prefix_len as usize;
         let k = req.draft_tokens.len();
+        let max_ctx = kv.max_tokens().min(self.max_rope_len);
+        if prefix_len
+            .checked_add(k + 1)
+            .is_none_or(|end| end > max_ctx)
+        {
+            return Ok(deny());
+        }
         let mut batch = Vec::with_capacity(k + 1);
         batch.push(anchor_token);
         batch.extend_from_slice(&req.draft_tokens);
