@@ -40,6 +40,8 @@ pub enum VerifyAction {
     },
     /// Run the offline 4-layer security containment proof (`sharbh.attack-proof/v1`).
     Drill(Box<crate::drill::VerifyDrillArgs>),
+    /// Verify an offline V-INV-21 in-toto v1 + DSSE PR receipt.
+    PrReceipt(Box<crate::audit::VerifyPrReceiptArgs>),
 }
 
 #[derive(Debug, Subcommand)]
@@ -117,6 +119,7 @@ pub fn cmd_verify(action: VerifyAction) -> Result<ExitCode, String> {
             })
         }
         VerifyAction::Drill(args) => crate::drill::run_verify_drill(*args),
+        VerifyAction::PrReceipt(args) => crate::audit::cmd_verify_pr_receipt(*args),
     }
 }
 

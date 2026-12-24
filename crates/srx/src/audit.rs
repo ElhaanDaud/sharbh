@@ -15,11 +15,13 @@ use srx_policy::{
 };
 use srx_proto::HubDsseEnvelope;
 use srx_sandbox::run_doctor_probes;
-use srx_store::{AuditExportQuery, AuditStore, AuditTable};
+use srx_store::{AuditExportQuery, AuditExportRow, AuditStore, AuditTable};
 use srx_sys::{ConfinedDir, NativeFs};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
+use std::process::ExitCode;
 
 const EXPECTED_AUDIT_TABLES: usize = 7;
 const EXPECTED_AUDIT_TRIGGERS: usize = 14;
@@ -33,6 +35,8 @@ const IN_TOTO_STATEMENT_V1: &str = "https://in-toto.io/Statement/v1";
 const IN_TOTO_DSSE_PAYLOAD_TYPE: &str = "application/vnd.in-toto+json";
 const SHARBH_AUDIT_EXPORT_PREDICATE_V1: &str = "https://sharbh.dev/attestation/audit-export/v1";
 const SHARBH_AUDIT_ROI_PREDICATE_V1: &str = "https://sharbh.dev/attestation/audit-roi/v1";
+const SHARBH_AGENT_SESSION_PREDICATE_V1: &str = "https://sharbh.dev/attestation/agent-session/v1";
+const MAX_MCP_SERVER_DIGESTS: usize = 64;
 const MAX_RATE_CARD_BYTES: u64 = 64 * 1024;
 const MAX_MICRO_USD_PER_1K: u64 = 1_000_000_000;
 const ROI_DISCLOSURE: &str = "API-Only Avoided Spend; Excludes Local Hardware/Power";
@@ -223,6 +227,610 @@ pub enum AuditAction {
     },
     /// Compute a local three-bucket FinOps savings receipt from verified compute_receipts rows.
     Roi(Box<AuditRoiArgs>),
+    /// Emit a strict-allowlist V-INV-21 in-toto v1 + DSSE PR receipt.
+    PrReceipt(Box<AuditPrReceiptArgs>),
+}
+
+/// CLI arguments for `srx audit pr-receipt` (`V-INV-21`, strict metadata allowlist).
+#[derive(Debug, clap::Args)]
+pub struct AuditPrReceiptArgs {
+    #[arg(long)]
+    pub state_dir: Option<PathBuf>,
+    /// Git commit OID (40 or 64 lowercase hexadecimal characters).
+    #[arg(long)]
+    pub commit_oid: String,
+    /// Optional ChangeId filter (32 lowercase hexadecimal characters).
+    #[arg(long)]
+    pub change_id: Option<String>,
+    /// Repeatable pinned MCP server SHA-256 digest (64 lowercase hexadecimal characters).
+    #[arg(long = "mcp-digest")]
+    pub mcp_digests: Vec<String>,
+    /// Mode-0600 Ed25519 signing seed (32 raw bytes or 64 hex chars).
+    #[arg(long)]
+    pub signing_key: PathBuf,
+    /// Key identifier embedded in the DSSE signature entry.
+    #[arg(long, default_value = "org-pr-1")]
+    pub key_id: String,
+    /// Query active digests and confinement axes from the live srxd daemon.
+    #[arg(long)]
+    pub via_daemon: bool,
+    /// Optional output path (mode 0600 on Unix).
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// CLI arguments for `srx verify pr-receipt` (`V-INV-21` offline verifier).
+#[derive(Debug, clap::Args)]
+pub struct VerifyPrReceiptArgs {
+    /// Path to the JSON PR receipt bundle file.
+    pub path: PathBuf,
+    /// Optional pinned lowercase hex Ed25519 verifying key.
+    #[arg(long)]
+    pub verifying_key_hex: Option<String>,
+    /// Optional expected Git commit OID (40 or 64 lowercase hex chars).
+    #[arg(long)]
+    pub expected_commit: Option<String>,
+    /// Fail unless oracle_verdict equals "pass".
+    #[arg(long)]
+    pub require_pass: bool,
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConfinementAxesSummary {
+    autonomy_mode: String,
+    sandbox_tier: String,
+    egress_tier: String,
+    sandbox_backend: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentSessionPredicateV1 {
+    schema_version: u32,
+    spec_id: String,
+    srx_version: String,
+    commit_oid: String,
+    change_id_hex: Option<String>,
+    confinement_axes: ConfinementAxesSummary,
+    policy_bundle_sha256: String,
+    org_mdm_sha256: Option<String>,
+    advisory_db_sha256: Option<String>,
+    mcp_server_digests: Vec<String>,
+    oracle_verdict: String,
+    oracle_receipts_count: u64,
+    verify_receipts_count: u64,
+    audit_chain_heads: BTreeMap<String, String>,
+    telemetry_sent: bool,
+    zero_raw_prompts: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrReceiptSubjectDigestV1 {
+    #[serde(rename = "gitCommit")]
+    git_commit: String,
+    sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrReceiptSubjectV1 {
+    name: String,
+    digest: PrReceiptSubjectDigestV1,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentSessionStatementV1 {
+    #[serde(rename = "_type")]
+    statement_type: String,
+    subject: Vec<PrReceiptSubjectV1>,
+    #[serde(rename = "predicateType")]
+    predicate_type: String,
+    predicate: AgentSessionPredicateV1,
+}
+
+fn is_lower_hex(s: &str, len: usize) -> bool {
+    s.len() == len
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn is_valid_commit_oid(s: &str) -> bool {
+    is_lower_hex(s, 40) || is_lower_hex(s, 64)
+}
+
+fn is_safe_ascii_token(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'+'))
+}
+
+fn classify_oracle_verdict(
+    oracle_rows: &[AuditExportRow],
+    verify_rows: &[AuditExportRow],
+) -> String {
+    if oracle_rows.is_empty() && verify_rows.is_empty() {
+        return "not_run".to_owned();
+    }
+    let mut passed: u64 = 0;
+    let mut failed: u64 = 0;
+
+    for row in verify_rows {
+        let Some(rec) = row.record.as_object() else {
+            failed = failed.saturating_add(1);
+            continue;
+        };
+        if rec.get("read_only_ok").and_then(Value::as_bool) == Some(false) {
+            failed = failed.saturating_add(1);
+            continue;
+        }
+        let verdict = rec
+            .get("verdict")
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_ascii_lowercase());
+        match verdict.as_deref() {
+            Some("pass" | "passed" | "allow" | "ok") => passed = passed.saturating_add(1),
+            _ => failed = failed.saturating_add(1),
+        }
+    }
+
+    for row in oracle_rows {
+        let verdict_raw = row
+            .record
+            .as_object()
+            .and_then(|o| o.get("verdict_jcs"))
+            .and_then(Value::as_str);
+        let Some(raw) = verdict_raw else {
+            failed = failed.saturating_add(1);
+            continue;
+        };
+        let Ok(parsed) = serde_json::from_str::<Value>(raw) else {
+            failed = failed.saturating_add(1);
+            continue;
+        };
+        let Some(obj) = parsed.as_object() else {
+            failed = failed.saturating_add(1);
+            continue;
+        };
+        if obj.get("passed").and_then(Value::as_bool) == Some(true) {
+            passed = passed.saturating_add(1);
+        } else if obj.get("passed").and_then(Value::as_bool) == Some(false) {
+            failed = failed.saturating_add(1);
+        } else {
+            let status = obj
+                .get("verdict")
+                .or_else(|| obj.get("status"))
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_ascii_lowercase());
+            match status.as_deref() {
+                Some("pass" | "passed" | "ok") => passed = passed.saturating_add(1),
+                _ => failed = failed.saturating_add(1),
+            }
+        }
+    }
+
+    if passed > 0 && failed == 0 {
+        "pass".to_owned()
+    } else if failed > 0 && passed == 0 {
+        "fail".to_owned()
+    } else if passed > 0 && failed > 0 {
+        "mixed".to_owned()
+    } else {
+        "fail".to_owned()
+    }
+}
+
+fn validate_pr_receipt_predicate(pred: &AgentSessionPredicateV1) -> Result<(), String> {
+    if pred.schema_version != 1 {
+        return Err(format!(
+            "unsupported PR receipt predicate schema_version {}",
+            pred.schema_version
+        ));
+    }
+    if pred.spec_id != "V-INV-21" {
+        return Err("PR receipt predicate spec_id must equal 'V-INV-21'".to_owned());
+    }
+    if pred.telemetry_sent {
+        return Err("PR receipt predicate must set telemetry_sent=false".to_owned());
+    }
+    if !pred.zero_raw_prompts {
+        return Err("PR receipt predicate must set zero_raw_prompts=true".to_owned());
+    }
+    if !is_valid_commit_oid(&pred.commit_oid) {
+        return Err("commit_oid must be 40 or 64 lowercase hexadecimal characters".to_owned());
+    }
+    if let Some(ref cid) = pred.change_id_hex
+        && !is_lower_hex(cid, 32)
+    {
+        return Err("change_id_hex must be 32 lowercase hexadecimal characters".to_owned());
+    }
+    if !is_safe_ascii_token(&pred.srx_version) {
+        return Err("srx_version contains invalid characters".to_owned());
+    }
+    if !is_safe_ascii_token(&pred.confinement_axes.autonomy_mode)
+        || !is_safe_ascii_token(&pred.confinement_axes.sandbox_tier)
+        || !is_safe_ascii_token(&pred.confinement_axes.egress_tier)
+        || !is_safe_ascii_token(&pred.confinement_axes.sandbox_backend)
+    {
+        return Err("confinement_axes contains invalid token characters".to_owned());
+    }
+    if !is_lower_hex(&pred.policy_bundle_sha256, 64) {
+        return Err("policy_bundle_sha256 must be 64 lowercase hexadecimal characters".to_owned());
+    }
+    if let Some(ref mdm) = pred.org_mdm_sha256
+        && !is_lower_hex(mdm, 64)
+    {
+        return Err("org_mdm_sha256 must be 64 lowercase hexadecimal characters".to_owned());
+    }
+    if let Some(ref adv) = pred.advisory_db_sha256
+        && !is_lower_hex(adv, 64)
+    {
+        return Err("advisory_db_sha256 must be 64 lowercase hexadecimal characters".to_owned());
+    }
+    if pred.mcp_server_digests.len() > MAX_MCP_SERVER_DIGESTS {
+        return Err(format!(
+            "mcp_server_digests count ({}) exceeds limit {MAX_MCP_SERVER_DIGESTS}",
+            pred.mcp_server_digests.len()
+        ));
+    }
+    for digest in &pred.mcp_server_digests {
+        if !is_lower_hex(digest, 64) {
+            return Err(
+                "each mcp_server_digests entry must be 64 lowercase hexadecimal characters"
+                    .to_owned(),
+            );
+        }
+    }
+    if !matches!(
+        pred.oracle_verdict.as_str(),
+        "pass" | "fail" | "not_run" | "mixed"
+    ) {
+        return Err(format!(
+            "invalid oracle_verdict '{}'; expected pass, fail, not_run, or mixed",
+            pred.oracle_verdict
+        ));
+    }
+    if pred.audit_chain_heads.len() != AuditTable::ALL.len() {
+        return Err(format!(
+            "audit_chain_heads must contain exactly {} entries",
+            AuditTable::ALL.len()
+        ));
+    }
+    for table in AuditTable::ALL {
+        let key = table.as_str();
+        let Some(head) = pred.audit_chain_heads.get(key) else {
+            return Err(format!("audit_chain_heads missing table '{key}'"));
+        };
+        if !is_lower_hex(head, 64) {
+            return Err(format!(
+                "audit_chain_heads['{key}'] must be 64 lowercase hexadecimal characters"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn cmd_audit_pr_receipt(args: AuditPrReceiptArgs) -> Result<(), String> {
+    if !is_valid_commit_oid(&args.commit_oid) {
+        return Err("--commit-oid must be 40 or 64 lowercase hexadecimal characters".to_owned());
+    }
+    if let Some(ref cid) = args.change_id
+        && !is_lower_hex(cid, 32)
+    {
+        return Err("--change-id must be 32 lowercase hexadecimal characters".to_owned());
+    }
+    if args.key_id.trim().is_empty()
+        || args.key_id.len() > 128
+        || args.key_id.chars().any(is_unsafe_path_char)
+    {
+        return Err("--key-id must be 1..=128 characters without control or BiDi chars".to_owned());
+    }
+    let mut mcp_set = BTreeSet::new();
+    for digest in &args.mcp_digests {
+        if !is_lower_hex(digest, 64) {
+            return Err("--mcp-digest must be 64 lowercase hexadecimal characters".to_owned());
+        }
+        mcp_set.insert(digest.clone());
+    }
+    if mcp_set.len() > MAX_MCP_SERVER_DIGESTS {
+        return Err(format!(
+            "--mcp-digest count ({}) exceeds limit {MAX_MCP_SERVER_DIGESTS}",
+            mcp_set.len()
+        ));
+    }
+    let mcp_server_digests: Vec<String> = mcp_set.into_iter().collect();
+
+    let dir = validate_state_dir(args.state_dir.clone())?;
+    let db_path = resolve_audit_db(Some(dir.clone()))?;
+    let store = AuditStore::open_read_only(&db_path).map_err(|e| e.to_string())?;
+    let tables = store.table_count().map_err(|e| e.to_string())?;
+    let triggers = store.trigger_count().map_err(|e| e.to_string())?;
+    if tables < EXPECTED_AUDIT_TABLES || triggers < EXPECTED_AUDIT_TRIGGERS {
+        return Err(format!(
+            "audit integrity check failed: tables={tables} (expected >= {EXPECTED_AUDIT_TABLES}), triggers={triggers} (expected >= {EXPECTED_AUDIT_TRIGGERS})"
+        ));
+    }
+    let summaries = store
+        .verify_all_chains()
+        .map_err(|e| format!("audit hash chain verification failed: {e}"))?;
+    let mut audit_chain_heads = BTreeMap::new();
+    for s in &summaries {
+        audit_chain_heads.insert(s.table.as_str().to_owned(), s.head_hash_hex.clone());
+    }
+
+    let oracle_report = store
+        .export_verified(&AuditExportQuery {
+            tables: vec![AuditTable::OracleReceipts],
+            since_seq: 1,
+            until_seq: None,
+            change_id_hex: args.change_id.clone(),
+            max_rows: 10_000,
+        })
+        .map_err(|e| format!("export verified oracle_receipts failed: {e}"))?;
+    let verify_report = store
+        .export_verified(&AuditExportQuery {
+            tables: vec![AuditTable::VerifyReceipts],
+            since_seq: 1,
+            until_seq: None,
+            change_id_hex: args.change_id.clone(),
+            max_rows: 10_000,
+        })
+        .map_err(|e| format!("export verified verify_receipts failed: {e}"))?;
+    let oracle_verdict = classify_oracle_verdict(&oracle_report.rows, &verify_report.rows);
+
+    let (policy_bundle_sha256, org_mdm_sha256, advisory_db_sha256, confinement_axes) =
+        if args.via_daemon {
+            let dto: srx_proto::DiagBundleDto = crate::client::rpc_call_empty(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::CMD_DIAG_BUNDLE,
+            )?;
+            (
+                dto.policy_bundle_sha256,
+                dto.org_mdm_sha256,
+                dto.advisory_db_sha256,
+                ConfinementAxesSummary {
+                    autonomy_mode: format!("{:?}", dto.autonomy_mode),
+                    sandbox_tier: format!("{:?}", dto.sandbox_tier),
+                    egress_tier: format!("{:?}", dto.egress_tier),
+                    sandbox_backend: dto.sandbox_backend,
+                },
+            )
+        } else {
+            let mdm_jcs = FsMdmPolicyLoader::os_default()
+                .load_org_policy()
+                .map_err(|e| e.to_string())?;
+            let axes = DefaultConfigResolver
+                .resolve(mdm_jcs.as_deref(), None, None, None, false)
+                .map_err(|e| e.to_string())?;
+            let doctor = run_doctor_probes();
+            let (policy_sha, mdm_sha, adv_sha) = resolve_dsse_digests(false, None, &dir)?;
+            (
+                policy_sha,
+                mdm_sha,
+                adv_sha,
+                ConfinementAxesSummary {
+                    autonomy_mode: format!("{:?}", axes.autonomy),
+                    sandbox_tier: format!("{:?}", axes.sandbox),
+                    egress_tier: format!("{:?}", axes.egress),
+                    sandbox_backend: doctor.backend_id.to_owned(),
+                },
+            )
+        };
+
+    let predicate = AgentSessionPredicateV1 {
+        schema_version: 1,
+        spec_id: "V-INV-21".to_owned(),
+        srx_version: env!("CARGO_PKG_VERSION").to_owned(),
+        commit_oid: args.commit_oid,
+        change_id_hex: args.change_id,
+        confinement_axes,
+        policy_bundle_sha256,
+        org_mdm_sha256,
+        advisory_db_sha256,
+        mcp_server_digests,
+        oracle_verdict: oracle_verdict.clone(),
+        oracle_receipts_count: oracle_report.rows.len() as u64,
+        verify_receipts_count: verify_report.rows.len() as u64,
+        audit_chain_heads,
+        telemetry_sent: false,
+        zero_raw_prompts: true,
+    };
+    validate_pr_receipt_predicate(&predicate)?;
+
+    let predicate_jcs = to_jcs(&serde_json::to_value(&predicate).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let predicate_sha256 = sha256_hex_lower(predicate_jcs.as_bytes());
+    let statement = AgentSessionStatementV1 {
+        statement_type: IN_TOTO_STATEMENT_V1.to_owned(),
+        subject: vec![PrReceiptSubjectV1 {
+            name: "git-commit".to_owned(),
+            digest: PrReceiptSubjectDigestV1 {
+                git_commit: predicate.commit_oid.clone(),
+                sha256: predicate_sha256.clone(),
+            },
+        }],
+        predicate_type: SHARBH_AGENT_SESSION_PREDICATE_V1.to_owned(),
+        predicate,
+    };
+    let statement_val = serde_json::to_value(&statement).map_err(|e| e.to_string())?;
+    let statement_jcs = to_jcs(&statement_val).map_err(|e| e.to_string())?;
+
+    let mut key_bytes = read_bounded_nofollow(
+        &args.signing_key,
+        MAX_SIGNING_KEY_BYTES,
+        true,
+        "--signing-key",
+    )?;
+    let seed_res = decode_signing_seed(&key_bytes);
+    key_bytes.fill(0);
+    std::hint::black_box(&key_bytes);
+    let mut seed = seed_res?;
+
+    let sign_res = sign_dsse_envelope_from_seed(
+        IN_TOTO_DSSE_PAYLOAD_TYPE,
+        statement_jcs.as_bytes(),
+        &args.key_id,
+        &seed,
+    );
+    seed.fill(0);
+    std::hint::black_box(&seed);
+    let (envelope, verifying_key_hex) =
+        sign_res.map_err(|e| format!("failed to sign DSSE PR receipt: {e}"))?;
+
+    let bundle = AuditProofBundleV1 {
+        schema_version: 1,
+        offline_only: true,
+        key_id: args.key_id,
+        verifying_key_hex,
+        envelope,
+    };
+    let serialized = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
+    if let Some(out_path) = args.out.as_deref() {
+        crate::diag::write_bundle_nofollow(out_path, serialized.as_bytes())?;
+    }
+    if args.json || args.out.is_none() {
+        println!("{serialized}");
+    } else if let Some(out_path) = args.out.as_deref() {
+        println!(
+            "OK: V-INV-21 PR receipt written to {} (commit={} verdict={} sha256={})",
+            out_path.display(),
+            statement.predicate.commit_oid,
+            oracle_verdict,
+            predicate_sha256
+        );
+    }
+    Ok(())
+}
+
+/// Verifies an offline `V-INV-21` `in-toto` v1 + `DSSE` PR provenance receipt (`srx verify pr-receipt`).
+pub fn cmd_verify_pr_receipt(args: VerifyPrReceiptArgs) -> Result<ExitCode, String> {
+    let bytes = read_bounded_nofollow(
+        &args.path,
+        MAX_BUNDLE_FILE_BYTES,
+        false,
+        "PR receipt bundle",
+    )?;
+    let bundle: AuditProofBundleV1 = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("invalid PR receipt bundle JSON: {e}"))?;
+    if bundle.schema_version != 1 {
+        return Err(format!(
+            "unsupported PR receipt bundle schema_version {}",
+            bundle.schema_version
+        ));
+    }
+    if !bundle.offline_only {
+        return Err("PR receipt bundle must set offline_only=true".to_owned());
+    }
+    if let Some(ref expected) = args.expected_commit
+        && !is_valid_commit_oid(expected)
+    {
+        return Err(
+            "--expected-commit must be 40 or 64 lowercase hexadecimal characters".to_owned(),
+        );
+    }
+    let (effective_vk, pinned_key_verified) = match args.verifying_key_hex.as_deref() {
+        Some(pinned) => {
+            if !is_lower_hex(pinned, 64) {
+                return Err(
+                    "--verifying-key-hex must be 64 lowercase hexadecimal characters".to_owned(),
+                );
+            }
+            if bundle.verifying_key_hex != pinned {
+                return Err("bundle verifying_key_hex does not match pinned key".to_owned());
+            }
+            (pinned, true)
+        }
+        None => (bundle.verifying_key_hex.as_str(), false),
+    };
+    let payload_bytes = verify_single_dsse_ed25519(
+        IN_TOTO_DSSE_PAYLOAD_TYPE,
+        &bundle.envelope,
+        &bundle.key_id,
+        effective_vk,
+        MAX_DSSE_STATEMENT_BYTES,
+    )
+    .map_err(|e| format!("DSSE signature verification failed: {e}"))?;
+
+    let statement: AgentSessionStatementV1 = serde_json::from_slice(&payload_bytes)
+        .map_err(|e| format!("invalid V-INV-21 in-toto statement (strict allowlist): {e}"))?;
+    if statement.statement_type != IN_TOTO_STATEMENT_V1 {
+        return Err("unexpected in-toto statement _type".to_owned());
+    }
+    if statement.predicate_type != SHARBH_AGENT_SESSION_PREDICATE_V1 {
+        return Err("unexpected in-toto predicateType".to_owned());
+    }
+    if statement.subject.len() != 1 {
+        return Err("V-INV-21 statement must contain exactly one subject entry".to_owned());
+    }
+    let subject = &statement.subject[0];
+    if subject.name != "git-commit" {
+        return Err("V-INV-21 subject name must equal 'git-commit'".to_owned());
+    }
+    validate_pr_receipt_predicate(&statement.predicate)?;
+    if subject.digest.git_commit != statement.predicate.commit_oid {
+        return Err("subject gitCommit digest does not match predicate commit_oid".to_owned());
+    }
+    let predicate_jcs =
+        to_jcs(&serde_json::to_value(&statement.predicate).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+    let actual_sha256 = sha256_hex_lower(predicate_jcs.as_bytes());
+    if subject.digest.sha256 != actual_sha256 {
+        return Err("subject digest.sha256 mismatch against predicate".to_owned());
+    }
+    if let Some(ref expected) = args.expected_commit
+        && statement.predicate.commit_oid != *expected
+    {
+        return Err(format!(
+            "PR receipt commit_oid ({}) does not match expected ({expected})",
+            statement.predicate.commit_oid
+        ));
+    }
+    if args.require_pass && statement.predicate.oracle_verdict != "pass" {
+        return Err(format!(
+            "PR receipt oracle_verdict is '{}' (expected 'pass')",
+            statement.predicate.oracle_verdict
+        ));
+    }
+
+    let payload = json!({
+        "ok": true,
+        "spec_id": statement.predicate.spec_id,
+        "key_id": bundle.key_id,
+        "verifying_key_hex": effective_vk,
+        "pinned_key_verified": pinned_key_verified,
+        "commit_oid": statement.predicate.commit_oid,
+        "change_id_hex": statement.predicate.change_id_hex,
+        "oracle_verdict": statement.predicate.oracle_verdict,
+        "oracle_receipts_count": statement.predicate.oracle_receipts_count,
+        "verify_receipts_count": statement.predicate.verify_receipts_count,
+        "predicate_sha256": actual_sha256,
+        "policy_bundle_sha256": statement.predicate.policy_bundle_sha256,
+        "org_mdm_sha256": statement.predicate.org_mdm_sha256,
+        "advisory_db_sha256": statement.predicate.advisory_db_sha256,
+        "mcp_server_digests": statement.predicate.mcp_server_digests,
+        "confinement_axes": statement.predicate.confinement_axes,
+        "audit_chain_heads": statement.predicate.audit_chain_heads,
+        "telemetry_sent": statement.predicate.telemetry_sent,
+        "zero_raw_prompts": statement.predicate.zero_raw_prompts,
+    });
+    let human = format!(
+        "OK: V-INV-21 PR receipt verified (key_id={} pinned={} commit={} verdict={} sha256={})",
+        bundle.key_id,
+        pinned_key_verified,
+        statement.predicate.commit_oid,
+        statement.predicate.oracle_verdict,
+        actual_sha256
+    );
+    print_or_json(&payload, args.json, &human)?;
+    Ok(ExitCode::SUCCESS)
 }
 
 /// CLI arguments for `srx audit roi` (offline, zero telemetry, zero BYOK markup).
@@ -1496,5 +2104,6 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             print_or_json(&payload, json, &human)
         }
         AuditAction::Roi(args) => cmd_audit_roi(*args),
+        AuditAction::PrReceipt(args) => cmd_audit_pr_receipt(*args),
     }
 }

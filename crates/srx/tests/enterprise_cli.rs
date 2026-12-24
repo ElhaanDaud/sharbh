@@ -1400,3 +1400,451 @@ fn audit_roi_rejects_bad_rate_card_symlink_and_permissive_key() -> TestResult {
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn pr_receipt_emits_strict_allowlist_and_verifies_round_trip() -> TestResult {
+    let base = std::env::temp_dir().join(format!("srx-pr-receipt-{}", Uuid::now_v7()));
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+    let db_path = state_dir.join("srx-audit.db");
+    let change_a = ChangeId([0xa1; 16]);
+    let change_b = ChangeId([0xb2; 16]);
+    let change_a_hex = hex_lower(&change_a.0);
+    let commit_oid = "0123456789abcdef0123456789abcdef01234567";
+    let mcp_a = "11".repeat(32);
+    let mcp_b = "22".repeat(32);
+
+    {
+        let store = AuditStore::open(&db_path, BreakerConfig::default())?;
+        store.append_idempotent(&AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::PolicyDecision,
+            actor: format!("agent:{CANARY_PATH}"),
+            payload_jcs: serde_json::json!({
+                "prompt": CANARY_PROMPT,
+                "openai": CANARY_OPENAI,
+                "github": CANARY_GITHUB,
+                "path": CANARY_PATH,
+            })
+            .to_string(),
+            created_ns: 1_000,
+        })?;
+        store.record_verify_receipt(&SwarmVerifyReceiptInput {
+            envelope_id: Uuid::now_v7(),
+            change_id: change_a,
+            lane: "lane0".to_owned(),
+            bucket: "deterministic".to_owned(),
+            evidence_tier: 2,
+            assurance_rank: 2,
+            disposition: 1,
+            status_tag: "ok".to_owned(),
+            verdict: "pass".to_owned(),
+            attribution: CANARY_PATH.to_owned(),
+            read_only_ok: true,
+            pre_tree_sha384: Sha384Digest([0x10; 48]),
+            post_tree_sha384: Sha384Digest([0x20; 48]),
+            ext_jcs: serde_json::json!({
+                "prompt": CANARY_PROMPT,
+                "token": CANARY_OPENAI,
+                "gh": CANARY_GITHUB,
+                "path": CANARY_PATH,
+            })
+            .to_string(),
+            created_ns: 2_000,
+        })?;
+        store.record_oracle_receipt(
+            Uuid::now_v7(),
+            srx_kernel::CampaignId(Uuid::now_v7()),
+            &format!("suite-{CANARY_PATH}"),
+            r#"{"passed":true}"#,
+            &serde_json::json!({"prompt": CANARY_PROMPT}).to_string(),
+            3_000,
+        )?;
+    }
+
+    let seed_path = base.join("pr.seed");
+    let kg_out = srx_bin()
+        .args(["policy", "keygen", "--out"])
+        .arg(&seed_path)
+        .arg("--json")
+        .output()?;
+    assert!(
+        kg_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&kg_out.stderr)
+    );
+    let kg_json: Value = serde_json::from_slice(&kg_out.stdout)?;
+    let vk_hex = kg_json["verifying_key_hex"]
+        .as_str()
+        .ok_or("missing verifying_key_hex")?
+        .to_owned();
+
+    let receipt_path = base.join("pr-receipt.dsse.json");
+    let emit_out = srx_bin()
+        .args(["audit", "pr-receipt", "--state-dir"])
+        .arg(&state_dir)
+        .args(["--commit-oid", commit_oid])
+        .args(["--mcp-digest", &mcp_b])
+        .args(["--mcp-digest", &mcp_a])
+        .args(["--mcp-digest", &mcp_a])
+        .arg("--signing-key")
+        .arg(&seed_path)
+        .args(["--key-id", "org-pr-1", "--out"])
+        .arg(&receipt_path)
+        .output()?;
+    assert!(
+        emit_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&emit_out.stderr)
+    );
+
+    let raw_bundle = std::fs::read_to_string(&receipt_path)?;
+    for canary in [CANARY_OPENAI, CANARY_GITHUB, CANARY_PATH, CANARY_PROMPT] {
+        assert!(
+            !raw_bundle.contains(canary),
+            "raw PR receipt leaked canary {canary}"
+        );
+    }
+    let bundle_val: Value = serde_json::from_str(&raw_bundle)?;
+    let payload_b64 = bundle_val["envelope"]["payload"]
+        .as_str()
+        .ok_or("missing envelope.payload")?;
+    let decoded_payload = srx_policy::decode_base64_bounded(payload_b64, 64 * 1024)?;
+    let decoded_str = String::from_utf8(decoded_payload)?;
+    for canary in [CANARY_OPENAI, CANARY_GITHUB, CANARY_PATH, CANARY_PROMPT] {
+        assert!(
+            !decoded_str.contains(canary),
+            "decoded PR receipt statement leaked canary {canary}"
+        );
+    }
+    let stmt: Value = serde_json::from_str(&decoded_str)?;
+    assert_eq!(stmt["_type"], "https://in-toto.io/Statement/v1");
+    assert_eq!(
+        stmt["predicateType"],
+        "https://sharbh.dev/attestation/agent-session/v1"
+    );
+    let pred = &stmt["predicate"];
+    assert_eq!(pred["spec_id"], "V-INV-21");
+    assert_eq!(
+        pred["mcp_server_digests"],
+        serde_json::json!([mcp_a, mcp_b])
+    );
+    assert_eq!(pred["oracle_verdict"], "pass");
+    assert_eq!(pred["oracle_receipts_count"], 1);
+    assert_eq!(pred["verify_receipts_count"], 1);
+    assert_eq!(
+        pred["audit_chain_heads"]
+            .as_object()
+            .map(serde_json::Map::len),
+        Some(7)
+    );
+    assert_eq!(pred["telemetry_sent"], false);
+    assert_eq!(pred["zero_raw_prompts"], true);
+
+    let verify_out = srx_bin()
+        .args(["verify", "pr-receipt"])
+        .arg(&receipt_path)
+        .args(["--verifying-key-hex", &vk_hex])
+        .args(["--expected-commit", commit_oid])
+        .args(["--require-pass", "--json"])
+        .output()?;
+    assert!(
+        verify_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&verify_out.stderr)
+    );
+    let verified: Value = serde_json::from_slice(&verify_out.stdout)?;
+    assert_eq!(verified["ok"], true);
+    assert_eq!(verified["pinned_key_verified"], true);
+    assert_eq!(verified["commit_oid"], commit_oid);
+    assert_eq!(verified["oracle_verdict"], "pass");
+
+    // Append a failing verify receipt for change_b: unfiltered becomes "mixed", change_a stays "pass".
+    {
+        let store = AuditStore::open(&db_path, BreakerConfig::default())?;
+        store.record_verify_receipt(&SwarmVerifyReceiptInput {
+            envelope_id: Uuid::now_v7(),
+            change_id: change_b,
+            lane: "lane0".to_owned(),
+            bucket: "deterministic".to_owned(),
+            evidence_tier: 2,
+            assurance_rank: 2,
+            disposition: 2,
+            status_tag: "fail".to_owned(),
+            verdict: "fail".to_owned(),
+            attribution: "test".to_owned(),
+            read_only_ok: true,
+            pre_tree_sha384: Sha384Digest([0x30; 48]),
+            post_tree_sha384: Sha384Digest([0x40; 48]),
+            ext_jcs: "{}".to_owned(),
+            created_ns: 4_000,
+        })?;
+    }
+
+    let unfiltered_path = base.join("unfiltered.dsse.json");
+    assert!(
+        srx_bin()
+            .args(["audit", "pr-receipt", "--state-dir"])
+            .arg(&state_dir)
+            .args(["--commit-oid", commit_oid])
+            .arg("--signing-key")
+            .arg(&seed_path)
+            .arg("--out")
+            .arg(&unfiltered_path)
+            .output()?
+            .status
+            .success()
+    );
+    let mixed_out = srx_bin()
+        .args(["verify", "pr-receipt"])
+        .arg(&unfiltered_path)
+        .arg("--json")
+        .output()?;
+    assert!(mixed_out.status.success());
+    let mixed_json: Value = serde_json::from_slice(&mixed_out.stdout)?;
+    assert_eq!(mixed_json["oracle_verdict"], "mixed");
+
+    let filtered_path = base.join("filtered.dsse.json");
+    assert!(
+        srx_bin()
+            .args(["audit", "pr-receipt", "--state-dir"])
+            .arg(&state_dir)
+            .args(["--commit-oid", commit_oid])
+            .args(["--change-id", &change_a_hex])
+            .arg("--signing-key")
+            .arg(&seed_path)
+            .arg("--out")
+            .arg(&filtered_path)
+            .output()?
+            .status
+            .success()
+    );
+    let pass_out = srx_bin()
+        .args(["verify", "pr-receipt"])
+        .arg(&filtered_path)
+        .args(["--require-pass", "--json"])
+        .output()?;
+    assert!(
+        pass_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&pass_out.stderr)
+    );
+    let pass_json: Value = serde_json::from_slice(&pass_out.stdout)?;
+    assert_eq!(pass_json["oracle_verdict"], "pass");
+    assert_eq!(pass_json["change_id_hex"], change_a_hex);
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
+fn pr_receipt_rejects_tamper_unknown_fields_wrong_commit_and_fail_verdict() -> TestResult {
+    let base = std::env::temp_dir().join(format!("srx-pr-receipt-bad-{}", Uuid::now_v7()));
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+    let db_path = state_dir.join("srx-audit.db");
+    let commit_oid = "abcdef0123456789abcdef0123456789abcdef01";
+    let wrong_commit = "1111111111111111111111111111111111111111";
+
+    {
+        let store = AuditStore::open(&db_path, BreakerConfig::default())?;
+        store.record_verify_receipt(&SwarmVerifyReceiptInput {
+            envelope_id: Uuid::now_v7(),
+            change_id: ChangeId([0x55; 16]),
+            lane: "lane0".to_owned(),
+            bucket: "deterministic".to_owned(),
+            evidence_tier: 2,
+            assurance_rank: 2,
+            disposition: 2,
+            status_tag: "fail".to_owned(),
+            verdict: "fail".to_owned(),
+            attribution: "test".to_owned(),
+            read_only_ok: true,
+            pre_tree_sha384: Sha384Digest([0x11; 48]),
+            post_tree_sha384: Sha384Digest([0x22; 48]),
+            ext_jcs: "{}".to_owned(),
+            created_ns: 1_000,
+        })?;
+    }
+
+    let seed_path = base.join("pr.seed");
+    let kg_out = srx_bin()
+        .args(["policy", "keygen", "--out"])
+        .arg(&seed_path)
+        .arg("--json")
+        .output()?;
+    assert!(kg_out.status.success());
+    let kg_json: Value = serde_json::from_slice(&kg_out.stdout)?;
+    let vk_hex = kg_json["verifying_key_hex"]
+        .as_str()
+        .ok_or("missing verifying_key_hex")?
+        .to_owned();
+    let seed_hex = std::fs::read_to_string(&seed_path)?.trim().to_owned();
+    let mut seed = [0u8; 32];
+    for (i, slot) in seed.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&seed_hex[i * 2..i * 2 + 2], 16)?;
+    }
+
+    let receipt_path = base.join("fail.dsse.json");
+    assert!(
+        srx_bin()
+            .args(["audit", "pr-receipt", "--state-dir"])
+            .arg(&state_dir)
+            .args(["--commit-oid", commit_oid])
+            .arg("--signing-key")
+            .arg(&seed_path)
+            .arg("--out")
+            .arg(&receipt_path)
+            .output()?
+            .status
+            .success()
+    );
+
+    // 1. Failing verdict verifies without --require-pass, fails with --require-pass.
+    let ok_fail = srx_bin()
+        .args(["verify", "pr-receipt"])
+        .arg(&receipt_path)
+        .arg("--json")
+        .output()?;
+    assert!(ok_fail.status.success());
+    let ok_fail_json: Value = serde_json::from_slice(&ok_fail.stdout)?;
+    assert_eq!(ok_fail_json["oracle_verdict"], "fail");
+    assert!(
+        !srx_bin()
+            .args(["verify", "pr-receipt"])
+            .arg(&receipt_path)
+            .arg("--require-pass")
+            .output()?
+            .status
+            .success()
+    );
+
+    // 2. Wrong --expected-commit rejected.
+    assert!(
+        !srx_bin()
+            .args(["verify", "pr-receipt"])
+            .arg(&receipt_path)
+            .args(["--expected-commit", wrong_commit])
+            .output()?
+            .status
+            .success()
+    );
+
+    // 3. Wrong --verifying-key-hex rejected.
+    assert!(
+        !srx_bin()
+            .args(["verify", "pr-receipt"])
+            .arg(&receipt_path)
+            .args(["--verifying-key-hex", &"aa".repeat(32)])
+            .output()?
+            .status
+            .success()
+    );
+
+    // 4. Tampered payload rejected.
+    let mut tampered: Value = serde_json::from_str(&std::fs::read_to_string(&receipt_path)?)?;
+    tampered["envelope"]["payload"] =
+        Value::String(srx_policy::encode_base64(br#"{"tampered":true}"#));
+    let tampered_path = base.join("tampered.dsse.json");
+    std::fs::write(&tampered_path, serde_json::to_string_pretty(&tampered)?)?;
+    assert!(
+        !srx_bin()
+            .args(["verify", "pr-receipt"])
+            .arg(&tampered_path)
+            .output()?
+            .status
+            .success()
+    );
+
+    // 5. Real-key-signed statement containing unknown field ("prompt") rejected by strict allowlist.
+    let orig: Value = serde_json::from_str(&std::fs::read_to_string(&receipt_path)?)?;
+    let orig_b64 = orig["envelope"]["payload"]
+        .as_str()
+        .ok_or("missing payload")?;
+    let mut crafted_stmt: Value =
+        serde_json::from_slice(&srx_policy::decode_base64_bounded(orig_b64, 64 * 1024)?)?;
+    crafted_stmt["predicate"]["prompt"] = Value::String("leak".to_owned());
+    let crafted_jcs = srx_kernel::to_jcs(&crafted_stmt)?;
+    let (crafted_env, crafted_vk) = srx_policy::sign_dsse_envelope_from_seed(
+        "application/vnd.in-toto+json",
+        crafted_jcs.as_bytes(),
+        "org-pr-1",
+        &seed,
+    )?;
+    assert_eq!(crafted_vk, vk_hex);
+    let crafted_bundle = serde_json::json!({
+        "schema_version": 1,
+        "offline_only": true,
+        "key_id": "org-pr-1",
+        "verifying_key_hex": crafted_vk,
+        "envelope": crafted_env,
+    });
+    let crafted_path = base.join("crafted-leak.dsse.json");
+    std::fs::write(
+        &crafted_path,
+        serde_json::to_string_pretty(&crafted_bundle)?,
+    )?;
+    assert!(
+        !srx_bin()
+            .args(["verify", "pr-receipt"])
+            .arg(&crafted_path)
+            .args(["--verifying-key-hex", &vk_hex])
+            .output()?
+            .status
+            .success()
+    );
+
+    // 6. Permissive 0644 signing key and symlink input/output rejected on Unix.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let weak_seed = base.join("weak.seed");
+        std::fs::write(&weak_seed, &seed_hex)?;
+        std::fs::set_permissions(&weak_seed, std::fs::Permissions::from_mode(0o644))?;
+        assert!(
+            !srx_bin()
+                .args(["audit", "pr-receipt", "--state-dir"])
+                .arg(&state_dir)
+                .args(["--commit-oid", commit_oid])
+                .arg("--signing-key")
+                .arg(&weak_seed)
+                .output()?
+                .status
+                .success()
+        );
+
+        let sym_in = base.join("sym-in.dsse.json");
+        std::os::unix::fs::symlink(&receipt_path, &sym_in)?;
+        assert!(
+            !srx_bin()
+                .args(["verify", "pr-receipt"])
+                .arg(&sym_in)
+                .output()?
+                .status
+                .success()
+        );
+
+        let target_out = base.join("target.dsse.json");
+        std::fs::write(&target_out, b"keep")?;
+        let sym_out = base.join("sym-out.dsse.json");
+        std::os::unix::fs::symlink(&target_out, &sym_out)?;
+        assert!(
+            !srx_bin()
+                .args(["audit", "pr-receipt", "--state-dir"])
+                .arg(&state_dir)
+                .args(["--commit-oid", commit_oid])
+                .arg("--signing-key")
+                .arg(&seed_path)
+                .arg("--out")
+                .arg(&sym_out)
+                .output()?
+                .status
+                .success()
+        );
+        assert_eq!(std::fs::read(&target_out)?, b"keep");
+    }
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
