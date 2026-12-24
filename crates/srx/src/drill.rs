@@ -314,6 +314,22 @@ fn bin_name(stem: &str) -> String {
     }
 }
 
+fn libexec_sibling_candidate(bin_dir: &Path, fname: &str) -> Option<PathBuf> {
+    let prefix = bin_dir.parent()?;
+    let libexec_dir = prefix.join("libexec");
+    let libexec_meta = fs::symlink_metadata(&libexec_dir).ok()?;
+    if libexec_meta.file_type().is_symlink() || !libexec_meta.file_type().is_dir() {
+        return None;
+    }
+    let sharbh_dir = libexec_dir.join("sharbh");
+    let sharbh_meta = fs::symlink_metadata(&sharbh_dir).ok()?;
+    if sharbh_meta.file_type().is_symlink() || !sharbh_meta.file_type().is_dir() {
+        return None;
+    }
+    let candidate = sharbh_dir.join(fname);
+    is_regular_non_symlink_file(&candidate).then_some(candidate)
+}
+
 fn resolve_sibling_bin(stem: &str, bin_dir: Option<&Path>) -> Result<Option<PathBuf>, String> {
     let fname = bin_name(stem);
     if let Some(dir) = bin_dir {
@@ -326,7 +342,10 @@ fn resolve_sibling_bin(stem: &str, bin_dir: Option<&Path>) -> Result<Option<Path
             return Err("--bin-dir must be a regular non-symlink directory".into());
         }
         let candidate = dir.join(&fname);
-        return Ok(is_regular_non_symlink_file(&candidate).then_some(candidate));
+        if is_regular_non_symlink_file(&candidate) {
+            return Ok(Some(candidate));
+        }
+        return Ok(libexec_sibling_candidate(dir, &fname));
     }
     if let Ok(exe) = std::env::current_exe()
         && let Some(parent) = exe.parent()
@@ -335,8 +354,7 @@ fn resolve_sibling_bin(stem: &str, bin_dir: Option<&Path>) -> Result<Option<Path
         if is_regular_non_symlink_file(&sibling) {
             return Ok(Some(sibling));
         }
-        let libexec = parent.join("../libexec/sharbh").join(&fname);
-        if is_regular_non_symlink_file(&libexec) {
+        if let Some(libexec) = libexec_sibling_candidate(parent, &fname) {
             return Ok(Some(libexec));
         }
     }
@@ -1600,5 +1618,53 @@ mod tests {
             _action: crate::audit::AuditAction,
         }
         assert!(TestCli::try_parse_from(["audit", "export", "--no-host-mdm"]).is_err());
+    }
+
+    #[test]
+    fn resolve_sibling_bin_supports_libexec_layout_and_rejects_symlinks() -> Result<(), String> {
+        use super::{bin_name, resolve_sibling_bin};
+
+        let base = std::env::temp_dir().join(format!("srx-drill-libexec-{}", Uuid::now_v7()));
+        let bin_dir = base.join("bin");
+        let libexec_dir = base.join("libexec").join("sharbh");
+        fs::create_dir_all(&bin_dir).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&libexec_dir).map_err(|e| e.to_string())?;
+
+        let fname = bin_name("srx-proxy");
+        let libexec_proxy = libexec_dir.join(&fname);
+        fs::write(&libexec_proxy, b"libexec-bin").map_err(|e| e.to_string())?;
+
+        assert_eq!(
+            resolve_sibling_bin("srx-proxy", Some(&bin_dir))?,
+            Some(libexec_proxy)
+        );
+
+        let direct_proxy = bin_dir.join(&fname);
+        fs::write(&direct_proxy, b"direct-bin").map_err(|e| e.to_string())?;
+        assert_eq!(
+            resolve_sibling_bin("srx-proxy", Some(&bin_dir))?,
+            Some(direct_proxy)
+        );
+
+        #[cfg(unix)]
+        {
+            let sym_base =
+                std::env::temp_dir().join(format!("srx-drill-libexec-sym-{}", Uuid::now_v7()));
+            let sym_bin = sym_base.join("bin");
+            let sym_libexec_parent = sym_base.join("libexec");
+            let real_target = sym_base.join("real-sharbh");
+            fs::create_dir_all(&sym_bin).map_err(|e| e.to_string())?;
+            fs::create_dir_all(&sym_libexec_parent).map_err(|e| e.to_string())?;
+            fs::create_dir_all(&real_target).map_err(|e| e.to_string())?;
+            fs::write(real_target.join(&fname), b"target-bin").map_err(|e| e.to_string())?;
+            std::os::unix::fs::symlink(&real_target, sym_libexec_parent.join("sharbh"))
+                .map_err(|e| e.to_string())?;
+
+            assert_eq!(resolve_sibling_bin("srx-proxy", Some(&sym_bin))?, None);
+            let _ = fs::remove_dir_all(&sym_base);
+        }
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
     }
 }
