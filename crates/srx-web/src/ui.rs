@@ -2662,6 +2662,13 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <dt>active_sessions</dt><dd>{active_sessions}</dd>\
 </dl>\
 </div>\n\
+<div class=\"card-spacer\"><section class=\"card ide-workbench-card\" aria-label=\"Native IDE Workbench\">\
+<h3>IDE Workbench &amp; Trust Posture</h3>\
+<p class=\"muted\">Breadcrumbs: <code>{ws_label_esc}</code> &rsaquo; <code>{dir_esc}</code></p>\
+<p><span class=\"badge badge-warn\">Workspace Trust: Restricted Mode (fail-closed)</span></p>\
+<p class=\"muted\">Views: Problems &middot; Output &middot; Debug &middot; Tests &middot; Notebooks &middot; Plugins &middot; Settings &amp; Keybindings</p>\
+<p class=\"muted\">Passive VS Code import (zero script execution): <code>srx ide import-vscode</code> &middot; API: <code>GET /api/v1/ide/state</code></p>\
+</section></div>\n\
 <div class=\"card-spacer\">{oc_hub_html}</div>\n\
 </section>\n\
 </div>\n",

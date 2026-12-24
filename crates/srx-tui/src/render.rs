@@ -16,7 +16,9 @@ use srx_icons::{DefaultIconRegistry, IconRegistry};
 pub fn render_app(frame: &mut Frame<'_>, app: &TuiApp) {
     let area = frame.area();
     let use_mini = app.layout_mode == LayoutMode::Mini || area.width < 96 || area.height < 28;
-    if use_mini {
+    if app.zen_mode {
+        render_chat(frame, area, app);
+    } else if use_mini {
         render_mini_layout(frame, area, app);
     } else {
         let vertical = Layout::default()
@@ -747,6 +749,46 @@ fn render_antigravity_overlay(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
                 lines.push(Line::from("No pending question."));
             }
             ("Question (Esc to dismiss)", lines)
+        }
+        crate::app::TuiOverlay::IdeWorkbench(tab) => {
+            let (tab_name, desc) = match tab {
+                crate::app::IdeOverlayTab::Tasks => (
+                    "Tasks",
+                    "Declarative .srx/tasks.toml & .vscode/tasks.json (auto-run denied).",
+                ),
+                crate::app::IdeOverlayTab::Problems => (
+                    "Problems",
+                    "LSP & deterministic problem matchers (rustc, gcc/clang, tsc/eslint).",
+                ),
+                crate::app::IdeOverlayTab::Settings => (
+                    "Settings",
+                    "UserGlobal/Workspace scoped settings (tighten-only security keys).",
+                ),
+                crate::app::IdeOverlayTab::Keybindings => (
+                    "Keybindings",
+                    "Searchable chords with conflict detection (Std/Vim/Helix).",
+                ),
+                crate::app::IdeOverlayTab::Trust => (
+                    "Workspace Trust",
+                    "Fail-closed Restricted Mode until explicit operator trust.",
+                ),
+                crate::app::IdeOverlayTab::ImportVsCode => (
+                    "Import VS Code",
+                    "Passive JSONC import via `srx ide import-vscode` (zero script execution).",
+                ),
+            };
+            let lines = vec![
+                Line::from(format!("Active Tab: {tab_name}")),
+                Line::from(desc),
+                Line::from(format!(
+                    "Zen Mode: {} (/zen to toggle)",
+                    if app.zen_mode { "ON" } else { "OFF" }
+                )),
+                Line::from(
+                    "Commands: /tasks | /problems | /settings | /keybindings | /trust | /import-vscode | /zen",
+                ),
+            ];
+            ("IDE Workbench (Esc to close)", lines)
         }
         crate::app::TuiOverlay::None => return,
     };

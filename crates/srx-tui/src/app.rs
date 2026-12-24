@@ -233,6 +233,8 @@ pub enum SlashCommandResult {
     ThinkingCycled(String),
     AuxTabCycled(String),
     BrowserCmd(String),
+    OpenedIdeWorkbench(IdeOverlayTab),
+    ZenModeToggled(bool),
     UsageCmd,
     ThreadCmd(String),
     ModelCmd(String),
@@ -754,6 +756,18 @@ impl WorkerDiagState {
 }
 
 /// Active modal overlay rendered above panes inside `srx-tui`.
+/// Active tab inside [`TuiOverlay::IdeWorkbench`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum IdeOverlayTab {
+    #[default]
+    Tasks,
+    Problems,
+    Settings,
+    Keybindings,
+    Trust,
+    ImportVsCode,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TuiOverlay {
     #[default]
@@ -764,6 +778,7 @@ pub enum TuiOverlay {
     BtwDrawer,
     AuxPane,
     AskQuestion,
+    IdeWorkbench(IdeOverlayTab),
 }
 
 /// Complete state container for the `srx-tui` application.
@@ -782,6 +797,7 @@ pub struct TuiApp {
     pub active_model: String,
     pub thinking_level: String,
     pub aux_tab_index: usize,
+    pub zen_mode: bool,
     pub pending_question: Option<crate::antigravity::PendingQuestionState>,
     pub sessions: Vec<String>,
     pub chat_lines: Vec<String>,
@@ -845,6 +861,7 @@ impl TuiApp {
             active_model: "local-default".to_owned(),
             thinking_level: "high".to_owned(),
             aux_tab_index: 0,
+            zen_mode: false,
             pending_question: None,
             sessions: vec!["session-main (PairXp)".to_owned()],
             chat_lines: vec!["Sharbh ready. Press Tab to switch panes.".to_owned()],
@@ -1388,6 +1405,38 @@ impl TuiApp {
                 self.overlay = TuiOverlay::AuxPane;
                 SlashCommandResult::AuxTabCycled(label.to_owned())
             }
+            "/ide" => {
+                self.overlay = TuiOverlay::IdeWorkbench(IdeOverlayTab::Tasks);
+                SlashCommandResult::OpenedIdeWorkbench(IdeOverlayTab::Tasks)
+            }
+            "/tasks" => {
+                self.overlay = TuiOverlay::IdeWorkbench(IdeOverlayTab::Tasks);
+                SlashCommandResult::OpenedIdeWorkbench(IdeOverlayTab::Tasks)
+            }
+            "/problems" => {
+                self.overlay = TuiOverlay::IdeWorkbench(IdeOverlayTab::Problems);
+                SlashCommandResult::OpenedIdeWorkbench(IdeOverlayTab::Problems)
+            }
+            "/keybindings" => {
+                self.overlay = TuiOverlay::IdeWorkbench(IdeOverlayTab::Keybindings);
+                SlashCommandResult::OpenedIdeWorkbench(IdeOverlayTab::Keybindings)
+            }
+            "/trust" => {
+                self.overlay = TuiOverlay::IdeWorkbench(IdeOverlayTab::Trust);
+                SlashCommandResult::OpenedIdeWorkbench(IdeOverlayTab::Trust)
+            }
+            "/import-vscode" => {
+                self.overlay = TuiOverlay::IdeWorkbench(IdeOverlayTab::ImportVsCode);
+                SlashCommandResult::OpenedIdeWorkbench(IdeOverlayTab::ImportVsCode)
+            }
+            "/zen" => {
+                self.zen_mode = !self.zen_mode;
+                self.push_chat_line(&format!(
+                    "[zen] {}",
+                    if self.zen_mode { "ON" } else { "OFF" }
+                ));
+                SlashCommandResult::ZenModeToggled(self.zen_mode)
+            }
             "/browser" => SlashCommandResult::BrowserCmd(rest.to_owned()),
             "/usage" => SlashCommandResult::UsageCmd,
             "/thread" => SlashCommandResult::ThreadCmd(rest.to_owned()),
@@ -1472,5 +1521,46 @@ impl TuiApp {
             let overflow = self.chat_lines.len() - MAX_CHAT_LINES;
             self.chat_lines.drain(0..overflow);
         }
+    }
+}
+
+#[cfg(test)]
+mod ide_dx_tests {
+    use super::*;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    #[test]
+    fn ide_workbench_slash_commands_and_zen_mode_render() {
+        let mut app = TuiApp::new();
+        let ctx = srx_kernel::PathRedactionContext::default();
+        for (cmd, expected_tab) in [
+            ("/ide", IdeOverlayTab::Tasks),
+            ("/tasks", IdeOverlayTab::Tasks),
+            ("/problems", IdeOverlayTab::Problems),
+            ("/keybindings", IdeOverlayTab::Keybindings),
+            ("/trust", IdeOverlayTab::Trust),
+            ("/import-vscode", IdeOverlayTab::ImportVsCode),
+        ] {
+            let res = app.handle_slash_command(cmd, ctx.clone());
+            assert_eq!(res, SlashCommandResult::OpenedIdeWorkbench(expected_tab));
+            assert_eq!(app.overlay, TuiOverlay::IdeWorkbench(expected_tab));
+        }
+
+        assert_eq!(
+            app.handle_slash_command("/zen", ctx.clone()),
+            SlashCommandResult::ZenModeToggled(true)
+        );
+        assert!(app.zen_mode);
+        let backend = TestBackend::new(100, 32);
+        let mut terminal = Terminal::new(backend).unwrap_or_else(|e| panic!("term: {e}"));
+        terminal
+            .draw(|f| crate::render::render_app(f, &app))
+            .unwrap_or_else(|e| panic!("draw: {e}"));
+        assert_eq!(
+            app.handle_slash_command("/zen", ctx),
+            SlashCommandResult::ZenModeToggled(false)
+        );
+        assert!(!app.zen_mode);
     }
 }

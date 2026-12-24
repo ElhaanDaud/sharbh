@@ -4438,6 +4438,118 @@ fn dispatch(
             let events = auth.lock().map(|a| a.recent_audit(32)).unwrap_or_default();
             HttpResponse::json(200, json!({ "events": events }))
         }
+        ("GET", "/api/v1/ide/state") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let root = cfg.workspace_dir.as_deref();
+            let srx_tasks_toml = root.is_some_and(|r| r.join(".srx").join("tasks.toml").is_file());
+            let vscode_settings =
+                root.is_some_and(|r| r.join(".vscode").join("settings.json").is_file());
+            let vscode_keybindings =
+                root.is_some_and(|r| r.join(".vscode").join("keybindings.json").is_file());
+            let vscode_tasks = root.is_some_and(|r| r.join(".vscode").join("tasks.json").is_file());
+            let cat = srx_kit::I18nCatalog::new();
+            let mut locales = cat
+                .registered_locales()
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            if !locales.iter().any(|l| l == "en") {
+                locales.insert(0, "en".to_owned());
+            }
+            let active_locale = cat.active_locale().as_str().to_owned();
+            HttpResponse::json(
+                200,
+                json!({
+                    "trust_default": "Restricted",
+                    "settings_schema_count": 5,
+                    "keybinding_count": 6,
+                    "keybinding_conflict_count": 0,
+                    "active_locale": active_locale,
+                    "locales": locales,
+                    "srx_tasks_toml": srx_tasks_toml,
+                    "vscode_settings": vscode_settings,
+                    "vscode_keybindings": vscode_keybindings,
+                    "vscode_tasks": vscode_tasks,
+                }),
+            )
+        }
+        ("POST", "/api/v1/ide/import-vscode") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let session_role = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns).map(|s| s.role.clone()));
+            let Some(role) = session_role else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            let Some(root) = cfg.workspace_dir.as_deref() else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "No workspace directory configured.".to_owned(),
+                ));
+            };
+            let mut settings_imported = Vec::new();
+            let mut settings_skipped = Vec::new();
+            let mut blocked_security_keys = Vec::new();
+            let settings_path = root.join(".vscode").join("settings.json");
+            if settings_path.is_file()
+                && let Ok(raw) = std::fs::read_to_string(&settings_path)
+            {
+                match srx_kit::import_vscode_settings_jsonc(&raw) {
+                    Ok(imp) => {
+                        settings_imported = imp.imported_keys;
+                        settings_skipped = imp.skipped_keys;
+                        blocked_security_keys = imp.blocked_security_keys;
+                    }
+                    Err(e) => {
+                        return HttpResponse::err_json(&WebError::BadRequest(e.to_string()));
+                    }
+                }
+            }
+            let mut keybindings_imported = 0usize;
+            let kb_path = root.join(".vscode").join("keybindings.json");
+            if kb_path.is_file()
+                && let Ok(raw) = std::fs::read_to_string(&kb_path)
+            {
+                match srx_kit::import_vscode_keybindings_jsonc(&raw) {
+                    Ok(items) => keybindings_imported = items.len(),
+                    Err(e) => {
+                        return HttpResponse::err_json(&WebError::BadRequest(e.to_string()));
+                    }
+                }
+            }
+            record_audit(auth, now_ns, "ide-import-vscode", &role, "dry-run", "OK");
+            HttpResponse::json(
+                200,
+                json!({
+                    "applied": false,
+                    "auto_run_denied": true,
+                    "settings_imported": settings_imported,
+                    "settings_skipped": settings_skipped,
+                    "blocked_security_keys": blocked_security_keys,
+                    "keybindings_imported": keybindings_imported,
+                }),
+            )
+        }
         ("GET", "/api/v1/daemon/snapshot") => {
             let Some(token) = bearer_token(&req.headers) else {
                 return HttpResponse::err_json(&WebError::Unauthorized(

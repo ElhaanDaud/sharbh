@@ -16,6 +16,7 @@ mod drill_card;
 mod gateway;
 mod hub;
 mod icons;
+mod ide_cli;
 mod mcp;
 mod mesh;
 mod open_cli;
@@ -711,6 +712,11 @@ enum HostCommands {
     },
     /// Import a repository t3.json project config (fail-closed, one-way).
     ImportT3(Box<t3_cli::ImportT3Args>),
+    /// Native IDE DX commands (`status`, `import-vscode`, `tasks`, `settings`, `keybindings`, `profiles`, `trust`, `i18n`).
+    Ide {
+        #[command(subcommand)]
+        action: Box<ide_cli::IdeCommand>,
+    },
     /// Open files, diffs, stdin, or remote URIs in the Sharbh editor.
     Edit(Box<EditArgs>),
     /// Import passive configuration files from other editors.
@@ -2123,6 +2129,11 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     args.write_tasks.as_deref(),
                     use_json,
                 )?;
+                Ok(ExitCode::SUCCESS)
+            }
+            HostCommands::Ide { action } => {
+                let use_json = cli.output_format.eq_ignore_ascii_case("json");
+                ide_cli::run_ide_command(*action, use_json)?;
                 Ok(ExitCode::SUCCESS)
             }
             HostCommands::Edit(args) => {
