@@ -97,6 +97,172 @@ pub const MAX_CONCURRENT_WEB_CONNS: usize = 64;
 pub const MAX_CONCURRENT_WEB_SSE: usize = 16;
 /// Maximum size of a single static asset read from `root_dir` (`16 MiB`).
 const MAX_STATIC_ASSET_BYTES: u64 = 16 * 1024 * 1024;
+/// Maximum size of a workspace IDE config file read by `/api/v1/ide/import-vscode` (`256 KiB`).
+const MAX_IDE_IMPORT_FILE_BYTES: u64 = 256 * 1024;
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0o100000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0o400000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn is_confined_regular_file(root: &Path, segments: &[&str]) -> bool {
+    if segments.is_empty() || !fs::metadata(root).is_ok_and(|m| m.is_dir()) {
+        return false;
+    }
+    let mut cursor = root.to_path_buf();
+    for (idx, seg) in segments.iter().enumerate() {
+        cursor.push(seg);
+        let Ok(meta) = fs::symlink_metadata(&cursor) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() {
+            return false;
+        }
+        let is_last = idx + 1 == segments.len();
+        if is_last {
+            if !meta.file_type().is_file() {
+                return false;
+            }
+        } else if !meta.file_type().is_dir() {
+            return false;
+        }
+    }
+    true
+}
+
+fn read_confined_workspace_utf8(
+    root: &Path,
+    segments: &[&str],
+    max_bytes: u64,
+) -> Result<Option<String>, WebError> {
+    if segments.is_empty() || !fs::metadata(root).is_ok_and(|m| m.is_dir()) {
+        return Ok(None);
+    }
+    let mut cursor = root.to_path_buf();
+    for (idx, seg) in segments.iter().enumerate() {
+        cursor.push(seg);
+        let meta = match fs::symlink_metadata(&cursor) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => {
+                return Err(WebError::BadRequest(format!(
+                    "Failed inspecting IDE config path: {e}"
+                )));
+            }
+        };
+        let is_last = idx + 1 == segments.len();
+        if is_last {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(WebError::BadRequest(
+                    "Refusing symlink or non-regular IDE config file.".to_owned(),
+                ));
+            }
+        } else if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(WebError::BadRequest(
+                "Refusing symlink or non-directory IDE config path.".to_owned(),
+            ));
+        }
+    }
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts
+        .open(&cursor)
+        .map_err(|e| WebError::BadRequest(format!("Failed opening IDE config file: {e}")))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| WebError::BadRequest(format!("Failed stating IDE config file: {e}")))?;
+    if !opened_meta.file_type().is_file() {
+        return Err(WebError::BadRequest(
+            "Refusing symlink or non-regular IDE config file.".to_owned(),
+        ));
+    }
+    if opened_meta.len() > max_bytes {
+        return Err(WebError::BadRequest(format!(
+            "IDE config file exceeds {max_bytes} byte limit."
+        )));
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| WebError::BadRequest(format!("Failed reading IDE config file: {e}")))?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(WebError::BadRequest(format!(
+            "IDE config file exceeds {max_bytes} byte limit."
+        )));
+    }
+    String::from_utf8(buf)
+        .map(Some)
+        .map_err(|e| WebError::BadRequest(format!("IDE config file is not valid UTF-8: {e}")))
+}
 
 struct SseSlotGuard(Arc<AtomicUsize>);
 
@@ -4455,12 +4621,14 @@ fn dispatch(
                 ));
             }
             let root = cfg.workspace_dir.as_deref();
-            let srx_tasks_toml = root.is_some_and(|r| r.join(".srx").join("tasks.toml").is_file());
+            let srx_tasks_toml =
+                root.is_some_and(|r| is_confined_regular_file(r, &[".srx", "tasks.toml"]));
             let vscode_settings =
-                root.is_some_and(|r| r.join(".vscode").join("settings.json").is_file());
+                root.is_some_and(|r| is_confined_regular_file(r, &[".vscode", "settings.json"]));
             let vscode_keybindings =
-                root.is_some_and(|r| r.join(".vscode").join("keybindings.json").is_file());
-            let vscode_tasks = root.is_some_and(|r| r.join(".vscode").join("tasks.json").is_file());
+                root.is_some_and(|r| is_confined_regular_file(r, &[".vscode", "keybindings.json"]));
+            let vscode_tasks =
+                root.is_some_and(|r| is_confined_regular_file(r, &[".vscode", "tasks.json"]));
             let cat = srx_kit::I18nCatalog::new();
             let mut locales = cat
                 .registered_locales()
@@ -4510,11 +4678,12 @@ fn dispatch(
             let mut settings_imported = Vec::new();
             let mut settings_skipped = Vec::new();
             let mut blocked_security_keys = Vec::new();
-            let settings_path = root.join(".vscode").join("settings.json");
-            if settings_path.is_file()
-                && let Ok(raw) = std::fs::read_to_string(&settings_path)
-            {
-                match srx_kit::import_vscode_settings_jsonc(&raw) {
+            match read_confined_workspace_utf8(
+                root,
+                &[".vscode", "settings.json"],
+                MAX_IDE_IMPORT_FILE_BYTES,
+            ) {
+                Ok(Some(raw)) => match srx_kit::import_vscode_settings_jsonc(&raw) {
                     Ok(imp) => {
                         settings_imported = imp.imported_keys;
                         settings_skipped = imp.skipped_keys;
@@ -4523,18 +4692,27 @@ fn dispatch(
                     Err(e) => {
                         return HttpResponse::err_json(&WebError::BadRequest(e.to_string()));
                     }
+                },
+                Ok(None) => {}
+                Err(err) => {
+                    return HttpResponse::err_json(&err);
                 }
             }
             let mut keybindings_imported = 0usize;
-            let kb_path = root.join(".vscode").join("keybindings.json");
-            if kb_path.is_file()
-                && let Ok(raw) = std::fs::read_to_string(&kb_path)
-            {
-                match srx_kit::import_vscode_keybindings_jsonc(&raw) {
+            match read_confined_workspace_utf8(
+                root,
+                &[".vscode", "keybindings.json"],
+                MAX_IDE_IMPORT_FILE_BYTES,
+            ) {
+                Ok(Some(raw)) => match srx_kit::import_vscode_keybindings_jsonc(&raw) {
                     Ok(items) => keybindings_imported = items.len(),
                     Err(e) => {
                         return HttpResponse::err_json(&WebError::BadRequest(e.to_string()));
                     }
+                },
+                Ok(None) => {}
+                Err(err) => {
+                    return HttpResponse::err_json(&err);
                 }
             }
             record_audit(auth, now_ns, "ide-import-vscode", &role, "dry-run", "OK");
@@ -11013,13 +11191,22 @@ fn is_lower_hex_64(s: &str) -> bool {
 }
 
 fn is_valid_plugin_id_param(plugin_id: &str) -> bool {
-    !plugin_id.is_empty()
-        && plugin_id.len() <= 128
-        && plugin_id.contains('/')
-        && !plugin_id.contains("..")
-        && !plugin_id
-            .chars()
-            .any(|c| c.is_control() || is_bidi_override(c))
+    if plugin_id.len() > 128 {
+        return false;
+    }
+    let Some((ns, name)) = plugin_id.split_once('/') else {
+        return false;
+    };
+    if ns.is_empty() || name.is_empty() || name.contains('/') {
+        return false;
+    }
+    [ns, name].into_iter().all(|seg| {
+        seg != "."
+            && seg != ".."
+            && seg.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.')
+            })
+    })
 }
 
 fn bearer_token(headers: &BTreeMap<String, String>) -> Option<&str> {
@@ -11206,4 +11393,93 @@ fn eval_cedar_probe(
     engine
         .evaluate(&req, 0)
         .map_err(|e| WebError::Policy(e.to_string()))
+}
+
+#[cfg(test)]
+mod batch_ae_tests {
+    use super::{
+        MAX_IDE_IMPORT_FILE_BYTES, is_confined_regular_file, is_valid_plugin_id_param,
+        read_confined_workspace_utf8,
+    };
+    use std::fs;
+
+    #[test]
+    fn plugin_id_param_enforces_canonical_namespace_and_name() {
+        assert!(is_valid_plugin_id_param("demo/web-e2e"));
+        assert!(is_valid_plugin_id_param("acme/lint_1.0"));
+        for bad in [
+            "",
+            "a/b/c",
+            "/a",
+            "a/",
+            "a/..",
+            "./a",
+            "a/b?x=1",
+            "a\\b/c",
+            "a/b\u{202E}",
+            "DEMO/x",
+            "demo/my plugin",
+        ] {
+            assert!(!is_valid_plugin_id_param(bad), "expected rejection: {bad}");
+        }
+    }
+
+    #[test]
+    fn confined_workspace_reader_rejects_oversize_and_symlinks()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let base = std::env::temp_dir().join(format!("srx-web-confine-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let ws = base.join("ws");
+        fs::create_dir_all(ws.join(".vscode"))?;
+        fs::write(ws.join(".vscode/settings.json"), "{}")?;
+        assert!(is_confined_regular_file(&ws, &[".vscode", "settings.json"]));
+        assert_eq!(
+            read_confined_workspace_utf8(
+                &ws,
+                &[".vscode", "settings.json"],
+                MAX_IDE_IMPORT_FILE_BYTES
+            )?,
+            Some("{}".to_owned())
+        );
+
+        fs::write(
+            ws.join(".vscode/big.json"),
+            vec![b' '; (MAX_IDE_IMPORT_FILE_BYTES as usize) + 1],
+        )?;
+        assert!(
+            read_confined_workspace_utf8(&ws, &[".vscode", "big.json"], MAX_IDE_IMPORT_FILE_BYTES)
+                .is_err()
+        );
+
+        #[cfg(unix)]
+        {
+            let outside = base.join("outside");
+            fs::create_dir_all(&outside)?;
+            fs::write(outside.join("secret.json"), "{}")?;
+            std::os::unix::fs::symlink(outside.join("secret.json"), ws.join(".vscode/link.json"))?;
+            assert!(!is_confined_regular_file(&ws, &[".vscode", "link.json"]));
+            assert!(
+                read_confined_workspace_utf8(
+                    &ws,
+                    &[".vscode", "link.json"],
+                    MAX_IDE_IMPORT_FILE_BYTES
+                )
+                .is_err()
+            );
+
+            std::os::unix::fs::symlink(&outside, ws.join(".srx"))?;
+            assert!(!is_confined_regular_file(&ws, &[".srx", "secret.json"]));
+            assert!(
+                read_confined_workspace_utf8(
+                    &ws,
+                    &[".srx", "secret.json"],
+                    MAX_IDE_IMPORT_FILE_BYTES
+                )
+                .is_err()
+            );
+        }
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
 }
