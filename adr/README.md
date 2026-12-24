@@ -3,13 +3,13 @@
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-24
 * **Version:** `0.0.1`
-* **Status:** 21 Accepted, 1 Proposed
+* **Status:** 22 Accepted, 1 Proposed
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
 These records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
 
 <!-- srx:sync:start:adr_index_summary -->
-* **Accepted Records:** 22 | **Version:** `0.0.1`
+* **Accepted Records:** 23 | **Version:** `0.0.1`
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
@@ -35,6 +35,7 @@ These records lock Sharbh's foundation crates and runtime boundaries. Each recor
 | [ADR-0020](./0020-commercial.md) | Commercial Boundary, Zero-Entitlement Open Core, and Act-2 Trinity Gating | **Accepted** | Zero-entitlement `Apache-2.0` workspace boundary, one-way `SharbhDev/sharbh-enterprise` separation, Phase-1 headless seams (`AuditExporter`, `CMD_AUDIT_EXPORT`/`CMD_DIAG_BUNDLE`, `OrgMdm` ACLs, `V-INV-21` DSSE), Act-2 `Shulni`/`Prangri` proof-gate stop-loss, and `cargo xtask validate` enforcement. |
 | [ADR-0021](./0021-morph.md) | Adaptive Fidelity and Morphing UI Architecture | **Proposed** | Canonical `F0`–`F4` adaptive fidelity profiles (`FF-213`–`FF-216`), uncapped display-native VRR pacing, dual `UiCore` and `UiEffects` resource leases, Three-Zone Optical Render Graph, `INV-SURF-02` `[surface]` lockdown, desktop/TUI/web Morph Sliders, and Stage-2 `Prangri` reuse. |
 | [ADR-0022](./0022-mesh.md) | Peer-to-Peer Compute and Inference Mesh | **Accepted** | Default-off `srx-mesh` worker (`--features compute-mesh`), 3-ALPN mux (`iroh_blobs::ALPN`, `sharbh/mesh/1`, `sharbh/tensor/1`), `KERNEL_V7_USER_VERSION = 7` (`65` tables), decoupled `srxd` preemption, `Cedar` `inv-15a`–`inv-15f`, `DaemonRuntime::handshake` cap intersection, `0x0B00..=0x0B0F` RPCs, `FF-208`–`FF-212`, Phase 1.5 speculative decoding, and Phase 2 pipeline foundations. |
+| [ADR-0023](./0023-benchmarks.md) | Independent ADE Benchmark Boundary, Phase 0 Verification Tier, and Phased Rollout | **Accepted** | Unmounted neutral benchmark repository (`<org>/<mark>`), sole `Apache-2.0` code and `CC-BY-4.0` data licenses, Phase 0 `EvidenceTier::DynamicTest` fix in `crates/srx-verify`, zero-stub CI in `.github/workflows/bench-interop.yml`, `Blocked_MissingPrereq` hooks in `crates/srx-xtask`, and zero-crypto `crates/srx-site`. |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
@@ -69,6 +70,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0018](./0018-proximity.md) | Orthogonal BLE 5 Proximity Mesh | **Accepted** | Desktop GATT-only `srx-proximity` (`--features proximity-ble`), `zbus` (`BlueZ`), `WanFrame`/`x25519`/`bao-tree`, `Shulni`/`Prangri` walls | `Apache-2.0` / `MIT` deps | [design/proximity.md](../design/proximity.md) |
 | [ADR-0019](./0019-licensing.md) | Sole Apache-2.0 Licensing and Sovereignty | **Accepted** | Sole `Apache-2.0`, `sn-base` `LLVM-exception`, DCO 1.1, explicit `REUSE.toml`, 4-repo HTTPS allowlist | `Apache-2.0` | [design/sovereignty.md](../design/sovereignty.md) |
 | [ADR-0020](./0020-commercial.md) | Commercial Boundary and Zero-Entitlement Open Core | **Accepted** | Zero-entitlement `validate` gate, one-way `sharbh-enterprise`, Phase-1 seams (`0x0076`/`0x0077`, `DSSE`), Act-2 `M4`/`G14` stop-loss | `Apache-2.0` | [design/business.md](../design/business.md) |
+| [ADR-0023](./0023-benchmarks.md) | Independent ADE Benchmark Boundary | **Accepted** | Unmounted `<org>/<mark>`, `DynamicTest` tier, zero-stub CI, `Blocked_MissingPrereq`, zero-crypto `srx-site` | `Apache-2.0` / `CC-BY-4.0` | [design/benchmarks.md](../design/benchmarks.md) |
 
 ## Trade-offs and Future Enhancements Matrix
 
@@ -94,6 +96,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0018](./0018-proximity.md) | Desktop-only v1; no background discovery or relay; `0x2A00` hostname leak | `ForegroundManual` only, `inv-13d`/`inv-14a`/`inv-8`, aggregated audit rollups, `deny.toml` bans | Pure-Rust `srx_collab::dtn` + `zbus` (`MIT`); zero-BLE `Prangri` wall | Mobile ABI v2, `CarrierPeer` relay, `L2CAP CoC`, `Shulni` `sn-sys` GATT adapter |
 | [ADR-0019](./0019-licensing.md) | Forks keep perpetual `Apache-2.0` code rights; enterprise revenue shifts to SLA/indemnity | Section 6 `TRADEMARKS.md`, DCO 1.1, explicit `REUSE.toml`, 4-repo HTTPS allowlist | Track A + `srx-font`/`srx-icons` + sibling repos sole `Apache-2.0` | `v0.1.0` custodial Purpose Trust, multi-class trademark filings, `OQ-S3` counsel sign-off |
 | [ADR-0020](./0020-commercial.md) | Trust-based PO reconciliation pre-`$1M` ARR; no DRM lockouts | `validate` zero-entitlement gate, HSM/DSSE bundles, split CI validation vs. signing | One-way `SharbhDev/sharbh-enterprise` consuming `Apache-2.0` crates | Pilot `#1` LOI repo launch, HA `srx-control serve`, Year-2+ FIPS builds |
+| [ADR-0023](./0023-benchmarks.md) | External repo waits on `OQ-B1`–`OQ-B3` and `0C`; no built-in site crypto | `DynamicTest` tier, zero-stub CI, `Blocked_MissingPrereq` hooks, `--require-interop` | Unmounted `<org>/<mark>` with sole `Apache-2.0` code and `CC-BY-4.0` data | Phase 1A Track B probes, Phase 1B/2 paper, out-of-process receipt verify |
 
 ## Dependency Map to `/egm-draft` Specs
 
@@ -121,6 +124,7 @@ flowchart LR
     ADR20["ADR-0020: Commercial Boundary"] --> S20["Zero-entitlement gate + Phase-1 seams + Act-2 stop-loss"]
     ADR21["ADR-0021: Adaptive Fidelity (Proposed)"] --> S21["srx-kit::morph + VRR + Zone 0-2 + FF-213..216"]
     ADR22["ADR-0022: Compute and Inference Mesh"] --> S22["srx-mesh + v7 preemption + inv-15a..15e + FF-208..212"]
+    ADR23["ADR-0023: Independent ADE Benchmarks"] --> S23["Unmounted external repo + DynamicTest + Zero-Stub CI"]
 ```
 
 ## Cross-References

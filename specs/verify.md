@@ -122,7 +122,7 @@ flowchart LR
 * **Gate 2 (`cargo-about` + Non-Cargo SBOM):** Emits `NOTICE` files and a CycloneDX `1.6` SBOM for C, C++, Zig, and prebuilt artifacts. Audits `sherpa-onnx` archives for zero `GPL-3.0` `espeak-ng` symbols.
 * **Gate 3 (External Binary and Weight Manifest):** Verifies release archives contain zero copyleft, source-available, EULA, or proprietary binaries and zero copyrighted ASD dictionary files. Records external model weight licenses (`CC-BY-4.0` Parakeet, `Apache-2.0` Kokoro, `MIT` Silero).
 * **Attestation Verification:** Uses `sigstore` (`sigstore-rs`) offline `.sigstore.json` bundles and byte-exact `DSSE` envelopes signed via `SSHSIG` (`ssh-keygen -Y`).
-* **Benchmark Hooks:** Invokes `ADEMark`, `ADE-bench`, and `adebench` out-of-process as `Interop` CI jobs.
+* **Benchmark Hooks:** Invokes `ADEMark`, `ADE-bench`, and `adebench` out-of-process as `Interop` CI jobs. Evaluators emit `EvidenceTier::DynamicTest` envelopes, and `cargo xtask bench hooks` records `Blocked_MissingPrereq` when optional external suites are absent ([ADR-0023](../adr/0023-benchmarks.md), [design/benchmarks.md](../design/benchmarks.md)).
 
 ---
 
@@ -777,9 +777,11 @@ CI runs three external evaluation suites out-of-process as `Interop` jobs:
 
 | Suite | Repo and License | Scope | Scoring Rule | CI Output |
 | :--- | :--- | :--- | :--- | :--- |
-| `ADEMark` | `zqkra/ademark` (`Apache-2.0` code, `CC-BY-4.0` data) | Cold start, idle RAM, typing lag, hello tax, 30 s network-cut recovery vs Bare CLI | Numeric regression gate on macOS and Linux | `VerificationEnvelope` (`VerifyLane::Lane2`, `Bucket D`); never use ADEMark name as Sharbh branding |
-| `ADE-bench` | `dbt-labs/ade-bench` (`Apache-2.0`) | Domain B `dbt` + `DuckDB` / `Snowflake` tickets | Deterministic `dbt test` pass/fail (`Bucket D`) | `VerificationEnvelope` (`VerifyLane::Lane2`, `Bucket D`); short-lived proxy creds only |
-| `adebench` | `adecubed/adebench` (`MIT`) | SQLite memory recall (`55` pts: `Door 25`, `Updates 10`, `Time 10`, `Abstention 10`) | Deterministic token match (`Bucket D`, zero LLM judge) | `VerificationEnvelope` (`VerifyLane::Lane1`/`Lane2`, `Bucket D`) |
+| `ADEMark` | `zqkra/ademark` (`Apache-2.0` code, `CC-BY-4.0` data) | Cold start, idle RAM, typing lag, hello tax, 30 s network-cut recovery vs Bare CLI | Numeric regression gate on macOS and Linux | `VerificationEnvelope` (`VerifyLane::Lane2`, `Bucket D`, `EvidenceTier::DynamicTest`); never use ADEMark name as Sharbh branding |
+| `ADE-bench` | `dbt-labs/ade-bench` (`Apache-2.0`) | Domain B `dbt` + `DuckDB` / `Snowflake` tickets | Deterministic `dbt test` pass/fail (`Bucket D`) | `VerificationEnvelope` (`VerifyLane::Lane2`, `Bucket D`, `EvidenceTier::DynamicTest`); short-lived proxy creds only |
+| `adebench` | `adecubed/adebench` (`MIT`) | SQLite memory recall (`55` pts: `Door 25`, `Updates 10`, `Time 10`, `Abstention 10`) | Deterministic token match (`Bucket D`, zero LLM judge) | `VerificationEnvelope` (`VerifyLane::Lane1`/`Lane2`, `Bucket D`, `EvidenceTier::DynamicTest`) |
+
+Empirical external suites emit `EvidenceTier::DynamicTest`. `MiriBoundary` (`V-TEST-10`) retains `EvidenceTier::BoundedProof`. `.github/workflows/bench-interop.yml` builds `--release` binaries and prohibits synthetic sample stubs or clamped timings. `cargo xtask bench hooks` decouples local live probe status from external runner presence (`interop_status = "Blocked_MissingPrereq"` when external binaries are absent) and fails closed when `--require-interop` is passed.
 
 ### 3.6 `DEFERRED.md` Honesty Register and Fixture Layout
 
@@ -856,7 +858,7 @@ Every invariant below is mandatory and fail-closed.
 | `V-TEST-23` | `TrustRoot` | Submit lower `version`, expired `eval_utc`, or NFD/NFC duplicate signer | Returns `RollbackDetected`, `ExpiredTrustRoot`, or `SodViolation` | `VerifiedExploit` | `CI` |
 | `V-TEST-24` | `srx-audit.db` | Attempt `UPDATE` and `DELETE` on `verify_receipts` | SQLite triggers abort both statements; chain hash verifies under `SHA-256(concat(prev_row_hash, JCS(row_without_row_hash)))` | `DeterministicProof` | `Lane1` |
 | `V-TEST-25` | `srx-verify` | Attempt to open `srx-oracle.db` from `srx-verify` sandbox | Fails with `EACCES` or `ENOENT` | `VerifiedExploit` | `Lane1` |
-| `V-TEST-26` | Benchmarks | Execute `ADEMark`, `ADE-bench`, and `adebench` CI hooks | All three emit deterministic `Bucket D` `VerificationEnvelope` records | `ScopedExecutedClean` | `CI` |
+| `V-TEST-26` | Benchmarks | Execute `ADEMark`, `ADE-bench`, and `adebench` CI hooks | All three emit `Bucket D` `VerificationEnvelope` records at `EvidenceTier::DynamicTest`; `cargo xtask bench hooks` reports `Blocked_MissingPrereq` when optional external suites are absent (`--require-interop` fails closed) | `ScopedExecutedClean` | `CI` |
 | `V-TEST-27` | `DiffScopeCeiling` | Exceed `max_files`, `max_changed_lines`, or touch `forbidden_globs` / `protected_paths` before PR draft (`W-04`) | Returns `VerificationStatus::Violated` and `Disposition::Block` | `DeterministicProof` | `Lane0` |
 | `V-TEST-28` | `AssertionBalanceGate` | Inject `.skip`, `#[ignore]`, `xfail`, bare `except: pass`, widened timeout, `sys.exit(0)`, or delete 1 assertion in file A while adding 2 in file B (`W-05`) | `ast-grep-core` rule pack and per-file delta reject all cheats with `VerificationStatus::Violated` and `Disposition::Block` | `DeterministicProof` | `Lane0` |
 | `V-TEST-29` | `MutationRunner` | Plant 1 fault in changed product code that agent tests miss (`W-06`) | Reports `survived_mutants >= 1` and records `AssuranceRank::UnverifiedCandidate` | `UnverifiedCandidate` | `Lane2` |

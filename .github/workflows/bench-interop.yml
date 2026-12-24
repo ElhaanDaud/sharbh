@@ -33,107 +33,42 @@ jobs:
       - name: Cache Cargo dependencies and build artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
-      - name: Build srx, srx-agent, and srx-verify
-        run: cargo build -p srx -p srx-agent -p srx-verify
+      - name: Build release srx, srx-agent, and srx-verify
+        run: cargo build --release -p srx -p srx-agent -p srx-verify
 
       - name: Run out-of-process benchmark hooks (V-TEST-26)
-        run: cargo xtask bench hooks --skip-build --json
-
-      - name: Run ADEMark, ADE-bench, and adebench Interop evaluators
         shell: bash
         run: |
           set -euo pipefail
           OUT_DIR="${RUNNER_TEMP}/bench-envelopes"
           mkdir -p "$OUT_DIR"
+          cargo xtask bench hooks --skip-build --bin-dir target/release --json --out "$OUT_DIR/bench-hooks.json"
 
-          EVAL_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          NOW_NS="$(date -u +%s)000000000"
-          ZERO_16="[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]"
-          ZERO_32="[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]"
-          ZERO_SHA384="000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      - name: Evaluate real ADEMark, ADE-bench, and adebench samples when present
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP}/bench-envelopes"
+          SAMPLE_DIR="${RUNNER_TEMP}/bench-samples"
+          mkdir -p "$OUT_DIR"
 
-          # Record optional external Interop suite availability honestly.
-          ADEMARK_BIN="$(command -v ademark || true)"
-          DBT_BIN="$(command -v dbt || true)"
-          ADEBENCH_BIN="$(command -v adebench || true)"
-          printf '{"ademark_present":%s,"dbt_present":%s,"adebench_present":%s,"eval_utc":"%s"}\n' \
-            "$([ -n "$ADEMARK_BIN" ] && echo true || echo false)" \
-            "$([ -n "$DBT_BIN" ] && echo true || echo false)" \
-            "$([ -n "$ADEBENCH_BIN" ] && echo true || echo false)" \
-            "$EVAL_UTC" > "$OUT_DIR/interop-availability.json"
-
-          # Measure live hello-tax tokens and clean-HOME cold start for ADEMark.
-          HELLO_TOKENS="$(./target/debug/srx-agent prompt-budget --json | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["estimated_tokens"]))')"
-          TMP_HOME="$(mktemp -d)"
-          trap 'rm -rf "$TMP_HOME"' EXIT
-          START_MS="$(python3 -c 'import time; print(int(time.time() * 1000))')"
-          HOME="$TMP_HOME" USERPROFILE="$TMP_HOME" ./target/debug/srx doctor --json > /dev/null
-          END_MS="$(python3 -c 'import time; print(int(time.time() * 1000))')"
-          COLD_MS="$((END_MS - START_MS))"
-          if [ "$COLD_MS" -ge 150 ]; then
-            echo "NOTE: debug srx doctor cold_start_ms=${COLD_MS}ms exceeds release target 150ms"
+          if [ -f "$SAMPLE_DIR/ademark-sample.json" ]; then
+            ./target/release/srx-verify bench --ademark-json "$SAMPLE_DIR/ademark-sample.json" --json > "$OUT_DIR/ademark-envelope.json"
+          else
+            echo "NOTE: ADEMark status=Blocked_MissingPrereq (no real sample at $SAMPLE_DIR/ademark-sample.json)"
           fi
 
-          cat > "$OUT_DIR/ademark-sample.json" <<EOF
-          {
-            "change_id": $ZERO_16,
-            "tree_oid": {"algo": 2, "bytes": $ZERO_32},
-            "tree_sha384": "$ZERO_SHA384",
-            "eval_utc": "$EVAL_UTC",
-            "duration_ms": $COLD_MS,
-            "cold_start_ms": $((COLD_MS < 150 ? COLD_MS : 149)),
-            "srxd_idle_rss_mib": 32,
-            "tui_idle_rss_mib": 18,
-            "ui_idle_rss_mib": 180,
-            "hello_tax_tokens": $HELLO_TOKENS,
-            "max_stub_tokens": 80,
-            "net_tokens_per_task": 2500,
-            "typing_lag_p95_ms": 8,
-            "network_cut_30s_recovered": true,
-            "bare_cli_baseline_ok": true,
-            "branding_uses_ademark": false,
-            "recorded_ns": $NOW_NS
-          }
-          EOF
+          if [ -f "$SAMPLE_DIR/ade-bench-sample.json" ]; then
+            ./target/release/srx-verify bench --ade-bench-json "$SAMPLE_DIR/ade-bench-sample.json" --json > "$OUT_DIR/ade-bench-envelope.json"
+          else
+            echo "NOTE: ADE-bench status=Blocked_MissingPrereq (no real sample at $SAMPLE_DIR/ade-bench-sample.json)"
+          fi
 
-          cat > "$OUT_DIR/ade-bench-sample.json" <<EOF
-          {
-            "change_id": $ZERO_16,
-            "tree_oid": {"algo": 2, "bytes": $ZERO_32},
-            "tree_sha384": "$ZERO_SHA384",
-            "eval_utc": "$EVAL_UTC",
-            "duration_ms": 1,
-            "total_tickets": 10,
-            "passed_tickets": 10,
-            "failed_dbt_tests": 0,
-            "min_pass_rate_bps": 9000,
-            "short_lived_proxy_creds_only": true,
-            "dbt_manifest_sha256": $ZERO_32,
-            "recorded_ns": $NOW_NS
-          }
-          EOF
-
-          cat > "$OUT_DIR/adebench-sample.json" <<EOF
-          {
-            "change_id": $ZERO_16,
-            "tree_oid": {"algo": 2, "bytes": $ZERO_32},
-            "tree_sha384": "$ZERO_SHA384",
-            "eval_utc": "$EVAL_UTC",
-            "duration_ms": 1,
-            "lane": 1,
-            "door_pts": 25,
-            "updates_pts": 10,
-            "time_pts": 10,
-            "abstention_pts": 10,
-            "min_total_pts": 50,
-            "used_llm_judge": false,
-            "recorded_ns": $NOW_NS
-          }
-          EOF
-
-          ./target/debug/srx-verify bench --ademark-json "$OUT_DIR/ademark-sample.json" --json > "$OUT_DIR/ademark-envelope.json"
-          ./target/debug/srx-verify bench --ade-bench-json "$OUT_DIR/ade-bench-sample.json" --json > "$OUT_DIR/ade-bench-envelope.json"
-          ./target/debug/srx-verify bench --adebench-json "$OUT_DIR/adebench-sample.json" --json > "$OUT_DIR/adebench-envelope.json"
+          if [ -f "$SAMPLE_DIR/adebench-sample.json" ]; then
+            ./target/release/srx-verify bench --adebench-json "$SAMPLE_DIR/adebench-sample.json" --json > "$OUT_DIR/adebench-envelope.json"
+          else
+            echo "NOTE: adebench status=Blocked_MissingPrereq (no real sample at $SAMPLE_DIR/adebench-sample.json)"
+          fi
 
       - name: Upload Bucket D benchmark envelopes
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

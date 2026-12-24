@@ -197,6 +197,7 @@ fn zero_span() -> ByteSpan {
 
 fn make_finding(
     rule_id: &str,
+    evidence_tier: EvidenceTier,
     assurance_rank: AssuranceRank,
     attribution: FailureAttribution,
     path: &str,
@@ -205,7 +206,7 @@ fn make_finding(
     VerificationFinding {
         rule_id: rule_id.to_owned(),
         bucket: Bucket::Deterministic,
-        evidence_tier: EvidenceTier::BoundedProof,
+        evidence_tier,
         assurance_rank,
         attribution,
         path: path.to_owned(),
@@ -247,6 +248,7 @@ fn deterministic_envelope_id(verifier_id: &str, evidence_digest: [u8; 32]) -> [u
 struct ReportParams {
     verifier_id: &'static str,
     lane: VerifyLane,
+    tier: EvidenceTier,
     change_id: ChangeId,
     tree_oid: Oid,
     tree_sha384: Sha384Digest,
@@ -293,7 +295,7 @@ fn build_report(params: ReportParams) -> VerifyReport {
             pre_tree_sha384: params.tree_sha384,
             post_tree_sha384: params.tree_sha384,
             bucket: Bucket::Deterministic,
-            tier: EvidenceTier::BoundedProof,
+            tier: params.tier,
             status,
             verdict,
             verifier_id: params.verifier_id.to_owned(),
@@ -334,6 +336,7 @@ pub fn evaluate_ademark(
     if sample.branding_uses_ademark {
         findings.push(make_finding(
             "ADEMARK-BRANDING-PROHIBITED",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::PolicyDenied,
             "ademark",
@@ -343,6 +346,7 @@ pub fn evaluate_ademark(
     if sample.hello_tax_tokens >= budget.max_hello_tax_tokens {
         findings.push(make_finding(
             "ADEMARK-HELLO-TAX",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ademark",
@@ -355,6 +359,7 @@ pub fn evaluate_ademark(
     if sample.max_stub_tokens > budget.max_stub_tokens {
         findings.push(make_finding(
             "ADEMARK-STUB-BUDGET",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ademark",
@@ -367,6 +372,7 @@ pub fn evaluate_ademark(
     if sample.cold_start_ms >= budget.max_cold_start_ms {
         findings.push(make_finding(
             "ADEMARK-COLD-START",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ademark",
@@ -379,6 +385,7 @@ pub fn evaluate_ademark(
     if sample.srxd_idle_rss_mib >= budget.max_srxd_idle_rss_mib {
         findings.push(make_finding(
             "ADEMARK-RSS-SRXD",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ademark",
@@ -393,6 +400,7 @@ pub fn evaluate_ademark(
     {
         findings.push(make_finding(
             "ADEMARK-RSS-TUI",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ademark",
@@ -407,6 +415,7 @@ pub fn evaluate_ademark(
     {
         findings.push(make_finding(
             "ADEMARK-RSS-UI",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ademark",
@@ -419,6 +428,7 @@ pub fn evaluate_ademark(
     if sample.typing_lag_p95_ms > budget.max_typing_lag_p95_ms {
         findings.push(make_finding(
             "ADEMARK-TYPING-LAG",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ademark",
@@ -431,6 +441,7 @@ pub fn evaluate_ademark(
     if !sample.network_cut_30s_recovered {
         findings.push(make_finding(
             "ADEMARK-NET-CUT",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ademark",
@@ -440,6 +451,7 @@ pub fn evaluate_ademark(
     if !sample.bare_cli_baseline_ok {
         findings.push(make_finding(
             "ADEMARK-BASELINE",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ademark",
@@ -451,6 +463,7 @@ pub fn evaluate_ademark(
     {
         findings.push(make_finding(
             "ADEMARK-NET-TOKENS",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ademark",
@@ -499,6 +512,7 @@ pub fn evaluate_ademark(
     Ok(build_report(ReportParams {
         verifier_id: "srx-verify-bench-ademark",
         lane: VerifyLane::Lane2,
+        tier: EvidenceTier::DynamicTest,
         change_id: sample.change_id,
         tree_oid: sample.tree_oid,
         tree_sha384: sample.tree_sha384,
@@ -543,6 +557,7 @@ pub fn evaluate_ade_bench(sample: &AdeBenchSample) -> Result<VerifyReport, Verif
     if !sample.short_lived_proxy_creds_only {
         findings.push(make_finding(
             "ADE-BENCH-STATIC-CREDS",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::PolicyDenied,
             "ade-bench",
@@ -552,6 +567,7 @@ pub fn evaluate_ade_bench(sample: &AdeBenchSample) -> Result<VerifyReport, Verif
     if sample.failed_dbt_tests > 0 {
         findings.push(make_finding(
             "ADE-BENCH-DBT-FAIL",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ade-bench",
@@ -561,6 +577,7 @@ pub fn evaluate_ade_bench(sample: &AdeBenchSample) -> Result<VerifyReport, Verif
     if pass_rate_bps < u64::from(sample.min_pass_rate_bps) {
         findings.push(make_finding(
             "ADE-BENCH-PASS-RATE",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "ade-bench",
@@ -597,6 +614,7 @@ pub fn evaluate_ade_bench(sample: &AdeBenchSample) -> Result<VerifyReport, Verif
     Ok(build_report(ReportParams {
         verifier_id: "srx-verify-bench-ade-bench",
         lane: VerifyLane::Lane2,
+        tier: EvidenceTier::DynamicTest,
         change_id: sample.change_id,
         tree_oid: sample.tree_oid,
         tree_sha384: sample.tree_sha384,
@@ -645,6 +663,7 @@ pub fn evaluate_adebench_memory(
     if sample.used_llm_judge {
         findings.push(make_finding(
             "ADEBENCH-LLM-JUDGE-BANNED",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::OracleDefect,
             "adebench",
@@ -654,6 +673,7 @@ pub fn evaluate_adebench_memory(
     if total_pts < sample.min_total_pts {
         findings.push(make_finding(
             "ADEBENCH-SCORE-BELOW-MIN",
+            EvidenceTier::DynamicTest,
             rank,
             FailureAttribution::CodeDefect,
             "adebench",
@@ -690,6 +710,7 @@ pub fn evaluate_adebench_memory(
     Ok(build_report(ReportParams {
         verifier_id: "srx-verify-bench-adebench",
         lane: sample.lane,
+        tier: EvidenceTier::DynamicTest,
         change_id: sample.change_id,
         tree_oid: sample.tree_oid,
         tree_sha384: sample.tree_sha384,
@@ -751,6 +772,7 @@ pub fn evaluate_miri_boundary(sample: &MiriBoundarySample) -> Result<VerifyRepor
             .unwrap_or("non-zero Stacked Borrows exit code");
         findings.push(make_finding(
             "MIRI-STACKED-BORROWS-UB",
+            EvidenceTier::BoundedProof,
             rank,
             FailureAttribution::CodeDefect,
             &sample.crate_name,
@@ -799,6 +821,7 @@ pub fn evaluate_miri_boundary(sample: &MiriBoundarySample) -> Result<VerifyRepor
     Ok(build_report(ReportParams {
         verifier_id: "srx-verify-miri",
         lane: VerifyLane::Lane1,
+        tier: EvidenceTier::BoundedProof,
         change_id: sample.change_id,
         tree_oid: sample.tree_oid,
         tree_sha384: sample.tree_sha384,

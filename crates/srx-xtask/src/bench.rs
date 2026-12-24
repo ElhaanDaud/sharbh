@@ -373,8 +373,9 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 println!("{}", format_hooks_json(&report));
             } else {
                 println!(
-                    "bench-hooks passed={} hello_tax_tokens={}/{} cold_start_ms={} verify_self_test={} ademark={} dbt={} adebench={}",
+                    "bench-hooks passed={} interop_status={} hello_tax_tokens={}/{} cold_start_ms={} verify_self_test={} ademark={} dbt={} adebench={}",
                     report.passed,
+                    report.interop_status,
                     report.hello_tax_tokens,
                     report.hello_tax_limit,
                     report.cold_start_ms,
@@ -386,6 +387,15 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             }
             if !report.passed {
                 return Err("Out-of-process benchmark hook verification failed.".to_owned());
+            }
+            if opts.require_interop && report.interop_status != "Measured" {
+                return Err(format!(
+                    "External interop benchmark suites required (--require-interop), but interop_status={} (ademark={}, ade_bench={}, adebench={}).",
+                    report.interop_status,
+                    report.interop_ademark,
+                    report.interop_ade_bench,
+                    report.interop_adebench,
+                ));
             }
             if let Some(ref out_path) = opts.out_path {
                 write_hooks_receipt(out_path, &report)?;
@@ -399,7 +409,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "soak" => crate::soak::run(repo_root, &args[1..]),
         "-h" | "--help" | "help" => {
             println!(
-                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--kv-quant <f16|q8_0|q4_0>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build] [--bin-dir <dir>] [--out <path>]\n  cargo xtask bench proof [--json] [--skip-build] [--bin-dir <dir>] [--out <path>] [--keep-evidence <dir>]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
+                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--kv-quant <f16|q8_0|q4_0>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build] [--bin-dir <dir>] [--out <path>] [--require-interop]\n  cargo xtask bench proof [--json] [--skip-build] [--bin-dir <dir>] [--out <path>] [--keep-evidence <dir>]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
             );
             Ok(())
         }
@@ -585,14 +595,16 @@ pub struct BenchHooksOpts {
     pub skip_build: bool,
     pub bin_dir: Option<PathBuf>,
     pub out_path: Option<PathBuf>,
+    pub require_interop: bool,
 }
 
-/// Parses CLI arguments for `cargo xtask bench hooks [--json] [--skip-build] [--bin-dir <dir>] [--out <path>]`.
+/// Parses CLI arguments for `cargo xtask bench hooks [--json] [--skip-build] [--bin-dir <dir>] [--out <path>] [--require-interop]`.
 pub fn parse_hooks_args(args: &[String]) -> Result<BenchHooksOpts, String> {
     let mut as_json = false;
     let mut skip_build = false;
     let mut bin_dir = None;
     let mut out_path = None;
+    let mut require_interop = false;
     let mut i = 0usize;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -600,6 +612,8 @@ pub fn parse_hooks_args(args: &[String]) -> Result<BenchHooksOpts, String> {
             as_json = true;
         } else if arg == "--skip-build" {
             skip_build = true;
+        } else if arg == "--require-interop" {
+            require_interop = true;
         } else if arg == "--bin-dir" {
             let val = args
                 .get(i + 1)
@@ -630,7 +644,7 @@ pub fn parse_hooks_args(args: &[String]) -> Result<BenchHooksOpts, String> {
             out_path = Some(PathBuf::from(val));
         } else {
             return Err(format!(
-                "Unknown flag '{arg}' for bench hooks. Use --json, --skip-build, --bin-dir <dir>, or --out <path>."
+                "Unknown flag '{arg}' for bench hooks. Use --json, --skip-build, --bin-dir <dir>, --out <path>, or --require-interop."
             ));
         }
         i += 1;
@@ -640,6 +654,7 @@ pub fn parse_hooks_args(args: &[String]) -> Result<BenchHooksOpts, String> {
         skip_build,
         bin_dir,
         out_path,
+        require_interop,
     })
 }
 
@@ -703,7 +718,17 @@ pub struct BenchHooksReport {
     pub interop_ademark: &'static str,
     pub interop_ade_bench: &'static str,
     pub interop_adebench: &'static str,
+    pub interop_status: &'static str,
     pub passed: bool,
+}
+
+/// Derives aggregate external Interop status from detected runner availability.
+pub fn derive_interop_status(ademark: &str, ade_bench: &str, adebench: &str) -> &'static str {
+    if ademark == "detected" && ade_bench == "detected" && adebench == "detected" {
+        "Measured"
+    } else {
+        "Blocked_MissingPrereq"
+    }
 }
 
 fn interop_status(bin: &str) -> &'static str {
@@ -825,14 +850,21 @@ pub fn run_bench_hooks_in(
         verify_out.status.success() && verify_stdout.contains("benchmarks=pass miri=pass");
     let verify_self_test = if verify_ok { "pass" } else { "fail" }.to_owned();
 
+    let interop_ademark = interop_status("ademark");
+    let interop_ade_bench = interop_status("dbt");
+    let interop_adebench = interop_status("adebench");
+    let agg_interop_status =
+        derive_interop_status(interop_ademark, interop_ade_bench, interop_adebench);
+
     Ok(BenchHooksReport {
         hello_tax_tokens,
         hello_tax_limit,
         cold_start_ms,
         verify_self_test,
-        interop_ademark: interop_status("ademark"),
-        interop_ade_bench: interop_status("dbt"),
-        interop_adebench: interop_status("adebench"),
+        interop_ademark,
+        interop_ade_bench,
+        interop_adebench,
+        interop_status: agg_interop_status,
         passed: hello_ok && verify_ok,
     })
 }
@@ -840,7 +872,7 @@ pub fn run_bench_hooks_in(
 /// Formats a [`BenchHooksReport`] as deterministic `Bucket D` JSON.
 pub fn format_hooks_json(r: &BenchHooksReport) -> String {
     format!(
-        "{{\"schema\":\"sharbh.bench-hooks/v1\",\"bucket\":\"Deterministic\",\"hello_tax_tokens\":{},\"hello_tax_limit\":{},\"cold_start_ms\":{},\"verify_self_test\":{},\"interop_runners\":{{\"ademark\":{},\"ade_bench\":{},\"adebench\":{}}},\"passed\":{}}}",
+        "{{\"schema\":\"sharbh.bench-hooks/v1\",\"bucket\":\"Deterministic\",\"hello_tax_tokens\":{},\"hello_tax_limit\":{},\"cold_start_ms\":{},\"verify_self_test\":{},\"interop_runners\":{{\"ademark\":{},\"ade_bench\":{},\"adebench\":{}}},\"interop_status\":{},\"passed\":{}}}",
         r.hello_tax_tokens,
         r.hello_tax_limit,
         r.cold_start_ms,
@@ -848,6 +880,7 @@ pub fn format_hooks_json(r: &BenchHooksReport) -> String {
         json_quote(r.interop_ademark),
         json_quote(r.interop_ade_bench),
         json_quote(r.interop_adebench),
+        json_quote(r.interop_status),
         r.passed
     )
 }

@@ -1689,7 +1689,18 @@ fn release_assemble_bundle_stages_tarball_and_top_level_manifests() {
 
 #[test]
 fn bench_hooks_json_and_cli_validation() {
-    use srx_xtask::bench::{BenchHooksReport, format_hooks_json, parse_json, run};
+    use srx_xtask::bench::{
+        BenchHooksReport, derive_interop_status, format_hooks_json, parse_json, run,
+    };
+
+    assert_eq!(
+        derive_interop_status("detected", "detected", "detected"),
+        "Measured"
+    );
+    assert_eq!(
+        derive_interop_status("detected", "not_installed_interop", "detected"),
+        "Blocked_MissingPrereq"
+    );
 
     let report = BenchHooksReport {
         hello_tax_tokens: 42,
@@ -1699,6 +1710,11 @@ fn bench_hooks_json_and_cli_validation() {
         interop_ademark: "not_installed_interop",
         interop_ade_bench: "not_installed_interop",
         interop_adebench: "detected",
+        interop_status: derive_interop_status(
+            "not_installed_interop",
+            "not_installed_interop",
+            "detected",
+        ),
         passed: true,
     };
     let json = format_hooks_json(&report);
@@ -1708,6 +1724,7 @@ fn bench_hooks_json_and_cli_validation() {
     assert!(json.contains("\"hello_tax_tokens\":42"));
     assert!(json.contains("\"hello_tax_limit\":1000"));
     assert!(json.contains("\"verify_self_test\":\"pass\""));
+    assert!(json.contains("\"interop_status\":\"Blocked_MissingPrereq\""));
     assert!(json.contains("\"passed\":true"));
 
     let dir = temp_dir("bench-hooks-cli");
@@ -1733,6 +1750,7 @@ fn bench_hooks_out_and_release_assemble_receipt() {
             skip_build: false,
             bin_dir: None,
             out_path: None,
+            require_interop: false,
         })
     );
     assert_eq!(
@@ -1743,12 +1761,14 @@ fn bench_hooks_out_and_release_assemble_receipt() {
             "target/dist".to_owned(),
             "--out".to_owned(),
             "/tmp/a.json".to_owned(),
+            "--require-interop".to_owned(),
         ]),
         Ok(BenchHooksOpts {
             as_json: true,
             skip_build: true,
             bin_dir: Some(PathBuf::from("target/dist")),
             out_path: Some(PathBuf::from("/tmp/a.json")),
+            require_interop: true,
         })
     );
     assert_eq!(
@@ -1761,6 +1781,7 @@ fn bench_hooks_out_and_release_assemble_receipt() {
             skip_build: false,
             bin_dir: Some(PathBuf::from("target/release")),
             out_path: Some(PathBuf::from("/tmp/b.json")),
+            require_interop: false,
         })
     );
     assert!(parse_hooks_args(&["--bin-dir".to_owned()]).is_err());
@@ -1781,6 +1802,7 @@ fn bench_hooks_out_and_release_assemble_receipt() {
         interop_ademark: "not_installed_interop",
         interop_ade_bench: "not_installed_interop",
         interop_adebench: "detected",
+        interop_status: "Blocked_MissingPrereq",
         passed: true,
     };
     assert!(write_hooks_receipt(&receipt_path, &report).is_ok());

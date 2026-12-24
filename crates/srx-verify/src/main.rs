@@ -935,15 +935,23 @@ fn run_benchmarks_self_test() -> Result<(), String> {
     let budget = AdemarkBudget::default();
     let ademark_ok =
         evaluate_ademark(&good_ademark, &budget).map_err(|e| format!("ademark ok: {e}"))?;
-    if ademark_ok.disposition != Disposition::ShipEligible {
-        return Err("ademark clean sample did not pass".to_owned());
+    if ademark_ok.disposition != Disposition::ShipEligible
+        || ademark_ok.envelope.tier != EvidenceTier::DynamicTest
+    {
+        return Err("ademark clean sample did not pass at DynamicTest tier".to_owned());
     }
     let mut bad_ademark = good_ademark;
     bad_ademark.hello_tax_tokens = 1_000;
     let ademark_fail =
         evaluate_ademark(&bad_ademark, &budget).map_err(|e| format!("ademark fail: {e}"))?;
-    if ademark_fail.disposition != Disposition::Block {
-        return Err("ademark hello-tax breach did not block".to_owned());
+    if ademark_fail.disposition != Disposition::Block
+        || ademark_fail.envelope.tier != EvidenceTier::DynamicTest
+        || !ademark_fail
+            .findings
+            .iter()
+            .all(|f| f.evidence_tier == EvidenceTier::DynamicTest)
+    {
+        return Err("ademark hello-tax breach did not block at DynamicTest tier".to_owned());
     }
 
     let good_ade_bench = AdeBenchSample {
@@ -961,14 +969,22 @@ fn run_benchmarks_self_test() -> Result<(), String> {
         recorded_ns: 2,
     };
     let ab_ok = evaluate_ade_bench(&good_ade_bench).map_err(|e| format!("ade-bench ok: {e}"))?;
-    if ab_ok.disposition != Disposition::ShipEligible {
-        return Err("ade-bench clean sample did not pass".to_owned());
+    if ab_ok.disposition != Disposition::ShipEligible
+        || ab_ok.envelope.tier != EvidenceTier::DynamicTest
+    {
+        return Err("ade-bench clean sample did not pass at DynamicTest tier".to_owned());
     }
     let mut bad_ade_bench = good_ade_bench;
     bad_ade_bench.short_lived_proxy_creds_only = false;
     let ab_fail = evaluate_ade_bench(&bad_ade_bench).map_err(|e| format!("ade-bench fail: {e}"))?;
-    if ab_fail.disposition != Disposition::Block {
-        return Err("ade-bench static-creds sample did not block".to_owned());
+    if ab_fail.disposition != Disposition::Block
+        || ab_fail.envelope.tier != EvidenceTier::DynamicTest
+        || !ab_fail
+            .findings
+            .iter()
+            .all(|f| f.evidence_tier == EvidenceTier::DynamicTest)
+    {
+        return Err("ade-bench static-creds sample did not block at DynamicTest tier".to_owned());
     }
 
     let good_mem = AdebenchMemorySample {
@@ -987,14 +1003,22 @@ fn run_benchmarks_self_test() -> Result<(), String> {
         recorded_ns: 3,
     };
     let mem_ok = evaluate_adebench_memory(&good_mem).map_err(|e| format!("adebench ok: {e}"))?;
-    if mem_ok.disposition != Disposition::ShipEligible {
-        return Err("adebench clean sample did not pass".to_owned());
+    if mem_ok.disposition != Disposition::ShipEligible
+        || mem_ok.envelope.tier != EvidenceTier::DynamicTest
+    {
+        return Err("adebench clean sample did not pass at DynamicTest tier".to_owned());
     }
     let mut bad_mem = good_mem;
     bad_mem.used_llm_judge = true;
     let mem_fail = evaluate_adebench_memory(&bad_mem).map_err(|e| format!("adebench fail: {e}"))?;
-    if mem_fail.disposition != Disposition::Block {
-        return Err("adebench llm-judge sample did not block".to_owned());
+    if mem_fail.disposition != Disposition::Block
+        || mem_fail.envelope.tier != EvidenceTier::DynamicTest
+        || !mem_fail
+            .findings
+            .iter()
+            .all(|f| f.evidence_tier == EvidenceTier::DynamicTest)
+    {
+        return Err("adebench llm-judge sample did not block at DynamicTest tier".to_owned());
     }
     Ok(())
 }
@@ -1017,8 +1041,10 @@ fn run_miri_self_test() -> Result<(), String> {
         recorded_ns: 4,
     };
     let clean_report = evaluate_miri_boundary(&clean).map_err(|e| format!("miri clean: {e}"))?;
-    if clean_report.disposition != Disposition::ShipEligible {
-        return Err("miri clean sample did not pass".to_owned());
+    if clean_report.disposition != Disposition::ShipEligible
+        || clean_report.envelope.tier != EvidenceTier::BoundedProof
+    {
+        return Err("miri clean sample did not pass at BoundedProof tier".to_owned());
     }
     let mut ub = clean;
     ub.stacked_borrows_exit_code = 1;
@@ -1026,8 +1052,13 @@ fn run_miri_self_test() -> Result<(), String> {
     let ub_report = evaluate_miri_boundary(&ub).map_err(|e| format!("miri ub: {e}"))?;
     if ub_report.disposition != Disposition::Block
         || ub_report.envelope.status != VerificationStatus::Violated
+        || ub_report.envelope.tier != EvidenceTier::BoundedProof
+        || !ub_report
+            .findings
+            .iter()
+            .all(|f| f.evidence_tier == EvidenceTier::BoundedProof)
     {
-        return Err("miri Stacked Borrows UB did not block".to_owned());
+        return Err("miri Stacked Borrows UB did not block at BoundedProof tier".to_owned());
     }
     let mut non_leaf = ub;
     non_leaf.crate_name = "srx-kernel".to_owned();

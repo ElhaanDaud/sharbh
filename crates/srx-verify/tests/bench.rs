@@ -1,6 +1,6 @@
 use srx_proto::{
-    AssuranceRank, Bucket, ChangeId, Disposition, Oid, RepoHashAlgo, Sha384Digest, Verdict,
-    VerificationStatus, VerifyLane,
+    AssuranceRank, Bucket, ChangeId, Disposition, EvidenceTier, Oid, RepoHashAlgo, Sha384Digest,
+    Verdict, VerificationStatus, VerifyLane,
 };
 use srx_verify::{
     ADEBENCH_MAX_TOTAL_PTS, AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample,
@@ -47,6 +47,7 @@ fn ademark_passes_clean_sample_and_is_deterministic() {
     let second = evaluate_ademark(&sample, &budget).unwrap_or_else(|e| panic!("second: {e}"));
 
     assert_eq!(first.envelope.bucket, Bucket::Deterministic);
+    assert_eq!(first.envelope.tier, EvidenceTier::DynamicTest);
     assert_eq!(first.lane, VerifyLane::Lane2);
     assert_eq!(first.envelope.status, VerificationStatus::Verified);
     assert_eq!(first.envelope.verdict, Verdict::Pass);
@@ -87,6 +88,13 @@ fn ademark_blocks_hello_tax_stub_branding_rss_latency_and_net_cut() {
     let report = evaluate_ademark(&sample, &budget).unwrap_or_else(|e| panic!("eval: {e}"));
 
     assert_eq!(report.envelope.status, VerificationStatus::Violated);
+    assert_eq!(report.envelope.tier, EvidenceTier::DynamicTest);
+    assert!(
+        report
+            .findings
+            .iter()
+            .all(|f| f.evidence_tier == EvidenceTier::DynamicTest)
+    );
     assert_eq!(report.envelope.verdict, Verdict::Fail);
     assert_eq!(report.disposition, Disposition::Block);
     assert_eq!(report.attribution, FailureAttribution::PolicyDenied);
@@ -131,6 +139,7 @@ fn ade_bench_validates_creds_dbt_tests_pass_rate_and_bounds() {
 
     let ok = evaluate_ade_bench(&base).unwrap_or_else(|e| panic!("ok: {e}"));
     assert_eq!(ok.envelope.bucket, Bucket::Deterministic);
+    assert_eq!(ok.envelope.tier, EvidenceTier::DynamicTest);
     assert_eq!(ok.lane, VerifyLane::Lane2);
     assert_eq!(ok.disposition, Disposition::ShipEligible);
 
@@ -139,6 +148,12 @@ fn ade_bench_validates_creds_dbt_tests_pass_rate_and_bounds() {
     bad.failed_dbt_tests = 2;
     bad.passed_tickets = 10;
     let fail = evaluate_ade_bench(&bad).unwrap_or_else(|e| panic!("fail: {e}"));
+    assert_eq!(fail.envelope.tier, EvidenceTier::DynamicTest);
+    assert!(
+        fail.findings
+            .iter()
+            .all(|f| f.evidence_tier == EvidenceTier::DynamicTest)
+    );
     assert_eq!(fail.disposition, Disposition::Block);
     assert_eq!(fail.attribution, FailureAttribution::PolicyDenied);
     assert_eq!(fail.findings.len(), 3);
@@ -186,6 +201,7 @@ fn adebench_memory_bans_llm_judge_and_enforces_55pt_bounds() {
     };
 
     let ok = evaluate_adebench_memory(&base).unwrap_or_else(|e| panic!("ok: {e}"));
+    assert_eq!(ok.envelope.tier, EvidenceTier::DynamicTest);
     assert_eq!(ok.disposition, Disposition::ShipEligible);
     assert_eq!(ok.metadata.get("total_pts").map(String::as_str), Some("55"));
     assert_eq!(
@@ -196,12 +212,24 @@ fn adebench_memory_bans_llm_judge_and_enforces_55pt_bounds() {
     let mut judge_fail = base.clone();
     judge_fail.used_llm_judge = true;
     let j = evaluate_adebench_memory(&judge_fail).unwrap_or_else(|e| panic!("judge: {e}"));
+    assert_eq!(j.envelope.tier, EvidenceTier::DynamicTest);
+    assert!(
+        j.findings
+            .iter()
+            .all(|f| f.evidence_tier == EvidenceTier::DynamicTest)
+    );
     assert_eq!(j.disposition, Disposition::Block);
     assert_eq!(j.attribution, FailureAttribution::OracleDefect);
 
     let mut low_score = base.clone();
     low_score.door_pts = 10;
     let l = evaluate_adebench_memory(&low_score).unwrap_or_else(|e| panic!("low: {e}"));
+    assert_eq!(l.envelope.tier, EvidenceTier::DynamicTest);
+    assert!(
+        l.findings
+            .iter()
+            .all(|f| f.evidence_tier == EvidenceTier::DynamicTest)
+    );
     assert_eq!(l.disposition, Disposition::Block);
     assert_eq!(l.findings[0].rule_id, "ADEBENCH-SCORE-BELOW-MIN");
 
@@ -238,6 +266,7 @@ fn miri_boundary_enforces_stacked_borrows_and_allows_tree_borrows_advisory() {
 
     let pass = evaluate_miri_boundary(&clean).unwrap_or_else(|e| panic!("clean: {e}"));
     assert_eq!(pass.envelope.bucket, Bucket::Deterministic);
+    assert_eq!(pass.envelope.tier, EvidenceTier::BoundedProof);
     assert_eq!(pass.lane, VerifyLane::Lane1);
     assert_eq!(pass.assurance_rank, AssuranceRank::DeterministicProof);
     assert_eq!(pass.disposition, Disposition::ShipEligible);
@@ -254,6 +283,8 @@ fn miri_boundary_enforces_stacked_borrows_and_allows_tree_borrows_advisory() {
         .to_owned();
     let fail = evaluate_miri_boundary(&ub).unwrap_or_else(|e| panic!("ub: {e}"));
     assert_eq!(fail.envelope.status, VerificationStatus::Violated);
+    assert_eq!(fail.envelope.tier, EvidenceTier::BoundedProof);
+    assert_eq!(fail.findings[0].evidence_tier, EvidenceTier::BoundedProof);
     assert_eq!(fail.assurance_rank, AssuranceRank::DeterministicProof);
     assert_eq!(fail.disposition, Disposition::Block);
     assert_eq!(fail.findings[0].rule_id, "MIRI-STACKED-BORROWS-UB");
@@ -367,6 +398,7 @@ fn miri_cli_evaluates_stacked_borrows_and_audits_leaf_crates() {
     let ok_json = String::from_utf8_lossy(&ok_out.stdout);
     let ok_report: srx_verify::VerifyReport =
         serde_json::from_str(&ok_json).unwrap_or_else(|e| panic!("parse ok json: {e}: {ok_json}"));
+    assert_eq!(ok_report.envelope.tier, EvidenceTier::BoundedProof);
     assert_eq!(ok_report.envelope.verdict, Verdict::Pass);
     assert_eq!(ok_report.disposition, Disposition::ShipEligible);
 
