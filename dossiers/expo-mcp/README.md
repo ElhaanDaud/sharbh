@@ -119,7 +119,7 @@ flowchart LR
 
 * **SO:** Attach `expo-mcp` strictly as opt-in out-of-process `Interop` behind `Cedar` and `AgentPolicyGate` (`FF-MOB-003`).
 * **WO:** Keep `@expo/mcp-tunnel` disabled by default under `AirgapLocal` so local simulators stay unreachable externally.
-* **ST:** Pin exact commits/versions and never embed `Bun` or `Node.js` inside Sharbh's `MIT` core (`ADR-0001`, `ADR-0006`).
+* **ST:** Pin exact commits/versions and never embed `Bun` or `Node.js` inside Sharbh's `Apache-2.0` core (`ADR-0001`, `ADR-0006`).
 * **WT:** Normalize `adb`, `xcodebuild`, and `Metro` logs directly inside `srx-verify` `VerificationEnvelope`.
 
 ---

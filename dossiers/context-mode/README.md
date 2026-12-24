@@ -23,7 +23,7 @@ Context Mode (`v2.2.22`) virtualizes large MCP tool payloads, fetched docs, and 
 * **URL and doc ingestion:** Provides `ctx_index` and `ctx_fetch_and_index` to fetch external documentation directly into SQLite without polluting prompt history.
 * **Lifecycle session continuity:** Hooks `PreToolUse`, `PostToolUse`, `PreCompact`, and `SessionStart` to snapshot active files, decisions, tasks, and errors across auto-compaction.
 * **Diagnostic CLI tools:** Includes `ctx_stats`, `ctx_doctor`, and `ctx_upgrade` for inspecting index savings, database health, and plugin versions.
-* **Elastic License 2.0 boundary:** Distributes source under `ELv2`, forbidding managed or paid third-party hosted offerings and blocking inclusion in Sharbh's `MIT` core.
+* **Elastic License 2.0 boundary:** Distributes source under `ELv2`, forbidding managed or paid third-party hosted offerings and blocking inclusion in Sharbh's `Apache-2.0` core.
 
 ---
 

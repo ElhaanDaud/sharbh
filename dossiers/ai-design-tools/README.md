@@ -120,7 +120,7 @@ flowchart LR
 ## Security Posture, CVEs, and User Pain Points
 
 * **Unverified skill and script imports:** Skill packs bundle arbitrary shell, Python, and JS helpers executed without OS sandboxing or `sigstore` verification.
-* **Non-permissive drift risk:** Adjacent studio apps occasionally adopt source-available terms (`PolyForm Shield`), requiring strict exclusion from Sharbh's `MIT` core.
+* **Non-permissive drift risk:** Adjacent studio apps occasionally adopt source-available terms (`PolyForm Shield`), requiring strict exclusion from Sharbh's `Apache-2.0` core.
 * **Fragmented runtime sprawl:** Installing 27 separate tools pulls conflicting Node.js, Python, Chromium, and Remotion versions.
 * **Visual-slop regression:** Ungated UI generators emit generic layouts and inaccessible color contrast without automated lint checks.
 

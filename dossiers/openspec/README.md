@@ -194,7 +194,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Native Rust importer + atomic Refinery folding (`Supersede`):** Parses `proposal.md`, `spec.md` deltas, and `tasks.md` natively inside Sharbh's `MIT` core—zero Node/npm dependency ([ADR-0006](../../adr/0006-transport.md)).
+* **Native Rust importer + atomic Refinery folding (`Supersede`):** Parses `proposal.md`, `spec.md` deltas, and `tasks.md` natively inside Sharbh's `Apache-2.0` core—zero Node/npm dependency ([ADR-0006](../../adr/0006-transport.md)).
 * **VCS-coupled archival:** Ties delta-spec folding directly to **Refinery** merges and immutable `ChangeId` provenance—if code lands, the spec folds in the same transaction; if reverted, canonical specs remain clean ([ADR-0002](../../adr/0002-crdt.md)).
 * **Symbol-grounded drift checks:** Binds requirement IDs to `srx-oracle` holdout tests and `srx-index` symbols so `egm-drift-report` flags unimplemented clauses immediately.
 

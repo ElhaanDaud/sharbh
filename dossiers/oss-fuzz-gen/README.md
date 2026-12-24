@@ -185,7 +185,7 @@ flowchart LR
 
 * Position pinned `oss-fuzz-gen` `v1.0` strictly as an optional external batch CI `Interop` bridge (`FF-SEC-004`, `ADR-0006`) inside isolated Tier 1/2 runners for non-Rust `OSS-Fuzz` targets.
 * Route day-to-day developer workflows straight into native pure-Rust `srx-verify` over `cargo-fuzz` and `bolero` (`ADR-0002`, `ADR-0003`), cached by `(ast_hash, spec_hash)` with zero `Docker` images.
-* Keep archived Python code outside `srxd` and Sharbh's `MIT` core (`ADR-0001`), pairing native fuzzing with `Cedar` policy tests, `ast-grep-core` rules, and `srx-oracle` (`ADR-0004`, `ADR-0008`).
+* Keep archived Python code outside `srxd` and Sharbh's `Apache-2.0` core (`ADR-0001`), pairing native fuzzing with `Cedar` policy tests, `ast-grep-core` rules, and `srx-oracle` (`ADR-0004`, `ADR-0008`).
 
 ---
 

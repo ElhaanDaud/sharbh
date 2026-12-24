@@ -87,7 +87,7 @@ flowchart LR
 ## Security Posture, CVEs, and User Pain Points
 
 * **Recent GHSA wave (`v2.7.3`–`v2.7.4`):** Fixed policy parameter bypass (`GHSA-6746-jjxj-w8mv`), unbounded auth-request cache growth (`GHSA-vpjc-grhc-rqh6`), and case-insensitive alias collision (`GHSA-fgmw-h9wp-wc7g`).
-* **`MPL-2.0` license boundary:** Copyleft file-level license prevents embedding OpenBao code directly inside Sharbh's `MIT` core (`AGENTS.md`).
+* **`MPL-2.0` license boundary:** Copyleft file-level license prevents embedding OpenBao code directly inside Sharbh's `Apache-2.0` core (`AGENTS.md`).
 * **Root token misuse risk:** Passing over-privileged root tokens into coding-agent environments exposes every mounted secrets engine.
 * **User pain points:** Operational complexity of seal/unseal, Raft quorum management, and HCL policy debugging; migrating legacy Vault plugins/UI assets.
 
@@ -184,7 +184,7 @@ flowchart LR
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Linking `MPL-2.0` server source code into Sharbh's `MIT` core workspace.
+* Linking `MPL-2.0` server source code into Sharbh's `Apache-2.0` core workspace.
 * Passing long-lived root tokens into coding-agent subprocess environments.
 * Running unpatched `< v2.7.4` auth mounts with policy/cache bypass exposures.
 

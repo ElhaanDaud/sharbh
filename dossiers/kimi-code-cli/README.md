@@ -208,7 +208,7 @@ flowchart LR
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* No archived Python (`kimi-cli`) or Node.js (`kimi-code`) vendor CLI embedded inside Sharbh's `MIT` core.
+* No archived Python (`kimi-cli`) or Node.js (`kimi-code`) vendor CLI embedded inside Sharbh's `Apache-2.0` core.
 * No unbounded CLI tool execution lacking kernel-level `Landlock`/`seccomp`/microVM confinement.
 * No brute-force `1M+` context consumption replacing indexed retrieval and lossless `CAS`.
 

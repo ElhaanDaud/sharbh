@@ -47,7 +47,7 @@ MoonBit (`v1.0.0-rc2`) targets fast compilation, compact WebAssembly artifacts, 
 * **Target selection:** `moon build --target wasm-gc`, `--target wasm`, `--target js`, and `--target native` switch compilation backends.
 * **Agent skills repo:** `moonbitlang/skills` distributes reusable `SKILL.md` packs for external coding agents.
 * **Release check mode:** `moon check --deny-warn` enforces strict diagnostic failure inside CI pipelines.
-* **License distinction:** Compiled `.wasm` user outputs are unrestricted under Relaxed SSPL, whereas compiler source redistribution stays prohibited under Sharbh's `MIT` core allowlist.
+* **License distinction:** Compiled `.wasm` user outputs are unrestricted under Relaxed SSPL, whereas compiler source redistribution stays prohibited under Sharbh's `Apache-2.0` core allowlist.
 * **Component Model workflow:** `wit-bindgen` or `moon component` adapters wrap exported `moon` functions into typed `WASI` Component Model worlds for execution inside `wasmtime`.
 * **Snapshot test update flag:** `moon test --update` refreshes inline `inspect(...)` snapshot assertions inside source files during rapid refactoring loops.
 * **Formatter check flag:** `moon fmt --check` verifies canonical formatting inside CI without rewriting working-tree files.
@@ -108,7 +108,7 @@ flowchart LR
 
 ## Architectural Trade-offs, Security & User Pain Points
 
-* **Non-OSI compiler license (Relaxed SSPL):** Blocks vendoring, linking, or redistributing the MoonBit compiler inside Sharbh's `MIT` core or release archives.
+* **Non-OSI compiler license (Relaxed SSPL):** Blocks vendoring, linking, or redistributing the MoonBit compiler inside Sharbh's `Apache-2.0` core or release archives.
 * **Smaller library ecosystem:** Fewer audited cryptography, parsing, and security crates exist on `mooncakes.io` than on `crates.io`.
 * **`WasmGC` host requirement:** Guests compiled with `--target wasm-gc` require `WasmGC` runtime support rather than plain linear-memory Wasm 1.0 hosts.
 * **External install friction:** Contributors must install and update `moon` outside Cargo, complicating reproducible offline builds.

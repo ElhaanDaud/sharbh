@@ -140,7 +140,7 @@ flowchart LR
 
 * **Missing sandbox layer:** Fast native UIs rarely bundle OS confinement (`Landlock`/`seccomp`/Seatbelt), `Cedar` policies, or host credential-injecting egress proxies.
 * **Rapidly shifting `gpui` APIs:** Upstream standalone `gpui` churns rapidly, creating compile and maintenance risk unless wrapped behind a narrow first-party trait.
-* **License audit caution:** `NOASSERTION` and unstated entries cannot supply copied code to Sharbh's `MIT` core.
+* **License audit caution:** `NOASSERTION` and unstated entries cannot supply copied code to Sharbh's `Apache-2.0` core.
 * **Single-process crash loss:** Shells without a decoupled daemon lose running agent PTYs whenever the GPU window crashes or updates.
 
 ---

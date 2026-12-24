@@ -188,7 +188,7 @@ flowchart LR
 ### Sharbh Counter-GTM Playbook
 
 * **Built-in protocol adapter:** Auto-discover `127.0.0.1:12434` in `crates/srx-llm/src/probe.rs` and route `/engines/llama.cpp/v1/chat/completions` via `EngineKind::DockerModelRunner` (`ADR-0011`).
-* **Zero-Docker default:** Keep Sharbh `MIT` core (`ADR-0006`) runnable with zero Docker Desktop seat fees or VM overhead.
+* **Zero-Docker default:** Keep Sharbh `Apache-2.0` core (`ADR-0006`) runnable with zero Docker Desktop seat fees or VM overhead.
 * **No Docker socket exposure:** Refuse to mount or invoke host Docker sockets from `srx-sandbox`.
 
 ---

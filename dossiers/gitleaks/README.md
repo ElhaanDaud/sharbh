@@ -191,7 +191,7 @@ flowchart LR
 
 * **Optional bridge compatibility:** Detect host-installed `MIT` `gitleaks` via `srx doctor` and invoke `gitleaks dir --redact --report-format sarif` out of process inside `srx-sandbox` (`AirgapLocal`).
 * **Zero-lock-in local expansion:** Normalize `SARIF 2.1.0` into `VerificationEnvelope`, import `.gitleaks.toml` rules read-only (`TrustRank::RepoUnverified`), and anchor suppressions to hash-agnostic digests alongside `srx-verify` and `srx-telemetry`.
-* **Boundary messaging:** Keep `gitleaks` strictly optional while blocking proprietary `gitleaks-action` v2+ and Semgrep `p/gitleaks` from Sharbh's `MIT` core and preserving Git 3.0 `SHA-256` parity.
+* **Boundary messaging:** Keep `gitleaks` strictly optional while blocking proprietary `gitleaks-action` v2+ and Semgrep `p/gitleaks` from Sharbh's `Apache-2.0` core and preserving Git 3.0 `SHA-256` parity.
 
 ---
 

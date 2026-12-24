@@ -65,7 +65,7 @@ flowchart LR
 
 * **`45.44.5` (`23,573` stars, pushed `2026-12-20`):** Daily-active `AGPL-3.0` release supporting `90+` package managers, `packageRules` automerge, Merge Confidence, and broad multi-forge adapters.
 * **Commercial split:** Maintained by Mend with paid Community/Enterprise SLA agreements outside the OSS CLI.
-* **Sharbh intake status (verified `2026-12-20`):** Permanently `Disqualified` from embedding, modifying, or bundling inside Sharbh's `MIT` core due to `AGPL-3.0` network copyleft.
+* **Sharbh intake status (verified `2026-12-20`):** Permanently `Disqualified` from embedding, modifying, or bundling inside Sharbh's `Apache-2.0` core due to `AGPL-3.0` network copyleft.
 
 ---
 
@@ -204,7 +204,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Status (`Disqualified`):** `AGPL-3.0` strong copyleft forbids embedding, modifying, or bundling Renovate inside Sharbh's `MIT` core (`ADR-0001`, `ADR-0006`).
+* **Status (`Disqualified`):** `AGPL-3.0` strong copyleft forbids embedding, modifying, or bundling Renovate inside Sharbh's `Apache-2.0` core (`ADR-0001`, `ADR-0006`).
 * **Zero bundling or linkage:** Excluded from Sharbh's Cargo graph, release archives, and default workflows. Users may run Renovate independently inside their own external CI pipelines, while Sharbh reviews incoming PRs in `srx-vcs` and `Refinery` (`ADR-0003`, `ADR-0005`, `ADR-0007`, `ADR-0008`).
 * **Permissive local-first path:** Runs native Rust `Cargo` license, advisory, and lockfile checks locally (`cargo deny`, `cargo audit` patterns) and tracks `MIT`-licensed `dependabot-core` strictly as optional external `Interop` (`ADR-0002`, `ADR-0004`, `FF-SUP-001`).
 

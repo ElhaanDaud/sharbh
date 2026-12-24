@@ -39,7 +39,7 @@
 * **All-in-one JS/TS single binary:** Combines Node-compatible runtime, bundler, package manager (`bun.lock`), test runner, and linter into one executable.
 * **Rust core + JavaScriptCore engine:** Pairs Rust workspace crates (`src/bundler`, `src/resolver`, `src/http`, `src/parsers`) with patched `oven-sh/webkit` JavaScriptCore over C++ bindings.
 * **Fast startup and low memory focus:** Targets lower cold-start latency and RSS than Node.js V8 stacks for CLI scripts and tooling.
-* **Strict `LGPL` isolation in Sharbh:** Sharbh must **never** copy code from Bun's binary bundle or statically link Bun/JavaScriptCore/tinycc crates into Sharbh's `MIT` core (`AGENTS.md` Section 1).
+* **Strict `LGPL` isolation in Sharbh:** Sharbh must **never** copy code from Bun's binary bundle or statically link Bun/JavaScriptCore/tinycc crates into Sharbh's `Apache-2.0` core (`AGENTS.md` Section 1).
 * **Out-of-process project toolchain:** User JavaScript/TypeScript repositories invoking `bun` run strictly as external subprocesses inside `srx-sandbox`.
 * **Why Sharbh uses it as Interop:** Sharbh executes its own plugins on `WASI 0.3` and invokes `bun` (`bun-v1.5.0`) only as an optional external CLI inside `srx-sandbox` for user JS/TS builds and tests.
 

@@ -27,7 +27,7 @@
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Strict `AGPL-3.0` exclusion:** Zero Loki source, LogQL grammar code, schemas, or client crates may enter Sharbh's `MIT` core (`AGENTS.md` Section 1).
+* **Strict `AGPL-3.0` exclusion:** Zero Loki source, LogQL grammar code, schemas, or client crates may enter Sharbh's `Apache-2.0` core (`AGENTS.md` Section 1).
 * **Multi-cloud storage SDK footprint (`go.mod`):** Pulls Google Cloud Storage (`v1.71.1`), Azure Blob (`v1.8.2`), IBM COS (`v1.15.2`), and `sprig/v3` (`v3.3.0`) under `go 1.27.5`.
 * **Timestamp bounds fix (`v3.7.11`):** `loghttp` rejects log timestamps before 1970 or above the `int64` nanosecond limit (`#26760`).
 * **Open wire format boundary:** External user-owned Loki instances accept standard OTLP logs over HTTP/gRPC without Sharbh linking Loki code.
@@ -36,7 +36,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Why Sharbh disqualifies Loki:** Strong network copyleft **`AGPL-3.0`** prohibits copying source code, schemas, templates, or runtime linkage inside Sharbh's `MIT` core (`AGENTS.md`).
+* **Why Sharbh disqualifies Loki:** Strong network copyleft **`AGPL-3.0`** prohibits copying source code, schemas, templates, or runtime linkage inside Sharbh's `Apache-2.0` core (`AGENTS.md`).
 * **Label-indexed log chunks:** Indexes only stream metadata labels rather than full log text, keeping object-store costs low at cluster scale (`go 1.27.5`).
 * **Object-store persistence:** Stores compressed log chunks in `S3`, `GCS`, `Azure Blob`, or `IBM COS` instead of heavy inverted-index clusters.
 * **Single-binary and microservices modes:** Runs as one process for small clusters or separates `ingester`, `distributor`, `querier`, `scheduler`, and `compactor` roles.

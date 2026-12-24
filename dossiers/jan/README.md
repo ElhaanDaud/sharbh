@@ -205,7 +205,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **First-party pure-Rust `srx-llm` (`Supersede`):** Implements `models.dev` catalog lookup, checksummed resumable GGUF downloads, hardware-fit checks, and `llama.cpp` / `mistral.rs` lifecycle natively inside Sharbh's `MIT` core—zero Tauri webview or React shell ([ADR-0011](../../adr/0011-inference.md)).
+* **First-party pure-Rust `srx-llm` (`Supersede`):** Implements `models.dev` catalog lookup, checksummed resumable GGUF downloads, hardware-fit checks, and `llama.cpp` / `mistral.rs` lifecycle natively inside Sharbh's `Apache-2.0` core—zero Tauri webview or React shell ([ADR-0011](../../adr/0011-inference.md)).
 * **Unified Resource Lease Broker:** Coordinates GGUF VRAM allocation jointly with voice, embedding, and build workers using TTL eviction matrices plus `llguidance` tool grammars.
 * **Pinned offline-safe updates:** Never auto-downloads unverified engine binaries silently; enforces pinned SHA-256 hashes and air-gapped local mirrors, with lease audit logs in `srx-audit.db` ([ADR-0006](../../adr/0006-transport.md)).
 

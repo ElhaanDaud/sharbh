@@ -101,7 +101,7 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **`ELv2` restriction:** Bans commercial managed hosting and blocks vendoring, forking, or bundling inside Sharbh's `MIT` core.
+* **`ELv2` restriction:** Bans commercial managed hosting and blocks vendoring, forking, or bundling inside Sharbh's `Apache-2.0` core.
 * **`Python` runtime weight:** Needs `Python`/`Docker` to run `FastAPI`, `GraphQL`, and `React`.
 * **Schema drift:** `OpenInference` differs from `OTel` `gen_ai.*`, needing explicit adapter mapping.
 * **`SQLite` contention:** Heavy multi-agent trace bursts require `PostgreSQL` over local `SQLite`.

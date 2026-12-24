@@ -191,7 +191,7 @@ flowchart LR
 
 * **Optional `MCP` bridge compatibility:** Position `WrenAI` as an optional out-of-process `Interop` connector (`FF-DB-001`) for warehouse `MDL` repositories. Route all calls through `AgentPolicyGate` and read-only `Cedar` rules.
 * **Zero-lock-in local analytics path:** Land teams on zero-Python `duckdb` execution inside `srx-index` (`ADR-0001`, `ADR-0002`, `ADR-0003`). Solo queries run locally without `FastAPI`, `Hamilton`, `LanceDB`, or `wren-ui`.
-* **License-clean boundary messaging:** Keep `WrenAI` external and quarantine `LICENSE-AGPL-3.0` paths with CI gates (`ADR-0006`, `ADR-0008`). Sharbh's `MIT` core stays lightweight and copyleft-free.
+* **License-clean boundary messaging:** Keep `WrenAI` external and quarantine `LICENSE-AGPL-3.0` paths with CI gates (`ADR-0006`, `ADR-0008`). Sharbh's `Apache-2.0` core stays lightweight and copyleft-free.
 
 ---
 

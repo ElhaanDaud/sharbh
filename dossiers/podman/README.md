@@ -169,7 +169,7 @@ flowchart LR
 
 * **Bridge compatibility:** Expose an operator's existing rootless `podman` runtime as an optional out-of-process `SandboxProvider` for `Containerfile` integration tests (`ADR-0008`).
 * **Zero-lock-in path:** Default everyday coding tasks to sub-millisecond pure-Rust `srx-sandbox` confinement (`Landlock`, `Seatbelt`, `AppContainer`) and `Tier1MicroVm` providers without Go or VM overhead.
-* **Boundary messaging:** Enforce fail-closed flag guards in `srx-policy` against `--privileged` and host-root mounts while keeping `podman` external to Sharbh's `MIT` core.
+* **Boundary messaging:** Enforce fail-closed flag guards in `srx-policy` against `--privileged` and host-root mounts while keeping `podman` external to Sharbh's `Apache-2.0` core.
 
 ---
 

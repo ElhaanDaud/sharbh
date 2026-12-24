@@ -195,7 +195,7 @@ flowchart LR
 
 * **Optional bridge compatibility positioning:** Support colocated `jj` repositories as an optional `Interop` target beside `srx-vcs` (`ADR-0002`, `FF-001` through `FF-008`). Developers keep existing `~/.config/jj/config.toml` and revset habits intact.
 * **Zero-lock-in land-and-expand path:** Layer Sharbh `APFS clonefile` / `FICLONE` CoW worktrees, single-active-lease claiming, `Refinery` merge queues, and blind `srx-oracle` gates atop `ChangeId` and `op-log` semantics.
-* **Boundary messaging:** Keep `jj-lib` optional behind a narrow `srx-vcs` trait wall so pre-1.0 upstream API churn cannot destabilize Sharbh's `MIT` core. Enforce automatic snapshot byte caps by default.
+* **Boundary messaging:** Keep `jj-lib` optional behind a narrow `srx-vcs` trait wall so pre-1.0 upstream API churn cannot destabilize Sharbh's `Apache-2.0` core. Enforce automatic snapshot byte caps by default.
 
 ---
 

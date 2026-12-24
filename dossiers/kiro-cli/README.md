@@ -47,7 +47,7 @@
 * **`AWS` identity stack:** Authenticates through `Builder ID`, `IAM Identity Center`, or social/GitHub sign-in flows.
 * **`AWS` `MCP` servers:** Pre-wires cloud documentation and resource lookup over `MCP` for infrastructure teams.
 * **Legacy plugin `EOS` (`2027-04-30`):** Phases out older `Amazon Q` IDE plugins in favor of `Kiro` surfaces.
-* **Proprietary runtime boundary:** Blocks source auditing, crate reuse, or redistribution inside Sharbh's `MIT` core.
+* **Proprietary runtime boundary:** Blocks source auditing, crate reuse, or redistribution inside Sharbh's `Apache-2.0` core.
 
 ```mermaid
 flowchart LR
@@ -100,7 +100,7 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Closed-source AWS runtime:** Proprietary licensing blocks source audit, crate reuse, or redistribution inside Sharbh's `MIT` core.
+* **Closed-source AWS runtime:** Proprietary licensing blocks source audit, crate reuse, or redistribution inside Sharbh's `Apache-2.0` core.
 * **Cloud vendor lock-in:** Auth, model routing, and default `MCP` tools assume AWS accounts and billing.
 * **Migration churn:** Rebranding from Amazon Q Developer CLI plus April 30, 2027 plugin EOS forces enterprise re-validation.
 * **Repository config trust:** Untrusted `.kiro/` hooks or `MCP` definitions execute local commands unless gated fail-closed.

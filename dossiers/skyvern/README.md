@@ -2,7 +2,7 @@
 
 * **Category:** Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
 * **Source / Distribution:** [Skyvern-AI/skyvern](https://github.com/Skyvern-AI/skyvern) | [Skyvern Official Site](https://www.skyvern.com)
-* **Access & License:** Open-source, **`AGPL-3.0`** (strong network copyleft — incompatible with Sharbh's `MIT` core and Cargo allowlist)
+* **Access & License:** Open-source, **`AGPL-3.0`** (strong network copyleft — incompatible with Sharbh's `Apache-2.0` core and Cargo allowlist)
 * **Language / Stack:** **Python** + Playwright + vision LLMs + PostgreSQL/database backend
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Skyvern** (`Skyvern-AI/skyvern`)

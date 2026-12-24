@@ -196,7 +196,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Incremental pure-Rust `srx-index` (`Supersede`):** Maintains live `tree-sitter` ASTs, `SCIP` symbol graphs, and SQLite FTS5 indexes inside Sharbh's `MIT` core—fetching only changed or relevant skeletons instead of whole-repo dumps.
+* **Incremental pure-Rust `srx-index` (`Supersede`):** Maintains live `tree-sitter` ASTs, `SCIP` symbol graphs, and SQLite FTS5 indexes inside Sharbh's `Apache-2.0` core—fetching only changed or relevant skeletons instead of whole-repo dumps.
 * **Exact `models.dev`-backed budgets:** Computes token budgets directly inside `srx-agent` against the active model's real window and cost tiers.
 * **Native export + CAS + zero-secret host proxy:** Ships an optional pure-Rust bundle exporter backed by `CAS` spans and strict host-side credential isolation rather than post-hoc regex scans alone.
 

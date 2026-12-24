@@ -100,7 +100,7 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **`MPL-2.0` copyleft wall:** Blocks vendoring, copying, or linking `Penpot MCP` source inside Sharbh's `MIT` core.
+* **`MPL-2.0` copyleft wall:** Blocks vendoring, copying, or linking `Penpot MCP` source inside Sharbh's `Apache-2.0` core.
 * **Open browser session need:** Headless CI cannot run plugin-backed ops without a live connected browser tab.
 * **Arbitrary JS plugin risk:** LLM-authored JS run inside the Plugin `API` expands blast radius without user approval.
 * **Archived repo drift:** Pinning `penpot/penpot-mcp` misses fixes shipped inside `penpot/penpot`.

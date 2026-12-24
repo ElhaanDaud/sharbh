@@ -188,7 +188,7 @@ flowchart LR
 
 * **Optional `macOS` `MCP` bridge:** Connect `xcrun mcpbridge` as an opt-in `macOS` `Interop` adapter (`FF-MOB-002`). Route calls behind `Cedar`, `AgentPolicyGate`, and `VerificationEnvelope` normalization (`ADR-0004`, `ADR-0007`).
 * **Zero-lock-in cross-OS workflow:** Run core builds, `cargo-nextest`, and agent loops through `srx-verify` and `srxd` across `Linux`, `Windows`, and `macOS` (`ADR-0002`, `ADR-0003`). Non-Apple workflows carry zero Apple SDK dependencies.
-* **Explicit boundary messaging:** Keep proprietary `Swift`/`Objective-C` `XPC` internals outside Sharbh's `MIT` core (`ADR-0001`, `ADR-0006`). Non-Apple contributors pay zero platform tax while Apple targets remain optional.
+* **Explicit boundary messaging:** Keep proprietary `Swift`/`Objective-C` `XPC` internals outside Sharbh's `Apache-2.0` core (`ADR-0001`, `ADR-0006`). Non-Apple contributors pay zero platform tax while Apple targets remain optional.
 
 ---
 

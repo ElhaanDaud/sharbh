@@ -68,7 +68,7 @@ flowchart LR
 
 ## Release Notes and Feature Evolution
 
-* **License transition (`AGPL-3.0` to `GPL-3.0-or-later`):** Moved to `GPL-3.0-or-later`; GitHub API reports `NOASSERTION`, blocking code reuse in Sharbh's `MIT` core.
+* **License transition (`AGPL-3.0` to `GPL-3.0-or-later`):** Moved to `GPL-3.0-or-later`; GitHub API reports `NOASSERTION`, blocking code reuse in Sharbh's `Apache-2.0` core.
 * **`v0.65.2.2` (`pushed 2026-12-20`, `29,252` stars):** Pairs `Swift`/`AppKit` + `libghostty` with `cmux ssh` remote workspaces, `cmux claude-teams` teammate splits, session restore hooks (`Codex`, `Claude Code`, `OpenCode`), and the companion iOS mirror app.
 
 ---

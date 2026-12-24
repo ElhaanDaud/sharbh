@@ -2,7 +2,7 @@
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 * **Source / Distribution:** [containers/bubblewrap](https://github.com/containers/bubblewrap)
-* **Access & License:** Open-source, **`LGPL-2.1+`** (strict out-of-process CLI invocation only; zero linking or vendoring into Sharbh's `MIT` core)
+* **Access & License:** Open-source, **`LGPL-2.1+`** (strict out-of-process CLI invocation only; zero linking or vendoring into Sharbh's `Apache-2.0` core)
 * **Language / Stack:** C CLI utility (`bwrap`) constructing Linux `mount`, `user`, `PID`, `net` (`--unshare-net`), `IPC`, and `UTS` namespaces without root daemons
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Bubblewrap (`bwrap`)**
@@ -102,7 +102,7 @@ flowchart LR
 ## Security Posture, CVEs, and User Pain Points
 
 * **Ubuntu `24.04+` `AppArmor` breakage:** Fails with `uid map: Permission denied` or `RTM_NEWADDR: Operation not permitted` under `apparmor_restrict_unprivileged_userns=1`.
-* **`LGPL-2.1+` licensing boundary:** Static linking or source embedding breaks Sharbh's `MIT` core; must stay an external CLI executable.
+* **`LGPL-2.1+` licensing boundary:** Static linking or source embedding breaks Sharbh's `Apache-2.0` core; must stay an external CLI executable.
 * **Linux-only and shared kernel:** Zero macOS parity; shares the host kernel (weaker than hardware-isolated `KVM` microVMs).
 * **No built-in egress proxy:** `--unshare-net` drops all traffic; selective API calls still need a host proxy.
 * **Silent-fallback hazard:** Naive wrappers that ignore `bwrap` exit codes run untrusted commands unconfined on the host.

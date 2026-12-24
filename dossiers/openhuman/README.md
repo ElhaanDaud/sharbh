@@ -45,7 +45,7 @@ OpenHuman (`tinyhumansai/openhuman`) is a widely starred (`43,249` stars) `GPL-3
 * **`100+` Composio connectors:** Reaches third-party SaaS apps through Composio-hosted connector integrations.
 * **`Medulla` orchestrator:** Routes tasks across tools, memory lookups, and agent steps inside the desktop harness.
 * **Tauri + React 19 UI:** Renders the personal desktop assistant on top of the Rust library via WebView IPC.
-* **`GPL-3.0` copyleft boundary:** Blocks any reuse of source code, prompts, or schemas inside Sharbh `MIT` core crates.
+* **`GPL-3.0` copyleft boundary:** Blocks any reuse of source code, prompts, or schemas inside Sharbh `Apache-2.0` core crates.
 * **Personal-agent scope gap:** Focuses on general personal tasks rather than hardened multi-worktree software engineering and blind proof gates.
 * **Missing sandbox and diff kernel:** Lacks `Cedar` default-deny policies, disposable OS/microVM sandboxes, `ChangeId` diffs, and `srx-oracle` holdout tests.
 

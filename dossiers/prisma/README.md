@@ -123,7 +123,7 @@ flowchart LR
 * **SO:** Invoke pinned `Apache-2.0` `prisma` CLI commands out-of-process behind `AgentPolicyGate` for `TS` repos (`FF-DB-001`).
 * **WO:** Replace archived `prisma/mcp` and proprietary `mcp.prisma.io` with first-party Rust `AST` + `READ ONLY` guards (`ADR-0001`, `ADR-0002`).
 * **ST:** Pair migrations with `DbBranchProvider` (`Dolt`/`DoltgreSQL`) and block destructive resets via `Cedar` (`ADR-0004`, `ADR-0005`, `ADR-0007`).
-* **WT:** Never bundle `Node.js`, `prisma/mcp`, or `mcp.prisma.io` inside Sharbh's `MIT` core (`ADR-0006`, `ADR-0008`).
+* **WT:** Never bundle `Node.js`, `prisma/mcp`, or `mcp.prisma.io` inside Sharbh's `Apache-2.0` core (`ADR-0006`, `ADR-0008`).
 
 ---
 
@@ -190,7 +190,7 @@ flowchart LR
 
 * **Bridge compatibility:** Run pinned `Apache-2.0` `prisma` CLI commands (`validate`, `migrate deploy`) strictly out-of-process behind `AgentPolicyGate` for existing TypeScript repos (`ADR-0001`, `ADR-0004`, `FF-DB-001`).
 * **Zero-lock-in path:** Pair `Prisma` migrations with `DbBranchProvider` (`Dolt`/`DoltgreSQL`), native Rust `AST` + `READ ONLY` SQL guards, and `Cedar` blocks on `migrate reset` (`ADR-0002`, `ADR-0005`, `ADR-0007`).
-* **Boundary messaging:** Exclude archived `prisma/mcp` and proprietary `mcp.prisma.io` OAuth by default so local `AirgapLocal` workflows keep zero `Node.js` or cloud lock-in inside Sharbh's `MIT` core.
+* **Boundary messaging:** Exclude archived `prisma/mcp` and proprietary `mcp.prisma.io` OAuth by default so local `AirgapLocal` workflows keep zero `Node.js` or cloud lock-in inside Sharbh's `Apache-2.0` core.
 
 ---
 

@@ -25,7 +25,7 @@
 * **OpenAI-compatible fallback:** Covers local `Ollama`, `vLLM`, `OMLX`, and custom OpenAI-wire endpoints cleanly without requiring `async-openai`.
 * **Zero opinionated agent loop:** Scopes strictly to HTTP wire transport—no forced vector store, workflow graph, or prompt framework.
 * **Zero-panic production posture:** Emphasizes typed error returns across parsing and transport paths instead of panicking on unexpected upstream fields.
-* **Permissive leaf-crate fit:** Dual `MIT OR Apache-2.0` licensing aligns cleanly with Sharbh's `MIT` core and Cargo license allowlist.
+* **Permissive leaf-crate fit:** Dual `MIT OR Apache-2.0` licensing aligns cleanly with Sharbh's `Apache-2.0` core and Cargo license allowlist.
 
 ---
 

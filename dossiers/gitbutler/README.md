@@ -28,7 +28,7 @@
 
 * **MCP server (`but mcp serve`):** Exposes virtual branch inspection, commit generation, and stack state to external coding agents.
 * **Agent hook integration:** Integrates with external coding CLIs to assign agent edits onto dedicated virtual branch lanes automatically.
-* **License note (`FSL-1.1-MIT`):** GitHub `/license` returns `NOASSERTION` because `FSL-1.1-MIT` carries a 2-year non-compete delay before reverting to `MIT` — excluding code copying into Sharbh's `MIT` core.
+* **License note (`FSL-1.1-MIT`):** GitHub `/license` returns `NOASSERTION` because `FSL-1.1-MIT` carries a 2-year non-compete delay before reverting to `MIT` — excluding code copying into Sharbh's `Apache-2.0` core.
 
 ---
 
@@ -43,7 +43,7 @@
 * **Agent hook lane assignment:** Connects external coding CLIs via lifecycle hooks so autonomous edits commit onto dedicated virtual branch lanes away from manual edits.
 * **Integrated commit signing:** Wraps GPG and SSH signing settings so virtual branch commits and tags maintain verified cryptographic provenance.
 * **Multi-forge PR stacking:** Synchronizes stacked PR bases and CI statuses across GitHub, GitLab, and Bitbucket, including self-hosted forge certificates.
-* **Source-available license boundary (`FSL-1.1-MIT`):** Applies a two-year non-compete delay before each commit reverts to `MIT`, keeping GitButler code outside Sharbh's `MIT` core.
+* **Source-available license boundary (`FSL-1.1-MIT`):** Applies a two-year non-compete delay before each commit reverts to `MIT`, keeping GitButler code outside Sharbh's `Apache-2.0` core.
 
 ```mermaid
 flowchart LR
@@ -104,7 +104,7 @@ flowchart LR
 
 ## Architectural Trade-offs and Limitations
 
-* **Non-permissive license (`FSL-1.1-MIT`):** Zero crates or source code can enter Sharbh's `MIT` core.
+* **Non-permissive license (`FSL-1.1-MIT`):** Zero crates or source code can enter Sharbh's `Apache-2.0` core.
 * **Shared working directory vs. parallel agent builds:** Virtual branches multiplex edits inside *one* directory, which causes compiler/build-cache and test collisions when multiple autonomous agents run builds simultaneously.
 * **WebView attack surface:** Rendering untrusted PR content inside Tauri WebView introduces browser-class XSS/navigation risks (`CVE-2026-45261`).
 * **No embedded code editor, sandbox, or oracle:** Delegates editing, OS confinement, and blind verification to external tools.

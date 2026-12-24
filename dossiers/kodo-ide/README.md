@@ -91,13 +91,13 @@ flowchart LR
 
 * **Measured runtime benchmarks:** Upstream publishes no idle-RSS, cold-start latency, or large-repo indexing benchmarks against pure-Rust editors (`Unmeasured` `.NET` desktop overhead).
 * **API telemetry note:** Star count and latest tag are omitted pending direct `Kodo-IDE/Kodo` GitHub API sync (previous `140` stars / `0.5.1` values belonged to `ikamensh/kodo` and were removed).
-* **License class:** Confirmed `GNU GPL-3.0` copyleft (`0` permissive crates linkable into Sharbh's `MIT` core).
+* **License class:** Confirmed `GNU GPL-3.0` copyleft (`0` permissive crates linkable into Sharbh's `Apache-2.0` core).
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **`GPL-3.0` copyleft incompatibility:** Blocks linking, bundling, or copying code into Sharbh's `MIT` core (`AGENTS.md` Section 1).
+* **`GPL-3.0` copyleft incompatibility:** Blocks linking, bundling, or copying code into Sharbh's `Apache-2.0` core (`AGENTS.md` Section 1).
 * **Incompatible `.NET` runtime stack (pain point):** Introduces `CLR` runtime dependencies misaligned with Sharbh's pure-Rust macOS/Linux target and `<50 MB` idle daemon budget.
 * **Frequent catalog name collisions (pain point):** Easily confused with `ikamensh/kodo` and `OpenKodo/openkodo` during automated scraping and dependency audits.
 * **Missing agentic safety stack:** Lacks `srx-oracle` blind verification, `Cedar` policy authorization, and OS-level `Landlock`/microVM sandboxing.

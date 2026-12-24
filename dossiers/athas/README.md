@@ -2,7 +2,7 @@
 
 * **Category:** Section 3. Code Editors & Full IDEs
 * **Source / Distribution:** [athasdev/athas](https://github.com/athasdev/athas)
-* **Access & License:** Open-source copyleft, **AGPL-3.0** (clean-room study only; incompatible with Sharbh `MIT` core)
+* **Access & License:** Open-source copyleft, **AGPL-3.0** (clean-room study only; incompatible with Sharbh `Apache-2.0` core)
 * **Language / Stack:** **Rust**, Zed **`gpui`** (rewritten from Tauri and React), **`ACP`**, **`LSP`**, Docker / SSH / cloud sandboxes
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`athas`** (`athasdev/athas`)
@@ -43,7 +43,7 @@ Athas (`athasdev/athas`) is an `AGPL-3.0` Rust and `gpui` agentic code editor (`
 * **Built-in Athas Agent:** Ships an integrated coding assistant alongside external `ACP` provider adapters.
 * **Multi-target execution:** Runs builds and tests locally, in Docker containers, over SSH, or in `E2B`, `Daytona`, and `Boat`.
 * **Core IDE ergonomics:** Includes Vim keybindings, `LSP` diagnostics, Git panels, worktree isolation, Markdown preview, terminal, and command palette.
-* **Copyleft license barrier:** `AGPL-3.0` blocks code reuse, linking, or direct embedding inside Sharbh `MIT` core crates.
+* **Copyleft license barrier:** `AGPL-3.0` blocks code reuse, linking, or direct embedding inside Sharbh `Apache-2.0` core crates.
 * **Desktop-only reach:** Omits SSH TUI, Web (`wasm32`), Mobile, Tablet, and TV client surfaces.
 * **Window-bound terminals:** Integrated terminals attach to editor windows instead of a crash-isolated multiplexer daemon.
 * **External sandbox friction:** Relies on Docker or cloud sandboxes instead of default host `Seatbelt`, `Landlock`, or `WASI 0.3` confinement.

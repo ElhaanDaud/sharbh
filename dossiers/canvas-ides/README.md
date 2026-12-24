@@ -107,7 +107,7 @@ flowchart LR
 ## Security Posture, CVEs, and User Pain Points
 
 * **Webview IPC attack surface:** Hybrid JS/Rust shells require strict capability scoping to block untrusted content inside preview panes from calling native FS/shell commands.
-* **Unverified SPDX metadata:** `NOASSERTION` or omitted licenses forbid copying source code, templates, or UI assets into Sharbh's `MIT` core.
+* **Unverified SPDX metadata:** `NOASSERTION` or omitted licenses forbid copying source code, templates, or UI assets into Sharbh's `Apache-2.0` core.
 * **No sandboxed worktree isolation:** Spatial arrangement groups multiple agents visually without guaranteeing OS-level `Landlock`/Seatbelt confinement or `Cedar` authorization.
 * **Lost SSH/TUI continuity:** Canvas-only layouts drop remote terminal parity for headless developers.
 

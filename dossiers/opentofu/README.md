@@ -88,7 +88,7 @@ flowchart LR
 
 * **High advisory cadence:** Frequent severe advisories (`GHSA-3mc8-9hxh-qf8w`, `GHSA-6v8p-grxf-g7q5`, `CVE-2026-88922`, `CVE-2026-19585`, `CVE-2026-97053`) require keeping external `tofu` binaries patched immediately.
 * **Provider plugin execution:** `plugin/` and `plugin6/` execute third-party Go provider binaries with full access to cloud credentials unless sandboxed.
-* **`MPL-2.0` boundary:** Source code is excluded from Sharbh's `MIT` core; only out-of-process CLI invocation is allowed.
+* **`MPL-2.0` boundary:** Source code is excluded from Sharbh's `Apache-2.0` core; only out-of-process CLI invocation is allowed.
 * **User pain points:** `384` open issues; state-file secret handling requires explicit `internal/encryption/` setup; provider drift across clouds.
 
 ---
@@ -184,7 +184,7 @@ flowchart LR
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Linking `MPL-2.0` copyleft code into Sharbh's `MIT` core workspace.
+* Linking `MPL-2.0` copyleft code into Sharbh's `Apache-2.0` core workspace.
 * Allowing autonomous agents to run unapproved `apply` or `destroy` mutations against cloud accounts.
 * Storing unencrypted IaC state snapshots inside repository working trees.
 

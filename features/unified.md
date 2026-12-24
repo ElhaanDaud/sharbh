@@ -2164,7 +2164,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-FD-001` | `pain-point` | [fd](../dossiers/fd/README.md) | Spawning external fd binaries across shells for routine workspace discovery. | `dossier` | `cargo xtask track approve PAIN-FD-001` |
 | `PAIN-FD-002` | `pain-point` | [fd](../dossiers/fd/README.md) | Exposing raw --exec command hooks on untrusted repository filenames. | `dossier` | `cargo xtask track approve PAIN-FD-002` |
 | `PAIN-FD-003` | `pain-point` | [fd](../dossiers/fd/README.md) | Allowing TTY-only sanitization to miss GUI or Web rendering paths. | `dossier` | `cargo xtask track approve PAIN-FD-003` |
-| `PAIN-FLETCH-009` | `pain-point` | [fletch](../dossiers/fletch/README.md) | AGPL-3.0 copyleft licensing incompatible with Sharbh MIT core crates. | `dossier` | `cargo xtask track approve PAIN-FLETCH-009` |
+| `PAIN-FLETCH-009` | `pain-point` | [fletch](../dossiers/fletch/README.md) | AGPL-3.0 copyleft licensing incompatible with Sharbh Apache-2.0 core crates. | `dossier` | `cargo xtask track approve PAIN-FLETCH-009` |
 | `PAIN-FLETCH-010` | `pain-point` | [fletch](../dossiers/fletch/README.md) | macOS-only desktop exclusivity omitting Linux, Windows, TUI, Web, Mobile, Tablet, and TV. | `dossier` | `cargo xtask track approve PAIN-FLETCH-010` |
 | `PAIN-FLETCH-011` | `pain-point` | [fletch](../dossiers/fletch/README.md) | Clean-room boundary | `dossier` | `cargo xtask track approve PAIN-FLETCH-011` |
 | `PAIN-FOREMERGE-009` | `pain-point` | [foremerge](../dossiers/foremerge/README.md) | Single-machine .git/common-dir SQLite files unable to coordinate remote or P2P teams. | `dossier` | `cargo xtask track approve PAIN-FOREMERGE-009` |
@@ -6217,7 +6217,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-OPA-013` | `pain-point` | [opa](../dossiers/opa/README.md) | No mandatory Go policy sidecar for solo offline coding. | `dossier` | `cargo xtask track approve PAIN-OPA-013` |
 | `PAIN-OPA-014` | `pain-point` | [opa](../dossiers/opa/README.md) | No fail-open fallback when an enterprise OPA overlay is unreachable or stale. | `dossier` | `cargo xtask track approve PAIN-OPA-014` |
 | `PAIN-OPA-015` | `pain-point` | [opa](../dossiers/opa/README.md) | No ambiguous override precedence between local Cedar and external Rego engines. | `dossier` | `cargo xtask track approve PAIN-OPA-015` |
-| `PAIN-OPENBAO-001` | `pain-point` | [openbao](../dossiers/openbao/README.md) | Linking MPL-2.0 server source code into Sharbh's MIT core workspace. | `dossier` | `cargo xtask track approve PAIN-OPENBAO-001` |
+| `PAIN-OPENBAO-001` | `pain-point` | [openbao](../dossiers/openbao/README.md) | Linking MPL-2.0 server source code into Sharbh's Apache-2.0 core workspace. | `dossier` | `cargo xtask track approve PAIN-OPENBAO-001` |
 | `PAIN-OPENBAO-002` | `pain-point` | [openbao](../dossiers/openbao/README.md) | Passing long-lived root tokens into coding-agent subprocess environments. | `dossier` | `cargo xtask track approve PAIN-OPENBAO-002` |
 | `PAIN-OPENBAO-003` | `pain-point` | [openbao](../dossiers/openbao/README.md) | Running unpatched < v2.7.4 auth mounts with policy/cache bypass exposures. | `dossier` | `cargo xtask track approve PAIN-OPENBAO-003` |
 | `PAIN-OPENCLAW-007` | `pain-point` | [openclaw](../dossiers/openclaw/README.md) | Expanded prompt-injection and network attack surface | `dossier` | `cargo xtask track approve PAIN-OPENCLAW-007` |
@@ -6226,7 +6226,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-OPENCOMPASS-002` | `pain-point` | [opencompass](../dossiers/opencompass/README.md) | Running unvetted third-party benchmark datasets without container or OS sandboxing. | `dossier` | `cargo xtask track approve PAIN-OPENCOMPASS-002` |
 | `PAIN-OPENCOMPASS-003` | `pain-point` | [opencompass](../dossiers/opencompass/README.md) | Sending proprietary code snippets to external LLM judges silently. | `dossier` | `cargo xtask track approve PAIN-OPENCOMPASS-003` |
 | `PAIN-OPENGREP-009` | `pain-point` | [opengrep](../dossiers/opengrep/README.md) | Never place external subprocess startup on the <200 ms VerifyLane 0 edit path. | `dossier` | `cargo xtask track approve PAIN-OPENGREP-009` |
-| `PAIN-OPENTOFU-001` | `pain-point` | [opentofu](../dossiers/opentofu/README.md) | Linking MPL-2.0 copyleft code into Sharbh's MIT core workspace. | `dossier` | `cargo xtask track approve PAIN-OPENTOFU-001` |
+| `PAIN-OPENTOFU-001` | `pain-point` | [opentofu](../dossiers/opentofu/README.md) | Linking MPL-2.0 copyleft code into Sharbh's Apache-2.0 core workspace. | `dossier` | `cargo xtask track approve PAIN-OPENTOFU-001` |
 | `PAIN-OPENTOFU-002` | `pain-point` | [opentofu](../dossiers/opentofu/README.md) | Allowing autonomous agents to run unapproved apply or destroy mutations against cloud a... | `dossier` | `cargo xtask track approve PAIN-OPENTOFU-002` |
 | `PAIN-OPENTOFU-003` | `pain-point` | [opentofu](../dossiers/opentofu/README.md) | Storing unencrypted IaC state snapshots inside repository working trees. | `dossier` | `cargo xtask track approve PAIN-OPENTOFU-003` |
 | `PAIN-OSWORLD-001` | `pain-point` | [osworld](../dossiers/osworld/README.md) | Heavy full-OS benchmark vs ADE runtime | `dossier` | `cargo xtask track approve PAIN-OSWORLD-001` |
@@ -7508,7 +7508,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-FIRECRAWL-001` | `pain-point` | [firecrawl](../dossiers/firecrawl/README.md) | AGPL-3.0 barrier vs clean-room MIT | `dossier` | `cargo xtask track approve PAIN-FIRECRAWL-001` |
 | `PAIN-FIRECRAWL-002` | `pain-point` | [firecrawl](../dossiers/firecrawl/README.md) | Node/TypeScript/Docker vs pure Rust | `dossier` | `cargo xtask track approve PAIN-FIRECRAWL-002` |
 | `PAIN-FIRECRAWL-003` | `pain-point` | [firecrawl](../dossiers/firecrawl/README.md) | Cloud data lock-in | `dossier` | `cargo xtask track approve PAIN-FIRECRAWL-003` |
-| `PAIN-FIRECRAWL-004` | `pain-point` | [firecrawl](../dossiers/firecrawl/README.md) | Excluded AGPL-3.0 copyleft license incompatible with Sharbh's MIT core. | `dossier` | `cargo xtask track approve PAIN-FIRECRAWL-004` |
+| `PAIN-FIRECRAWL-004` | `pain-point` | [firecrawl](../dossiers/firecrawl/README.md) | Excluded AGPL-3.0 copyleft license incompatible with Sharbh's Apache-2.0 core. | `dossier` | `cargo xtask track approve PAIN-FIRECRAWL-004` |
 | `PAIN-FIRECRAWL-005` | `pain-point` | [firecrawl](../dossiers/firecrawl/README.md) | Heavy multi-service self-hosting stack (apps/api + Docker Compose). | `dossier` | `cargo xtask track approve PAIN-FIRECRAWL-005` |
 | `PAIN-FIRECRAWL-006` | `pain-point` | [firecrawl](../dossiers/firecrawl/README.md) | Cloud-only Alexandria lock-in and un-framed scraped web payloads. | `dossier` | `cargo xtask track approve PAIN-FIRECRAWL-006` |
 | `PAIN-FREE-CODE-001` | `pain-point` | [free-code](../dossiers/free-code/README.md) | Complete legal and safety disqualification | `dossier` | `cargo xtask track approve PAIN-FREE-CODE-001` |
@@ -8312,7 +8312,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-HARPER-CORE-007` | [harper-core](../dossiers/harper-core/README.md) | Permissive Apache-2.0 license fits Sharbh's MIT OR Apache-2.0 core and Cargo allowlist. | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-HARPER-CORE-008` | [harper-core](../dossiers/harper-core/README.md) | Pure-Rust design matches Sharbh's <200 ms Tier 0 verification target and offline-first ... | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-HARPER-CORE-009` | [harper-core](../dossiers/harper-core/README.md) | Explicit separation of code spans from prose prevents false positives on crate names, C... | `Foundation` | `approved` | `srx-verify` |
-| `FEAT-HARPER-CORE-015` | [harper-core](../dossiers/harper-core/README.md) | Permissive Apache-2.0 license fits Sharbh's MIT core and Cargo allowlist. | `Foundation` | `approved` | `srx-verify` |
+| `FEAT-HARPER-CORE-015` | [harper-core](../dossiers/harper-core/README.md) | Permissive Apache-2.0 license fits Sharbh's Apache-2.0 core and Cargo allowlist. | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-HERDR-001` | [herdr](../dossiers/herdr/README.md) | Persistent background runtime | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-HERDR-002` | [herdr](../dossiers/herdr/README.md) | Agent lifecycle states | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-HERDR-003` | [herdr](../dossiers/herdr/README.md) | Agent-native socket API | `Supersede` | `approved` | `srx-oracle` |
@@ -20240,13 +20240,13 @@ This register lists 6631 pain points across analyzed ADEs, community reports, an
 | `PAIN-CLAUDE-SQUAD-006` | [claude-squad](../dossiers/claude-squad/README.md) | External tmux process dependency and Go wrapper indirection. | `approved` | `srx-oracle` |
 | `PAIN-CLAUDE-SQUAD-007` | [claude-squad](../dossiers/claude-squad/README.md) | Unsandboxed "yolo" auto-accept execution granting full host-user filesystem and credent... | `approved` | `srx-oracle` |
 | `PAIN-CLAUDE-SQUAD-008` | [claude-squad](../dossiers/claude-squad/README.md) | Clean-room boundary | `approved` | `srx-oracle` |
-| `PAIN-CLAUDE-SQUAD-009` | [claude-squad](../dossiers/claude-squad/README.md) | AGPL-3.0 copyleft licensing incompatible with Sharbh's MIT core. | `approved` | `srx-oracle` |
+| `PAIN-CLAUDE-SQUAD-009` | [claude-squad](../dossiers/claude-squad/README.md) | AGPL-3.0 copyleft licensing incompatible with Sharbh's Apache-2.0 core. | `approved` | `srx-oracle` |
 | `PAIN-CLAUDE-SQUAD-010` | [claude-squad](../dossiers/claude-squad/README.md) | AGPL-3.0 strong copyleft | `approved` | `srx-oracle` |
 | `PAIN-CLAUDE-SQUAD-011` | [claude-squad](../dossiers/claude-squad/README.md) | External tmux + git dependency | `approved` | `srx-oracle` |
 | `PAIN-CLAUDE-SQUAD-012` | [claude-squad](../dossiers/claude-squad/README.md) | Unsafe "yolo" auto-accept mode | `approved` | `srx-oracle` |
 | `PAIN-CLAUDE-SQUAD-013` | [claude-squad](../dossiers/claude-squad/README.md) | Manual merge collisions | `approved` | `srx-oracle` |
 | `PAIN-CLAUDE-SQUAD-014` | [claude-squad](../dossiers/claude-squad/README.md) | No semantic agent protocol | `approved` | `srx-oracle` |
-| `PAIN-CLAUDE-SQUAD-015` | [claude-squad](../dossiers/claude-squad/README.md) | No AGPL-3.0 copyleft code, prompts, or verbatim schemas inside Sharbh's MIT core. | `approved` | `srx-oracle` |
+| `PAIN-CLAUDE-SQUAD-015` | [claude-squad](../dossiers/claude-squad/README.md) | No AGPL-3.0 copyleft code, prompts, or verbatim schemas inside Sharbh's Apache-2.0 core. | `approved` | `srx-oracle` |
 | `PAIN-CLAUDE-SQUAD-016` | [claude-squad](../dossiers/claude-squad/README.md) | No external tmux server dependency or Go wrapper indirection. | `approved` | `srx-oracle` |
 | `PAIN-CLAUDE-SQUAD-017` | [claude-squad](../dossiers/claude-squad/README.md) | No unsandboxed -y auto-accept execution holding full host-user permissions. | `approved` | `srx-oracle` |
 | `PAIN-CLAURST-001` | [claurst](../dossiers/claurst/README.md) | Strict GPL-3.0 boundary | `pending-approval` | `srx-sandbox` |
@@ -21347,7 +21347,7 @@ This register lists 6631 pain points across analyzed ADEs, community reports, an
 | `PAIN-FIRECRAWL-001` | [firecrawl](../dossiers/firecrawl/README.md) | AGPL-3.0 barrier vs clean-room MIT | `pending-approval` | `srxd` |
 | `PAIN-FIRECRAWL-002` | [firecrawl](../dossiers/firecrawl/README.md) | Node/TypeScript/Docker vs pure Rust | `pending-approval` | `srxd` |
 | `PAIN-FIRECRAWL-003` | [firecrawl](../dossiers/firecrawl/README.md) | Cloud data lock-in | `pending-approval` | `srxd` |
-| `PAIN-FIRECRAWL-004` | [firecrawl](../dossiers/firecrawl/README.md) | Excluded AGPL-3.0 copyleft license incompatible with Sharbh's MIT core. | `pending-approval` | `srxd` |
+| `PAIN-FIRECRAWL-004` | [firecrawl](../dossiers/firecrawl/README.md) | Excluded AGPL-3.0 copyleft license incompatible with Sharbh's Apache-2.0 core. | `pending-approval` | `srxd` |
 | `PAIN-FIRECRAWL-005` | [firecrawl](../dossiers/firecrawl/README.md) | Heavy multi-service self-hosting stack (apps/api + Docker Compose). | `pending-approval` | `srxd` |
 | `PAIN-FIRECRAWL-006` | [firecrawl](../dossiers/firecrawl/README.md) | Cloud-only Alexandria lock-in and un-framed scraped web payloads. | `pending-approval` | `srxd` |
 | `PAIN-FLEET-SWARMS-001` | [fleet-swarms](../dossiers/fleet-swarms/README.md) | Coordination without containment | `approved` | `srx-oracle` |
@@ -21367,7 +21367,7 @@ This register lists 6631 pain points across analyzed ADEs, community reports, an
 | `PAIN-FLETCH-006` | [fletch](../dossiers/fletch/README.md) | AGPL-3.0 copyleft licensing that prevents permissive reuse inside MIT core crates. | `approved` | `srx-index` |
 | `PAIN-FLETCH-007` | [fletch](../dossiers/fletch/README.md) | macOS-only desktop exclusivity with zero Linux, Windows, TUI, Web, Mobile, Tablet, or T... | `approved` | `srx-index` |
 | `PAIN-FLETCH-008` | [fletch](../dossiers/fletch/README.md) | External throwaway mirror clones and beta-stage instability. | `approved` | `srx-index` |
-| `PAIN-FLETCH-009` | [fletch](../dossiers/fletch/README.md) | AGPL-3.0 copyleft licensing incompatible with Sharbh MIT core crates. | `pending-approval` | `srx-index` |
+| `PAIN-FLETCH-009` | [fletch](../dossiers/fletch/README.md) | AGPL-3.0 copyleft licensing incompatible with Sharbh Apache-2.0 core crates. | `pending-approval` | `srx-index` |
 | `PAIN-FLETCH-010` | [fletch](../dossiers/fletch/README.md) | macOS-only desktop exclusivity omitting Linux, Windows, TUI, Web, Mobile, Tablet, and TV. | `pending-approval` | `srx-index` |
 | `PAIN-FLETCH-011` | [fletch](../dossiers/fletch/README.md) | Clean-room boundary | `pending-approval` | `srx-index` |
 | `PAIN-FLUENT-BIT-001` | [fluent-bit](../dossiers/fluent-bit/README.md) | Linking 80.5 MB of C parser/plugin code into a permissive memory-safe ADE core. | `pending-approval` | `srxd` |
@@ -21512,7 +21512,7 @@ This register lists 6631 pain points across analyzed ADEs, community reports, an
 | `PAIN-GIT-3-0-009` | [git-3-0](../dossiers/git-3-0/README.md) | External GPL-2.0 dependency | `approved` | `srx-sandbox` |
 | `PAIN-GIT-3-0-010` | [git-3-0](../dossiers/git-3-0/README.md) | Dual-format interoperability lag | `approved` | `srx-sandbox` |
 | `PAIN-GIT-3-0-011` | [git-3-0](../dossiers/git-3-0/README.md) | No native edit-to-prompt provenance | `approved` | `srx-sandbox` |
-| `PAIN-GIT-3-0-012` | [git-3-0](../dossiers/git-3-0/README.md) | Never link or bundle GPL-2.0 git source inside Sharbh's MIT core. | `approved` | `srx-sandbox` |
+| `PAIN-GIT-3-0-012` | [git-3-0](../dossiers/git-3-0/README.md) | Never link or bundle GPL-2.0 git source inside Sharbh's Apache-2.0 core. | `approved` | `srx-sandbox` |
 | `PAIN-GIT-3-0-013` | [git-3-0](../dossiers/git-3-0/README.md) | Never hardcode [u8; 20] / 40-char SHA-1 assumptions or scrape .git/refs/ files directly. | `approved` | `srx-sandbox` |
 | `PAIN-GIT-3-0-014` | [git-3-0](../dossiers/git-3-0/README.md) | Never run untrusted repository hooks or core.fsmonitor commands automatically. | `approved` | `srx-sandbox` |
 | `PAIN-GIT-APPRAISE-001` | [git-appraise](../dossiers/git-appraise/README.md) | SHA-1 commit churn | `approved` | `srx-pty` |
@@ -21567,7 +21567,7 @@ This register lists 6631 pain points across analyzed ADEs, community reports, an
 | `PAIN-GITHUB-AGENT-HQ-007` | [github-agent-hq](../dossiers/github-agent-hq/README.md) | Limited local model support | `approved` | `srx-oracle` |
 | `PAIN-GITHUB-AGENT-HQ-008` | [github-agent-hq](../dossiers/github-agent-hq/README.md) | Never tie local multi-agent orchestration to one proprietary Git forge or metered credi... | `approved` | `srx-oracle` |
 | `PAIN-GITHUB-AGENT-HQ-009` | [github-agent-hq](../dossiers/github-agent-hq/README.md) | Never require internet connectivity or cloud Actions minutes for parallel worktree runs. | `approved` | `srx-oracle` |
-| `PAIN-GITHUB-AGENT-HQ-010` | [github-agent-hq](../dossiers/github-agent-hq/README.md) | Never embed closed SaaS control planes inside Sharbh's MIT core. | `approved` | `srx-oracle` |
+| `PAIN-GITHUB-AGENT-HQ-010` | [github-agent-hq](../dossiers/github-agent-hq/README.md) | Never embed closed SaaS control planes inside Sharbh's Apache-2.0 core. | `approved` | `srx-oracle` |
 | `PAIN-GITHUB-COPILOT-CLI-001` | [github-copilot-cli](../dossiers/github-copilot-cli/README.md) | Closed-source & GitHub subscription lock-in | `approved` | `srx-sandbox` |
 | `PAIN-GITHUB-COPILOT-CLI-002` | [github-copilot-cli](../dossiers/github-copilot-cli/README.md) | External runtime dependency | `approved` | `srx-oracle` |
 | `PAIN-GITHUB-COPILOT-CLI-003` | [github-copilot-cli](../dossiers/github-copilot-cli/README.md) | Closed-source vendor binary requiring cloud seat billing for core local terminal coding... | `approved` | `srx-sandbox` |
@@ -21870,7 +21870,7 @@ This register lists 6631 pain points across analyzed ADEs, community reports, an
 | `PAIN-HELIX-008` | [helix](../dossiers/helix/README.md) | TUI-only scope | `approved` | `srx-editor` |
 | `PAIN-HELIX-009` | [helix](../dossiers/helix/README.md) | Single-language extension bet | `approved` | `srx-editor` |
 | `PAIN-HELIX-010` | [helix](../dossiers/helix/README.md) | No agent control plane | `approved` | `srx-editor` |
-| `PAIN-HELIX-011` | [helix](../dossiers/helix/README.md) | Never copy or link MPL-2.0 editor source files inside Sharbh's MIT core workspace. | `approved` | `srx-editor` |
+| `PAIN-HELIX-011` | [helix](../dossiers/helix/README.md) | Never copy or link MPL-2.0 editor source files inside Sharbh's Apache-2.0 core workspace. | `approved` | `srx-editor` |
 | `PAIN-HELIX-012` | [helix](../dossiers/helix/README.md) | Never restrict core editing to TUI-only layouts without DAG, preview, and visual review... | `approved` | `srx-editor` |
 | `PAIN-HELIX-013` | [helix](../dossiers/helix/README.md) | Never rely on an unmerged single-language interpreter branch lacking capability attenua... | `approved` | `srx-editor` |
 | `PAIN-HELM-001` | [helm](../dossiers/helm/README.md) | Exposing ambient cluster-admin KUBECONFIG files to local agent sessions. | `pending-approval` | `unassigned` |
@@ -23312,7 +23312,7 @@ This register lists 6631 pain points across analyzed ADEs, community reports, an
 | `PAIN-OPENAUTH-013` | [openauth](../dossiers/openauth/README.md) | No TypeScript/Hono server stack bundled inside Sharbh binaries. | `approved` | `srx-cluster` |
 | `PAIN-OPENAUTH-014` | [openauth](../dossiers/openauth/README.md) | No mandatory cloud account login to open a local editor, terminal, or worktree. | `approved` | `srx-cluster` |
 | `PAIN-OPENAUTH-015` | [openauth](../dossiers/openauth/README.md) | No long-lived OAuth bearer or refresh tokens exposed inside child worker environments. | `approved` | `srx-cluster` |
-| `PAIN-OPENBAO-001` | [openbao](../dossiers/openbao/README.md) | Linking MPL-2.0 server source code into Sharbh's MIT core workspace. | `pending-approval` | `unassigned` |
+| `PAIN-OPENBAO-001` | [openbao](../dossiers/openbao/README.md) | Linking MPL-2.0 server source code into Sharbh's Apache-2.0 core workspace. | `pending-approval` | `unassigned` |
 | `PAIN-OPENBAO-002` | [openbao](../dossiers/openbao/README.md) | Passing long-lived root tokens into coding-agent subprocess environments. | `pending-approval` | `unassigned` |
 | `PAIN-OPENBAO-003` | [openbao](../dossiers/openbao/README.md) | Running unpatched < v2.7.4 auth mounts with policy/cache bypass exposures. | `pending-approval` | `unassigned` |
 | `PAIN-OPENBITFUN-001` | [openbitfun](../dossiers/openbitfun/README.md) | Hybrid Rust + JS UI stack | `pending-approval` | `srx-kernel` |
@@ -23554,7 +23554,7 @@ This register lists 6631 pain points across analyzed ADEs, community reports, an
 | `PAIN-OPENTELEMETRY-GENAI-012` | [opentelemetry-genai](../dossiers/opentelemetry-genai/README.md) | No core domain crates coupled to unstable gen_ai.* constants in opentelemetry-semantic-... | `pending-approval` | `srx-telemetry` |
 | `PAIN-OPENTELEMETRY-GENAI-013` | [opentelemetry-genai](../dossiers/opentelemetry-genai/README.md) | No default capture of raw prompts, completions, secrets, or holdouts. | `pending-approval` | `srx-telemetry` |
 | `PAIN-OPENTELEMETRY-GENAI-014` | [opentelemetry-genai](../dossiers/opentelemetry-genai/README.md) | No mandatory external OTLP collector for offline local coding. | `pending-approval` | `srx-telemetry` |
-| `PAIN-OPENTOFU-001` | [opentofu](../dossiers/opentofu/README.md) | Linking MPL-2.0 copyleft code into Sharbh's MIT core workspace. | `pending-approval` | `unassigned` |
+| `PAIN-OPENTOFU-001` | [opentofu](../dossiers/opentofu/README.md) | Linking MPL-2.0 copyleft code into Sharbh's Apache-2.0 core workspace. | `pending-approval` | `unassigned` |
 | `PAIN-OPENTOFU-002` | [opentofu](../dossiers/opentofu/README.md) | Allowing autonomous agents to run unapproved apply or destroy mutations against cloud a... | `pending-approval` | `unassigned` |
 | `PAIN-OPENTOFU-003` | [opentofu](../dossiers/opentofu/README.md) | Storing unencrypted IaC state snapshots inside repository working trees. | `pending-approval` | `unassigned` |
 | `PAIN-OPENTUI-001` | [opentui](../dossiers/opentui/README.md) | Mandatory Zig Toolchain & FFI Boundary | `approved` | `srx-pty` |

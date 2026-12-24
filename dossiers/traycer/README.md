@@ -197,7 +197,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Pure-Rust native spec-verify ADE (`Supersede`):** Builds APFS/FICLONE CoW worktrees, compiled Task DAG IR, `srx-oracle` verification envelopes, and native GPU panes (`srx-ui`) directly inside Sharbh's `MIT` core—zero Electron bloat.
+* **Pure-Rust native spec-verify ADE (`Supersede`):** Builds APFS/FICLONE CoW worktrees, compiled Task DAG IR, `srx-oracle` verification envelopes, and native GPU panes (`srx-ui`) directly inside Sharbh's `Apache-2.0` core—zero Electron bloat.
 * **Encrypted P2P sync (`iroh`):** Replaces proprietary cloud sync tiers with zero-cost, end-to-end encrypted `iroh` P2P mailboxes across desktop, web, mobile, and tablet.
 * **Optional `ACP` escape hatch:** Retains BYO-subscription CLIs cleanly over `ACP` without making external binaries the primary runtime.
 

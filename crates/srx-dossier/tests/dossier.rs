@@ -941,3 +941,38 @@ flowchart LR
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn check_rejects_sharbh_mit_core_and_allows_third_party_mit() {
+    let dir = temp_dir("mit-core-guard");
+    let bad_dir = dir.join("dossiers/badtool");
+    let ok_dir = dir.join("dossiers/oktool");
+    fs::create_dir_all(&bad_dir).ok();
+    fs::create_dir_all(&ok_dir).ok();
+
+    fs::write(
+        bad_dir.join("README.md"),
+        "# Bad Tool\n\n* **Access & License:** Open-source, **AGPL-3.0** (incompatible with Sharbh's `MIT` core)\n",
+    )
+    .ok();
+    fs::write(
+        ok_dir.join("README.md"),
+        "# Ok Tool\n\n* **Access & License:** Open-source, `MIT`\n",
+    )
+    .ok();
+
+    let violations = check_dossiers_with_check_options(&dir, CheckOptions::default())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let core_hits: Vec<_> = violations
+        .iter()
+        .filter(|v| v.code == "CORE_LICENSE")
+        .collect();
+    assert_eq!(
+        core_hits.len(),
+        1,
+        "expected 1 CORE_LICENSE hit: {core_hits:?}"
+    );
+    assert!(core_hits[0].file.contains("badtool"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

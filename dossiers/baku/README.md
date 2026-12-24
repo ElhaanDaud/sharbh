@@ -100,7 +100,7 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **`GPL-3.0-or-later` contamination risk:** Linking, vendoring, or copying Baku code, crates, or schemas violates Sharbh's `MIT` core license.
+* **`GPL-3.0-or-later` contamination risk:** Linking, vendoring, or copying Baku code, crates, or schemas violates Sharbh's `Apache-2.0` core license.
 * **Heavy Blender install:** Needs an external headless Blender `5.3` runtime outside Cargo.
 * **GPU VRAM contention:** `Cycles`/`EEVEE` workers compete with local LLM inference unless gated by the Resource Lease Broker.
 * **Domain specificity:** 3D authoring stays outside Sharbh's core software-engineering kernel.

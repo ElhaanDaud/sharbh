@@ -94,14 +94,14 @@ flowchart LR
 ## Security Posture, CVEs, and User Pain Points
 
 * **Sandbox boundary:** Unconstrained `kitty @` sockets allowing text injection and screen capture widen local privilege-escalation risk unless tightly scoped.
-* **License incompatibility (`GPL-3.0`):** Prohibits linking, vendoring, or copying Kitty code into Sharbh's `MIT` core.
+* **License incompatibility (`GPL-3.0`):** Prohibits linking, vendoring, or copying Kitty code into Sharbh's `Apache-2.0` core.
 * **Multi-language weight (pain point):** Requires C compilation, Python for kittens, and Go helpers instead of one Rust binary.
 
 ---
 
 ## Architectural Trade-offs and Limitations
 
-* **GPL-3.0 copyleft incompatibility:** Strict GPL-3.0 licensing prohibits linking, vendoring, or copying Kitty source code into Sharbh's `MIT` core binaries.
+* **GPL-3.0 copyleft incompatibility:** Strict GPL-3.0 licensing prohibits linking, vendoring, or copying Kitty source code into Sharbh's `Apache-2.0` core binaries.
 * **Multi-language runtime stack (C + Python + Go):** Requires C compilation, a Python runtime for kittens, and Go helpers rather than a single memory-safe Rust binary.
 * **Host-socket security boundary:** Generic remote-control sockets (`kitty @`) exposing arbitrary text injection and screen capture expand local privilege-escalation risk unless gated by explicit per-launch authentication and policy checks.
 * **Terminal-only scope:** Lacks integrated code editing (`ropey` + Tree-sitter), persistent daemon restart survival independent of GUI windows, CoW worktree orchestration, and `Cedar`-verified sandboxing.

@@ -77,7 +77,7 @@ flowchart LR
 1. **Out-of-process `Interop` only:** Invoke external `sops -d` strictly with scoped credentials and pipe directly into memory rather than writing decrypted temp files to disk.
 2. **Block ambient KMS creds:** Deny untrusted coding agents ambient cloud IAM tokens or `~/.config/sops/age/keys.txt` access.
 3. **Validate `.sops.yaml` rules:** Check that `encrypted_regex` does not accidentally leave sensitive fields unencrypted before commit.
-4. **Never copy `MPL-2.0` code:** Keep Sharbh's `MIT` core completely decoupled from SOPS source code.
+4. **Never copy `MPL-2.0` code:** Keep Sharbh's `Apache-2.0` core completely decoupled from SOPS source code.
 
 ---
 
@@ -91,7 +91,7 @@ flowchart LR
 ## Security Posture, CVEs, and User Pain Points
 
 * **Decrypted temp-file exposure:** Interactive `sops edit` writes plaintext to temporary files before re-encrypting; abnormal termination can leave plaintext on disk.
-* **`MPL-2.0` license boundary:** File-level copyleft prevents embedding SOPS Go source inside Sharbh's `MIT` core.
+* **`MPL-2.0` license boundary:** File-level copyleft prevents embedding SOPS Go source inside Sharbh's `Apache-2.0` core.
 * **Heavy cloud SDK graph:** Pulls AWS, GCP, Azure, and PGP libraries into one binary, requiring frequent dependency hygiene updates.
 * **User pain points:** Unclear GitHub release notes (install boilerplate only on `v3.13.3` release page); `.sops.yaml` regex misconfigurations can commit plaintext values silently.
 
@@ -168,7 +168,7 @@ flowchart LR
 
 ### Sharbh Counter-GTM Playbook
 
-* **Optional bridge compatibility positioning:** Invoke external `sops` (`MPL-2.0`) strictly out-of-process for `.sops.yaml` repos while maintaining zero `MPL-2.0` linkage inside Sharbh's `MIT` core.
+* **Optional bridge compatibility positioning:** Invoke external `sops` (`MPL-2.0`) strictly out-of-process for `.sops.yaml` repos while maintaining zero `MPL-2.0` linkage inside Sharbh's `Apache-2.0` core.
 * **Zero-lock-in land-and-expand path:** Let GitOps teams keep encrypted manifests untouched while Sharbh adds pre-commit secret scans and memory-only decryption piping.
 * **Boundary messaging:** Block ambient cloud IAM and `age` private keys from untrusted agents and log every decrypt event without printing secret values (`ADR-0008`).
 

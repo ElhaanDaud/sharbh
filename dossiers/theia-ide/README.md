@@ -108,7 +108,7 @@ flowchart LR
 
 ## Architectural Trade-offs, Security & User Pain Points
 
-* **`EPL-2.0` weak copyleft:** Requires maintaining license notices and disclosing modified EPL-2.0 source files, precluding direct amalgamation into Sharbh's `MIT` core.
+* **`EPL-2.0` weak copyleft:** Requires maintaining license notices and disclosing modified EPL-2.0 source files, precluding direct amalgamation into Sharbh's `Apache-2.0` core.
 * **`Electron`/`Monaco`/`Node.js` weight:** High memory usage, GC pauses, and browser-process overhead conflict with native `<16 ms` frame and `<50 MB` idle daemon budgets.
 * **Browser-coupled security model:** Webview/Node.js extension hosts lack native Rust `Landlock`/`seccomp`/microVM sandboxing and `Cedar` capability mediation by default.
 * **Missing CoW worktrees and holdout verification:** Lacks integrated APFS/`FICLONE` worktree DAGs and isolated blind holdout verification (`srx-oracle`).

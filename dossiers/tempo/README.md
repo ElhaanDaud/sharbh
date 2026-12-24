@@ -27,7 +27,7 @@
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Strict `AGPL-3.0` exclusion:** Zero Tempo source, `TraceQL` parser code, schemas, or client modules may enter Sharbh's `MIT` core (`AGENTS.md` Section 1).
+* **Strict `AGPL-3.0` exclusion:** Zero Tempo source, `TraceQL` parser code, schemas, or client modules may enter Sharbh's `Apache-2.0` core (`AGENTS.md` Section 1).
 * **Heavy December `2026` CVE batch (`v3.1.2`):** Patched `CVE-2026-111497` (`brotli v1.2.7`), `CVE-2026-116585` / `CVE-2026-116586` / `CVE-2026-116587` (`go-jose/v4 v4.1.6`), `CVE-2026-116591` (`klauspost/compress v1.20.2`), and bumped to `Go 1.27.4`.
 * **Cloud SDK footprint (`go.mod`):** Pulls `GCS` (`v1.72.0`), `Azure Blob` (`v1.8.3`), `automemlimit` (`v1.0.2`), and `kong` (`v1.17.0`).
 * **Open wire-format boundary:** External user-owned Tempo servers consume standard `OTLP` spans over HTTP/gRPC without Sharbh linking Tempo code.
@@ -36,7 +36,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Why Sharbh disqualifies Tempo:** Strong network copyleft **`AGPL-3.0`** forbids copying source, schemas, templates, or runtime linkage inside Sharbh's `MIT` core (`AGENTS.md`).
+* **Why Sharbh disqualifies Tempo:** Strong network copyleft **`AGPL-3.0`** forbids copying source, schemas, templates, or runtime linkage inside Sharbh's `Apache-2.0` core (`AGENTS.md`).
 * **Object-store trace persistence:** Writes compressed trace blocks (`Parquet`/`OTLP` formats) to `S3`, `GCS`, or `Azure Blob` instead of heavy search clusters.
 * **No full-index requirement:** Looks up traces by `traceID` directly and evaluates `TraceQL` scans across object-store blocks via `querier` and `compactor` workers.
 * **Metrics-generator pipeline:** Derives `RED` span metrics and service graphs asynchronously for external `Prometheus` backends.

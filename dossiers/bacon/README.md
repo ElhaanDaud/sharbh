@@ -2,7 +2,7 @@
 
 * **Category:** Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
 * **Source / Distribution:** [Canop/bacon](https://github.com/Canop/bacon)
-* **Access & License:** Open-source, **`AGPL-3.0`** (strong copyleft — incompatible with Sharbh's `MIT` core)
+* **Access & License:** Open-source, **`AGPL-3.0`** (strong copyleft — incompatible with Sharbh's `Apache-2.0` core)
 * **Language / Stack:** **Rust** TUI background code-checker CLI (`bacon.toml`, analyzer/transformer framework, companion `bacon-ls`)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`bacon`** (`Canop/bacon`)
@@ -98,7 +98,7 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **`AGPL-3.0` strong copyleft:** Linking, modifying, vendoring, or adapting `bacon` source violates Sharbh's `MIT` core allowlist.
+* **`AGPL-3.0` strong copyleft:** Linking, modifying, vendoring, or adapting `bacon` source violates Sharbh's `Apache-2.0` core allowlist.
 * **CVEs and advisories:** No major NVD CVE entries disclosed specifically for `Canop/bacon` `v3.27.0` as of `2026-12-20`.
 * **ANSI vs. structured JSON (pain point):** Terminal-oriented display formatting forces extra parsing versus consuming `--message-format=json` directly.
 * **`target/` lock contention (pain point):** Fighting `rust-analyzer` and agent builds over one `target/` lock stalls feedback loops.

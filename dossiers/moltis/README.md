@@ -193,7 +193,7 @@ flowchart LR
 
 * **Zero-daemon OS sandboxing:** Adds native `Landlock` and `Seatbelt` confinement with `Cedar` policy checks inside `srx-sandbox`, avoiding mandatory container-daemon overhead (`ADR-0007`).
 * **Full ADE control plane:** Extends the persistent Rust daemon model with CoW Git worktrees, deterministic `Refinery` merge queues, blind oracle review, and a native GPU editor (`ADR-0001`, `ADR-0005`).
-* **Lean crate topology:** Preserves modular boundaries under Sharbh's `MIT` core without absorbing `270K` LoC of personal-assistant scope.
+* **Lean crate topology:** Preserves modular boundaries under Sharbh's `Apache-2.0` core without absorbing `270K` LoC of personal-assistant scope.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

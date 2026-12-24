@@ -44,7 +44,7 @@
 * **Alexandria structured catalog:** Connects `alexandria.firecrawl.dev` data providers covering company filings, court records, and research papers through one cloud API key.
 * **Repository lineage:** Transferred upstream ownership from `mendableai/firecrawl` to `firecrawl/firecrawl` and keeps `firecrawl.dev` as its canonical web domain.
 * **SSRF and taint boundary:** Self-hosted crawlers that fetch arbitrary URLs require egress filtering for `169.254.169.254` and `RFC1918` subnets plus untrusted-data framing.
-* **Disqualification license gate:** Sharbh excludes `firecrawl/firecrawl` because `AGPL-3.0` requires network-service source disclosure incompatible with Sharbh's `MIT` core.
+* **Disqualification license gate:** Sharbh excludes `firecrawl/firecrawl` because `AGPL-3.0` requires network-service source disclosure incompatible with Sharbh's `Apache-2.0` core.
 * **Clean-room Sharbh replacement:** Sharbh builds pure-Rust extraction inside `srx` and `srxd` under `Landlock` or `Seatbelt` (`ADR-0007`) and logs `SHA-256` receipts in `srx-audit.db` with `ByoProxyInjected` auth.
 
 ```mermaid
@@ -90,7 +90,7 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Copyleft license risk:** `AGPL-3.0` requires network-service source disclosure and prohibits linking into Sharbh's `MIT` core.
+* **Copyleft license risk:** `AGPL-3.0` requires network-service source disclosure and prohibits linking into Sharbh's `Apache-2.0` core.
 * **Web SSRF and prompt injection:** Scraping arbitrary dynamic web pages exposes crawlers to SSRF and indirect prompt injection inside fetched HTML/Markdown.
 * **CVEs and advisories:** No CVEs published in NVD inspected as of `2026-12-21`.
 * **User pain points:** `1,048` open issues; older tagged release (`2026-06-19`) relative to daily commits; hosted dependency for Alexandria and cloud search.
@@ -196,7 +196,7 @@ flowchart LR
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Excluded `AGPL-3.0` copyleft license incompatible with Sharbh's `MIT` core.
+* Excluded `AGPL-3.0` copyleft license incompatible with Sharbh's `Apache-2.0` core.
 * Heavy multi-service self-hosting stack (`apps/api` + Docker Compose).
 * Cloud-only Alexandria lock-in and un-framed scraped web payloads.
 

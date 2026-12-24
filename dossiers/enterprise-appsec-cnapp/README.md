@@ -46,7 +46,7 @@ These commercial suites unify application security testing (`AST`) and cloud-nat
 * **Vendor `MCP` read bridges:** Exposes read-only finding queries (such as `Checkmarx MCP`) behind opt-in `InternetRelay` and `McpScopePolicy` (`U-05`).
 * **Untrusted external taint:** Tags every imported `SARIF`, webhook, and `MCP` payload `TrustRank::UntrustedExternal` so vendor text cannot bypass `Cedar`.
 * **Mandatory SaaS egress:** Core scan engines run in vendor clouds or require tenant license pings, conflicting with `AirgapLocal` defaults.
-* **Proprietary lock-in boundary:** Keeps custom query languages, score formulas, and triage databases strictly outside Sharbh's `MIT` core.
+* **Proprietary lock-in boundary:** Keeps custom query languages, score formulas, and triage databases strictly outside Sharbh's `Apache-2.0` core.
 
 ```mermaid
 flowchart LR

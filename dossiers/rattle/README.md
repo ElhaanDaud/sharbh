@@ -192,7 +192,7 @@ flowchart LR
 
 * **Optional bridge compatibility:** Position Rattle as an optional `Interop` oracle inside `srx-verify`. Run user-installed tools out-of-process inside `srx-sandbox` only when a workspace opts in.
 * **Zero-lock-in path to native workflows:** Cache `(ast_hash, spec_hash, solver_version, flags)` in `srx-oracle.db` and tag `VerificationEnvelope` outputs as research-preview signals. Route production Rust verification to `Verus`, `Kani`, `Miri`, and `cargo-fuzz`.
-* **Clear boundary messaging:** Keep Sharbh's `MIT` core on stable Rust (`Edition 2024`, rolling MSRV `1.92.0+`) for macOS ARM64 and Linux (`ADR-0007`, `ADR-0009`). Never vendor un-audited Rattle, AnTT, or Lean files.
+* **Clear boundary messaging:** Keep Sharbh's `Apache-2.0` core on stable Rust (`Edition 2024`, rolling MSRV `1.92.0+`) for macOS ARM64 and Linux (`ADR-0007`, `ADR-0009`). Never vendor un-audited Rattle, AnTT, or Lean files.
 
 ---
 
@@ -209,7 +209,7 @@ flowchart LR
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * No core ADE runtime, daemon, or UI dependency on an unmaintained x86-64 Linux research preview.
-* No bundling of Rattle, AnTT, or Lean artifacts with un-audited folder-level license exceptions inside Sharbh's `MIT` core.
+* No bundling of Rattle, AnTT, or Lean artifacts with un-audited folder-level license exceptions inside Sharbh's `Apache-2.0` core.
 * No blocking of interactive editor rendering (`<16 ms` budget) by slow proof checks.
 
 ---

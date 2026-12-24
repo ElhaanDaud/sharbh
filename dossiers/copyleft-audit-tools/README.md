@@ -179,7 +179,7 @@ flowchart LR
 
 ## Architectural Trade-offs and Limitations
 
-* **Copyleft viral risk:** Six tools use `AGPL-3.0` or `AGPL-3.0-only`. Network services that reuse such code trigger source disclosure obligations incompatible with Sharbh `MIT` core terms.
+* **Copyleft viral risk:** Six tools use `AGPL-3.0` or `AGPL-3.0-only`. Network services that reuse such code trigger source disclosure obligations incompatible with Sharbh `Apache-2.0` core terms.
 * **Custom source-available restrictions:** Empryo and SDL-MCP ship custom licenses outside the Sharbh Cargo allowlist. Teams cannot redistribute or embed their code inside an `MIT` workspace.
 * **Content license mismatch:** Unslop uses `CC-BY-4.0`, which Sharbh restricts to external specs and model weights. Claude Code Ultimate Guide uses `CC-BY-SA-4.0` share-alike terms.
 * **Abandoned upstream maintenance:** Vuesion 5 stopped maintenance and moved active work to a commercial Nuxt 4 edition.

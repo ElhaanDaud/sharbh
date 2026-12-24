@@ -214,7 +214,7 @@ flowchart LR
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Never copy or link `MPL-2.0` editor source files inside Sharbh's `MIT` core workspace.
+* Never copy or link `MPL-2.0` editor source files inside Sharbh's `Apache-2.0` core workspace.
 * Never restrict core editing to TUI-only layouts without DAG, preview, and visual review canvases.
 * Never rely on an unmerged single-language interpreter branch lacking capability attenuation.
 

@@ -200,7 +200,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Pure-Rust local PoV-to-patch (`srx-verify` + `srx-oracle`):** Runs `cargo-fuzz`, `bolero`, and `proptest` reproducers directly on local CoW worktrees with zero Kubernetes requirement inside Sharbh's `MIT` core (`ADR-0001`, `ADR-0004`, `FF-VER-001`).
+* **Pure-Rust local PoV-to-patch (`srx-verify` + `srx-oracle`):** Runs `cargo-fuzz`, `bolero`, and `proptest` reproducers directly on local CoW worktrees with zero Kubernetes requirement inside Sharbh's `Apache-2.0` core (`ADR-0001`, `ADR-0004`, `FF-VER-001`).
 * **Optional Tier-2 cluster burst:** Teams needing distributed fuzzing offload campaigns lazily through `srx-cluster` (`kube-rs`) instead of embedding `55` microservices in every desktop install (`ADR-0006`, `ADR-0008`).
 * **Receipt-backed provenance:** Every `PoV` crash signature, patch hash, and replay verdict records inside `srx-oracle.db` and `srx-audit.db` (`ADR-0002`, `ADR-0003`, `ADR-0005`, `ADR-0007`).
 

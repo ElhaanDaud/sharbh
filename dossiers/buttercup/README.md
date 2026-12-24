@@ -2,7 +2,7 @@
 
 * **Category:** Section 6. Security, Vulnerability & Code-Review Agentic Harnesses
 * **Source / Distribution:** [trailofbits/buttercup](https://github.com/trailofbits/buttercup)
-* **Access & License:** Open-source, **`AGPL-3.0`** (strong copyleft — incompatible with Sharbh's `MIT` core)
+* **Access & License:** Open-source, **`AGPL-3.0`** (strong copyleft — incompatible with Sharbh's `Apache-2.0` core)
 * **Language / Stack:** **Python / C / Java** multi-agent CRS (`OSS-Fuzz`, `ClusterFuzz`, `libFuzzer`, `Jazzer`, `tree-sitter`, `SigNoz`, Kubernetes)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Buttercup** (`trailofbits/buttercup` / `afc-buttercup`)

@@ -127,7 +127,7 @@ flowchart LR
 
 ### Strategic Takeaways
 
-* Never bulk-import community skill catalogs into Sharbh's `MIT` core or auto-execute bundled helper scripts.
+* Never bulk-import community skill catalogs into Sharbh's `Apache-2.0` core or auto-execute bundled helper scripts.
 * Enforce hash pinning, license checks, lower `TrustRank` tagging, and `srx-sandbox` isolation on every imported skill pack.
 
 ---

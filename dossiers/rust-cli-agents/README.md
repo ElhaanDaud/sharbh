@@ -30,7 +30,7 @@
 * **Minimalist single-binary harnesses:** Rust and Go CLI agents (`octomind`, `nanocode`, `killi`) drop Node.js and Python runtimes for instant cold starts and low memory overhead.
 * **Local-model-first profiles:** Wrappers such as `localix-cli` optimize compact prompts and tool loops for quantized local weights over OpenAI-compatible loopback APIs.
 * **Optional WASM/TUI extensions:** Select entries compile experimental plugin runtimes or terminal UIs directly into single executables.
-* **Copyleft boundary:** One `GPL-3.0` entry in the cluster is quarantined strictly from code reuse or linking inside Sharbh's `MIT` core.
+* **Copyleft boundary:** One `GPL-3.0` entry in the cluster is quarantined strictly from code reuse or linking inside Sharbh's `Apache-2.0` core.
 
 ---
 

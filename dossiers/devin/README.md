@@ -44,7 +44,7 @@
 * **Integrated Devin Desktop (`Windsurf`):** Pairs the rebranded acquired editor with `Codemaps`, `DeepWiki`, and CLI slash commands (`/plan`, `/model`, `/handoff`).
 * **SWE-2 and Fusion routing:** Applies newer routing tiers aimed at lowering per-task ACU burn compared with early Devin releases.
 * **ACU usage dashboards:** Tracks task consumption across Free (`$0`), Pro (`$20`/mo), Max (`$200`/mo), Teams (`$80`/mo min + `$40`/seat), and Enterprise ACU contracts.
-* **Unlicensed companion boundary (`blockdiff`):** `CognitionAI/blockdiff` publishes block-level diff tooling without an explicit OSI license, excluding it strictly from Sharbh's `MIT` core.
+* **Unlicensed companion boundary (`blockdiff`):** `CognitionAI/blockdiff` publishes block-level diff tooling without an explicit OSI license, excluding it strictly from Sharbh's `Apache-2.0` core.
 
 ```mermaid
 flowchart LR

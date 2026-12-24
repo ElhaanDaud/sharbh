@@ -683,15 +683,16 @@ pub fn check_dossiers_with_check_options(
             }
         }
 
-        // 3. Do not claim Sharbh core license is MIT OR Apache-2.0.
+        // 3. Do not claim Sharbh core license is MIT or MIT OR Apache-2.0.
         for (idx, line) in lines.iter().enumerate() {
             if is_bad_core_license_line(line) {
                 violations.push(CheckViolation {
                     file: rel.clone(),
                     line: idx + 1,
                     code: "CORE_LICENSE",
-                    message: "Sharbh core license is `Apache-2.0`, not `MIT OR Apache-2.0`."
-                        .to_owned(),
+                    message:
+                        "Sharbh core license is `Apache-2.0`, not `MIT` or `MIT OR Apache-2.0`."
+                            .to_owned(),
                 });
             }
         }
@@ -966,10 +967,17 @@ fn contains_any_lower(text: &str, needles: &[&str]) -> bool {
 }
 
 fn is_bad_core_license_line(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    if lower.contains("sharbh's `mit` core")
+        || lower.contains("sharbh `mit` core")
+        || lower.contains("sharbh's mit core")
+        || lower.contains("sharbh mit core")
+    {
+        return true;
+    }
     if !line.contains("MIT OR Apache-2.0") {
         return false;
     }
-    let lower = line.to_ascii_lowercase();
     if lower.contains("allowlist")
         || lower.contains("dual-licensed")
         || lower.contains("dual `mit or apache-2.0`")

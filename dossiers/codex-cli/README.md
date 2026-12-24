@@ -200,7 +200,7 @@ flowchart LR
 
 * **Displacement wedge and trigger:** Target teams that hit single-session limits, want local quantized weights (`llama-server`, `mlx-lm`, `mistral.rs`), or audit `CVE-2026-19592`-class Git helper gaps.
 * **Migration and proof-of-value motion:** Keep existing `AGENTS.md` files and run side-by-side multi-worktree DAG tasks with `srx-agent`, `srx-sandbox`, `srx-vcs`, `srx-oracle`, and `Refinery` under `ADR-0003` and `ADR-0006`.
-* **Counter-messaging:** Keep Codex CLI's pure-Rust speed and cache-safe history inside Sharbh's `MIT` core. Add `Cedar` policies, vendor-neutral `srx-llm`, and optional `ByoProxyInjected` ACP access for OpenAI subscribers.
+* **Counter-messaging:** Keep Codex CLI's pure-Rust speed and cache-safe history inside Sharbh's `Apache-2.0` core. Add `Cedar` policies, vendor-neutral `srx-llm`, and optional `ByoProxyInjected` ACP access for OpenAI subscribers.
 
 ---
 

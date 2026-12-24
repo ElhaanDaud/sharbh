@@ -47,7 +47,7 @@
 * **Portable `SARIF 2.1.0` export:** `snyk code test --sarif` delivers standard findings compatible with `srx-verify`.
 * **Cloud upload model:** Sends repository archives or `AST` graphs to vendor servers for analysis.
 * **Seat and credit pricing:** Commercial tiers cap monthly scan volumes by active contributor seats and credits.
-* **Non-OSS `NOASSERTION` wall:** Blocks bundling, embedding, or forking `snyk/cli` inside Sharbh's `MIT` core.
+* **Non-OSS `NOASSERTION` wall:** Blocks bundling, embedding, or forking `snyk/cli` inside Sharbh's `Apache-2.0` core.
 
 ```mermaid
 flowchart LR
@@ -101,7 +101,7 @@ flowchart LR
 ## Security Posture, CVEs, and User Pain Points
 
 * **Mandatory cloud source upload:** `Snyk Code` and `Evo` transmit repo archives or `AST` graphs to vendor servers.
-* **Closed `NOASSERTION` licensing:** Cannot bundle, embed, or fork `snyk/cli` inside Sharbh's `MIT` core.
+* **Closed `NOASSERTION` licensing:** Cannot bundle, embed, or fork `snyk/cli` inside Sharbh's `Apache-2.0` core.
 * **Seat/credit rate limits:** Lower tiers cap monthly scans aggressively on busy CI pipelines.
 * **External alert injection risk:** Imported `SARIF` strings must stay tagged `TrustRank::UntrustedExternal` before reaching agents.
 * **Air-gap incompatibility:** Fails completely inside `AirgapLocal` offline repos.

@@ -203,7 +203,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Opt-in external `MCP` `Interop`:** Teams on Cognee attach it via `srx-mcp` strictly behind low-`TrustRank` bounds—zero Python or graph DBs bundled inside Sharbh's `MIT` core (`ADR-0001`, `ADR-0005`, `FF-MEM-002`).
+* **Opt-in external `MCP` `Interop`:** Teams on Cognee attach it via `srx-mcp` strictly behind low-`TrustRank` bounds—zero Python or graph DBs bundled inside Sharbh's `Apache-2.0` core (`ADR-0001`, `ADR-0005`, `FF-MEM-002`).
 * **Deterministic zero-LLM local index:** `srx-index` indexes live workspaces with `tree-sitter`, `SCIP`/`LSP`, `SQLite FTS5`, and `sqlite-vec`—zero extraction token cost and instant branch freshness (`ADR-0002`, `ADR-0003`, `ADR-0008`).
 * **Single-daemon simplicity:** Keeps solo laptops completely free of external vector or graph services (`ADR-0004`, `ADR-0006`, `ADR-0007`).
 

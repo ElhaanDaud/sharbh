@@ -27,7 +27,7 @@
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Strict `AGPL-3.0` exclusion:** Relicensed to `AGPL-3.0`; zero source, dashboard JSON templates, schemas, or plugin runtime may enter Sharbh's `MIT` core (`AGENTS.md` Section 1).
+* **Strict `AGPL-3.0` exclusion:** Relicensed to `AGPL-3.0`; zero source, dashboard JSON templates, schemas, or plugin runtime may enter Sharbh's `Apache-2.0` core (`AGENTS.md` Section 1).
 * **Major December `2026` security wave (`v13.4.1` / `v13.3.4`):** Both releases on `2026-12-22` simultaneously patched multiple CVEs (`CVE-2026-110329`, `CVE-2026-111006`, `CVE-2026-111023`, `CVE-2026-119063`, `CVE-2026-130388`, `CVE-2026-130389`, `CVE-2026-130404`).
 * **Modular Go `apps/` layout (`go.mod`):** Splits `advisor`, `alerting/alertenrichment`, `alerting/alertrulequality`, `alerting/notifications`, `alerting/rules`, and `annotation` under `go 1.27.5`.
 * **No vendor embedding:** Users running external Grafana independently can consume Sharbh's open OTLP/Prometheus feeds without Sharbh linking Grafana code.
@@ -36,7 +36,7 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Why Sharbh disqualifies Grafana:** Strong network copyleft **`AGPL-3.0`** forbids copying source, schemas, templates, or runtime linkage inside Sharbh's `MIT` core (`AGENTS.md`).
+* **Why Sharbh disqualifies Grafana:** Strong network copyleft **`AGPL-3.0`** forbids copying source, schemas, templates, or runtime linkage inside Sharbh's `Apache-2.0` core (`AGENTS.md`).
 * **Unified multi-backend visualization:** Queries `Prometheus`, `ClickHouse`, `Loki`, `Tempo`, `SQL`, and dozens of data-source plugins through one browser dashboard canvas.
 * **Alerting & annotation engine:** Evaluates alert rules across heterogeneous sources with notification routing and incident annotations.
 * **Plugin ecosystem surface:** Dynamic backend/frontend plugins expand capabilities rapidly while introducing substantial supply-chain and CVE surface (such as `CVE-2026-110329`).

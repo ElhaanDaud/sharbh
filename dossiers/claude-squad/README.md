@@ -212,7 +212,7 @@ flowchart LR
 * **First-party + BYOA flexibility:** Drives native pure-Rust `srx-agent` by default while supporting optional BYO-subscription `ACP` CLI escape hatches strictly out-of-process (`Interop`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* No `AGPL-3.0` copyleft code, prompts, or verbatim schemas inside Sharbh's `MIT` core.
+* No `AGPL-3.0` copyleft code, prompts, or verbatim schemas inside Sharbh's `Apache-2.0` core.
 * No external `tmux` server dependency or Go wrapper indirection.
 * No unsandboxed `-y` auto-accept execution holding full host-user permissions.
 

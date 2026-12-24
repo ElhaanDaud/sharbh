@@ -120,7 +120,7 @@ flowchart LR
 
 * **SRE / observability engineer:** Wants a fast, single-binary Rust telemetry router with VRL transforms, disk buffering, and live `vector top` inspection.
 * **Platform team:** Wants offline config validation (`vector validate`/`test`) before rolling pipeline changes to production.
-* **Compliance team:** Wants zero `MPL-2.0` crate linkage inside Sharbh's `MIT` core and complete `LICENSE-3rdparty.csv` hygiene.
+* **Compliance team:** Wants zero `MPL-2.0` crate linkage inside Sharbh's `Apache-2.0` core and complete `LICENSE-3rdparty.csv` hygiene.
 * **Switching costs:** Medium for large VRL estates; zero for Sharbh core because Vector stays optional out-of-process `Interop`.
 
 ---
@@ -163,7 +163,7 @@ flowchart LR
 
 ### Sharbh Counter-GTM Playbook
 
-* **Optional bridge compatibility positioning:** Export standard OTLP streams to external Vector (`MPL-2.0`) pipelines out-of-process while keeping Sharbh's `MIT` core free of `MPL-2.0` crates.
+* **Optional bridge compatibility positioning:** Export standard OTLP streams to external Vector (`MPL-2.0`) pipelines out-of-process while keeping Sharbh's `Apache-2.0` core free of `MPL-2.0` crates.
 * **Zero-lock-in land-and-expand path:** Let SRE teams validate configs with `vector validate`/`test` inside `srx-sandbox` while Sharbh scrubs secrets natively before export.
 * **Boundary messaging:** Prefer open OTLP wire contracts, loopback `vector_api` defaults, and strict source-side secret redaction (`ADR-0008`).
 

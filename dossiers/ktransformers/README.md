@@ -191,7 +191,7 @@ flowchart LR
 ### Sharbh Counter-GTM Playbook
 
 * **Optional frontier-MoE bridge:** Auto-discover port `10002` via `crates/srx-llm/src/probe.rs` and route via `EngineKind::Ktransformers` (`ADR-0011`).
-* **Lean laptop default:** Keep Sharbh `MIT` core (`ADR-0006`) free of PyTorch, CUDA, and multi-hundred-GB workstation prerequisites.
+* **Lean laptop default:** Keep Sharbh `Apache-2.0` core (`ADR-0006`) free of PyTorch, CUDA, and multi-hundred-GB workstation prerequisites.
 * **Zero plaintext LAN traffic:** Mandate TLS outside loopback and apply client-side request budgets inside `srxd`.
 
 ---

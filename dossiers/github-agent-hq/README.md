@@ -208,7 +208,7 @@ flowchart LR
 
 * Never tie local multi-agent orchestration to one proprietary Git forge or metered credit pool.
 * Never require internet connectivity or cloud Actions minutes for parallel worktree runs.
-* Never embed closed SaaS control planes inside Sharbh's `MIT` core.
+* Never embed closed SaaS control planes inside Sharbh's `Apache-2.0` core.
 
 ---
 

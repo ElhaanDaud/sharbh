@@ -205,7 +205,7 @@ flowchart LR
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Never link or bundle `GPL-2.0` `git` source inside Sharbh's `MIT` core.
+* Never link or bundle `GPL-2.0` `git` source inside Sharbh's `Apache-2.0` core.
 * Never hardcode `[u8; 20]` / 40-char `SHA-1` assumptions or scrape `.git/refs/` files directly.
 * Never run untrusted repository hooks or `core.fsmonitor` commands automatically.
 

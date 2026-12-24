@@ -101,7 +101,7 @@ flowchart LR
 
 ## Architectural Trade-offs, Security & User Pain Points
 
-* **`GPL-3.0` copyleft barrier:** Strictly prevents linking, embedding, or copying Go source code into Sharbh's `MIT` core workspace.
+* **`GPL-3.0` copyleft barrier:** Strictly prevents linking, embedding, or copying Go source code into Sharbh's `Apache-2.0` core workspace.
 * **No Task DAG or agent binding:** Tracks human bug records only—missing links to `ChangeId` checkpoints, `srx-kernel` worktree leases, or `srx-oracle` verification envelopes.
 * **Separate Go binary & duplicated SQLite cache:** Adds an extra runtime, web server, and cache database disconnected from `srxd` and `srx-index.db`.
 * **`go-git` auth/edge friction:** Historical reliance on `go-git` required adding the optional native `git` transport escape hatch in `v0.12.0`.

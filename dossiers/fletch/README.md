@@ -2,7 +2,7 @@
 
 * **Category:** Section 3. Code Editors & Full IDEs
 * **Source / Distribution:** [fwdai/fletch](https://github.com/fwdai/fletch)
-* **Access & License:** Open-source copyleft, **AGPL-3.0** (public beta; excluded from Sharbh `MIT` core code, prompt, and schema reuse)
+* **Access & License:** Open-source copyleft, **AGPL-3.0** (public beta; excluded from Sharbh `Apache-2.0` core code, prompt, and schema reuse)
 * **Language / Stack:** **Tauri** native **macOS 13+** IDE, **macOS Seatbelt**, **Linux microVMs**, vendored `codegraph` **MCP** server
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`fletch`** (`fwdai/fletch`)
@@ -45,7 +45,7 @@ Fletch (`fwdai/fletch`) is an `AGPL-3.0` Tauri desktop IDE targeting macOS 13+ f
 * **Shared `MCP` context server:** Exposes symbol definitions, references, and call-graphs over one local `MCP` endpoint instead of raw grep loops.
 * **Staged agent pipeline:** Coordinates `plan`, `build`, `review`, and `test` phases inside the desktop workbench.
 * **Wrapped external CLIs:** Drives `Claude Code`, `Cursor`, and `Codex` as external agent backends rather than owning the loop.
-* **Copyleft license barrier:** `AGPL-3.0` excludes any source code, prompt, or template reuse inside Sharbh `MIT` core crates.
+* **Copyleft license barrier:** `AGPL-3.0` excludes any source code, prompt, or template reuse inside Sharbh `Apache-2.0` core crates.
 * **macOS-only exclusivity:** Tauri packaging and Seatbelt hooks leave Linux, Windows, SSH TUI, Web, Mobile, Tablet, and TV uncovered.
 * **WebView shell overhead:** Embedding a Tauri WebView layer carries higher idle memory and IPC cost than pure-Rust native rendering.
 
@@ -211,7 +211,7 @@ flowchart LR
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* `AGPL-3.0` copyleft licensing incompatible with Sharbh `MIT` core crates.
+* `AGPL-3.0` copyleft licensing incompatible with Sharbh `Apache-2.0` core crates.
 * macOS-only desktop exclusivity omitting Linux, Windows, TUI, Web, Mobile, Tablet, and TV.
 * Clean-room boundary: Sharbh copies zero source code, prompts, or templates from Fletch.
 

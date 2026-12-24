@@ -110,7 +110,7 @@ flowchart LR
 
 * **Multi-gigabyte JVM RAM tax:** Running one Bazel server per parallel Git worktree exhausts 16 GB–32 GB laptops rapidly.
 * **High Cargo migration friction:** Maintaining parallel `BUILD.bazel` and `MODULE.bazel` manifests alongside `Cargo.toml` adds rule-maintenance overhead for pure-Rust teams.
-* **Mixed installer/classpath licenses:** Bundled JDK/classpath components (`GPLv2+CE`) require keeping Bazel strictly out-of-process from Sharbh's `MIT` core.
+* **Mixed installer/classpath licenses:** Bundled JDK/classpath components (`GPLv2+CE`) require keeping Bazel strictly out-of-process from Sharbh's `Apache-2.0` core.
 * **`REAPI` credential exposure:** Passing remote cache write tokens straight into untrusted worker sandboxes enables cache poisoning attacks.
 * **Cold analysis time:** First-time `Bzlmod` resolution and `Skyframe` graph loading lag simple incremental `cargo check` runs on small repos.
 
@@ -199,7 +199,7 @@ flowchart LR
 * Precise `query`/`cquery`/`aquery` graph introspection helps agents reason about exact dependency edges.
 
 ### How Sharbh Outperforms or Uses It
-* **External CLI/`REAPI` `Interop` only:** Invokes user-installed `bazel` out-of-process from `srx-verify` and Refinery for existing Bazel monorepos—zero JVM, `Skyframe`, or `GPLv2+CE` installer items enter Sharbh's `MIT` core.
+* **External CLI/`REAPI` `Interop` only:** Invokes user-installed `bazel` out-of-process from `srx-verify` and Refinery for existing Bazel monorepos—zero JVM, `Skyframe`, or `GPLv2+CE` installer items enter Sharbh's `Apache-2.0` core.
 * **Resource Lease Broker protection:** Coordinates `--output_base` reuse and caps concurrent JVM server counts across parallel agent worktrees so laptops do not thrash swap.
 * **Credential-isolated `REAPI` egress:** Keeps remote `CAS`/`AC` tokens strictly inside the host egress proxy and gates remote-cache writes with `Cedar` policies.
 * **Native Rust default:** Pure-Rust Cargo workspaces run directly via `cargo` + `sccache` + `cargo-nextest` (+ `cargo test --doc`) with zero JVM overhead.

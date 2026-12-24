@@ -180,7 +180,7 @@ flowchart LR
 
 * **Optional lab bridge:** Execute SHA-pinned `sunblaze-ucb/cybergym` tasks solely on dedicated off-host lab CI runners to benchmark `srx-verify` and `srx-sandbox` (`ADR-0007`, `ADR-0008`).
 * **Zero-lock-in native workflow:** Adopt `FirewallProxyManager` allowlist hygiene inside host-side `srx-proxy`. Keep daily Sharbh checks fast and local without `240GB` downloads.
-* **Optional-tool boundary:** Keep Python, Docker, `git-lfs`, and live `oss-fuzz` exploit corpora completely outside Sharbh's `MIT` core and developer workstations.
+* **Optional-tool boundary:** Keep Python, Docker, `git-lfs`, and live `oss-fuzz` exploit corpora completely outside Sharbh's `Apache-2.0` core and developer workstations.
 
 ---
 

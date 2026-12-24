@@ -190,7 +190,7 @@ flowchart LR
 
 * **Clean-room replacement wedge:** Mark TruffleHog `Disqualified` to remove `AGPL-3.0` / `GPL-2.0` copyleft taint. Eliminate default outbound secret probes (`AirgapLocal` leaks) and `CVE-2024-43379` SSRF exposure.
 * **Migration path to `MIT` pure-Rust crates:** Replace TruffleHog scans with Sharbh's clean-room linear-time Rust secret matcher inside `srx-verify` and `srx-telemetry`. Teams can add user-installed `MIT` `gitleaks` (`Interop`) inside `srx-sandbox`.
-* **Auditability & governance counter-messaging:** Keep zero copied regexes or copyleft code inside Sharbh's `MIT` core, and grant zero org-wide Slack/Jira daemon tokens. Flag every `trufflehog:ignore` comment as `TrustRank::RepoUnverified`.
+* **Auditability & governance counter-messaging:** Keep zero copied regexes or copyleft code inside Sharbh's `Apache-2.0` core, and grant zero org-wide Slack/Jira daemon tokens. Flag every `trufflehog:ignore` comment as `TrustRank::RepoUnverified`.
 
 ---
 
