@@ -1076,7 +1076,8 @@ fn render_policy_studio_page(resolver: &UrlResolver) -> String {
 <label class=\"srx-studio-check\"><input type=\"checkbox\" id=\"srx-pinned\"><span>Pinned allowlist</span></label>\n\
 <label class=\"srx-studio-check\"><input type=\"checkbox\" id=\"srx-declass\"><span>Declassified receipt</span></label>\n\
 </div>\n\
-<p class=\"muted\" id=\"studio-status\" role=\"status\" aria-live=\"polite\">{status_text}</p>\n\
+<p class=\"nx-studio-banner\" id=\"studio-status\" data-state=\"danger\" role=\"status\" aria-live=\"polite\">{status_text}</p>\n\
+{flow_svg}\
 <pre class=\"srx-studio-out\" id=\"studio-out\" tabindex=\"0\"><code>{{\n  &quot;decision&quot;: &quot;DENY&quot;,\n  &quot;principal&quot;: &quot;Agent&quot;,\n  &quot;action&quot;: &quot;ExecCommand&quot;,\n  &quot;axes&quot;: {{\n    &quot;autonomyMode&quot;: &quot;DarkFactory&quot;,\n    &quot;sandboxTier&quot;: &quot;Tier3WorktreeOnly&quot;,\n    &quot;egressTier&quot;: &quot;LanVpnMesh&quot;\n  }},\n  &quot;forbid_rules&quot;: [&quot;inv-2-dark-factory-tier3&quot;],\n  &quot;advice&quot;: [],\n  &quot;explanations&quot;: [{{\n    &quot;rule&quot;: &quot;inv-2-dark-factory-tier3&quot;,\n    &quot;reason&quot;: &quot;DarkFactory cannot run in Tier3WorktreeOnly without verified override.&quot;\n  }}]\n}}</code></pre>\n\
 </div>\n\
 <p class=\"btn-row\">\
@@ -1090,6 +1091,40 @@ fn render_policy_studio_page(resolver: &UrlResolver) -> String {
         html_escape(&resolver.href("/contain/")),
         html_escape(&resolver.href("/learn/play/")),
         html_escape(&resolver.href("/docs/specs/sandbox/")),
+        flow_svg = crate::nx::render_flow(&crate::nx::NxFlow {
+            id: "srx-flow",
+            aria_label: "Cedar policy evaluation pipeline",
+            nodes: &[
+                crate::nx::NxFlowNode {
+                    id: "srx-f1",
+                    eyebrow: "01 Request",
+                    title: "Principal & Action",
+                    sub: "Agent / ExecCommand",
+                    tone: crate::nx::NxTone::Info,
+                },
+                crate::nx::NxFlowNode {
+                    id: "srx-f2",
+                    eyebrow: "02 Posture",
+                    title: "3-Axis Context",
+                    sub: "DarkFactory / Tier3",
+                    tone: crate::nx::NxTone::Danger,
+                },
+                crate::nx::NxFlowNode {
+                    id: "srx-f3",
+                    eyebrow: "03 Cedar Gate",
+                    title: "Baseline Invariant",
+                    sub: "inv-2-dark-factory-tier3",
+                    tone: crate::nx::NxTone::Danger,
+                },
+                crate::nx::NxFlowNode {
+                    id: "srx-f4",
+                    eyebrow: "04 Decision",
+                    title: "Verdict",
+                    sub: "DENY",
+                    tone: crate::nx::NxTone::Danger,
+                },
+            ],
+        }),
     )
 }
 
@@ -2880,11 +2915,16 @@ fn build_website(
     );
     insert("/", "Sharbh", &nar.positioning.tagline, &home);
 
-    insert(
+    let docs_meta_html = page_shell_with_meta(
+        &ctx,
         "/docs/",
         "Documentation Hub",
         "Read every Sharbh guide, spec, ADR, feature doc, and research brief in-site.",
         &render_docs_hub(SiteTarget::Website, data, &p, resolver),
+        ShellMeta {
+            og_image: Some("og/docs.png"),
+            ..ShellMeta::default()
+        },
     );
     insert(
         "/docs/search/",
@@ -3441,11 +3481,16 @@ fn build_website(
         "Filter analyzed tools by verdict tier or sub-track with pure CSS.",
         dossier_link_mode,
     );
-    insert(
+    let tools_meta_html = page_shell_with_meta(
+        &ctx,
         "/tools/",
         "Tool Explorer",
         "Filter analyzed developer tools by verdict and sub-track.",
         &tools_body,
+        ShellMeta {
+            og_image: Some("og/tools.png"),
+            ..ShellMeta::default()
+        },
     );
 
     let matrix_doc = render_markdown_doc_with_assets(
@@ -3852,11 +3897,16 @@ fn build_website(
         "Pure-HTML/CSS Sharbh learning drills.",
         &render_play_hub(&data.scenarios, &href_fn, "/learn/play"),
     );
-    insert(
+    let studio_meta_html = page_shell_with_meta(
+        &ctx,
         "/learn/studio/",
         "Live Policy Studio",
         "Airlocked Rust-WASM evaluator for Sharbh Cedar containment invariants.",
         &render_policy_studio_page(resolver),
+        ShellMeta {
+            og_image: Some("og/studio.png"),
+            ..ShellMeta::default()
+        },
     );
     let arcade_on = resolver.arcade_integrity.is_some();
     for sc in &data.scenarios {
@@ -3901,6 +3951,9 @@ fn build_website(
         resolver.href("/tools/")
     );
     insert("/404.html", "Not Found", "Page not found.", &not_found);
+    pages.insert("/docs/".to_owned(), docs_meta_html);
+    pages.insert("/tools/".to_owned(), tools_meta_html);
+    pages.insert("/learn/studio/".to_owned(), studio_meta_html);
 
     emit_doc_section(
         &ctx,
@@ -5361,11 +5414,7 @@ fn render_zed_delta_page(resolver: &UrlResolver, p: &DocPrefix, mode: BuildMode)
     )
 }
 
-fn render_fonts_specimen_page(
-    resolver: &UrlResolver,
-    target: SiteTarget,
-    p: &DocPrefix,
-) -> String {
+fn render_fonts_specimen_page(resolver: &UrlResolver, target: SiteTarget, p: &DocPrefix) -> String {
     let brand_href = match target {
         SiteTarget::Website => html_escape(&resolver.href("/brand/")),
         SiteTarget::GhPages => html_escape(&resolver.href(&format!("{}/brand/", p.guides))),

@@ -20,7 +20,6 @@ pub mod replay;
 pub mod routes;
 pub mod showcase;
 pub mod theme;
-pub mod webfont;
 #[allow(dead_code)]
 #[path = "../../srx-icons/src/trinity_vectors.rs"]
 pub(crate) mod trinity_vectors;
@@ -28,6 +27,7 @@ pub(crate) mod trinity_vectors;
 #[path = "../../srx-icons/src/ui_icons.rs"]
 pub(crate) mod ui_icons;
 pub mod verify;
+pub mod webfont;
 
 use crate::cli::{BuildOptions, CheckOptions};
 use crate::error::SiteError;
@@ -288,6 +288,7 @@ pub fn build_site_with_replay(
         opts.fonts_dir.as_deref(),
     )?;
     crate::contain_og::write_contain_og_cards(&data.contain_catalog, &opts.out)?;
+    crate::contain_og::write_route_og_cards(&opts.out)?;
     let replay_sri = if enable_replay && opts.target == crate::cli::SiteTarget::Website {
         Some(crate::replay::write_replay_asset(&opts.out)?)
     } else {

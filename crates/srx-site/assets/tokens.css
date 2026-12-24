@@ -615,7 +615,7 @@ a:hover { color: var(--srx-link-hover); text-decoration-thickness: 2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .forge-beam:hover::before,
-  .forge-beam:focus-within::before { animation: orbit-beam 9s linear infinite; opacity: 1; }
+  .forge-beam:focus-within::before { animation: orbit-beam 9s linear 2; opacity: 1; }
 }
 @media (prefers-color-scheme: light) {
   :root:has(#theme-auto:checked) .forge-beam::before,
@@ -1006,7 +1006,7 @@ strong { color: var(--srx-ink); }
 .ipc-packet { stroke-dasharray: 14 86; stroke-linecap: round; animation: none; }
 @media (prefers-reduced-motion: no-preference) {
   .topo-wrap:hover .ipc-packet,
-  .topo-wrap:focus-within .ipc-packet { animation: packet-flow 3.6s linear infinite; }
+  .topo-wrap:focus-within .ipc-packet { animation: packet-flow 3.6s linear 2; }
 }
 .pkt-gold { stroke: var(--srx-accent-hi); }
 .pkt-ok { stroke: var(--srx-ok); }
@@ -1402,7 +1402,7 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
   .cedar-shield-svg:hover .cs-audit,
   .cedar-shield-svg:focus-within .cs-beam,
   .cedar-shield-svg:focus-within .cs-out,
-  .cedar-shield-svg:focus-within .cs-audit { animation: packet-flow 3s linear infinite; }
+  .cedar-shield-svg:focus-within .cs-audit { animation: packet-flow 3s linear 2; }
 }
 .cs-out { stroke: var(--srx-ok); }
 .cs-audit { stroke: var(--srx-info); }
@@ -2249,7 +2249,7 @@ table code { overflow-wrap: normal; white-space: nowrap; }
   #topo-gui:checked ~ .topo-svg .ipc-packet.wire-gui,
   #topo-web:checked ~ .topo-svg .ipc-packet.wire-web,
   #topo-mob:checked ~ .topo-svg .ipc-packet.wire-mob,
-  #topo-tv:checked ~ .topo-svg .ipc-packet.wire-tv { animation: packet-flow 2.8s linear infinite; }
+  #topo-tv:checked ~ .topo-svg .ipc-packet.wire-tv { animation: packet-flow 2.8s linear 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {

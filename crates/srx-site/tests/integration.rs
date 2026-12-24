@@ -2904,7 +2904,7 @@ fn contain_routes_and_yaml_json_parity() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
-        fonts_dir: None,
+            fonts_dir: None,
         })
         .unwrap_or_else(|e| panic!("{label} build_site failed: {e}"));
         assert_eq!(manifest.js_file_count, 0, "{label}: expected 0 JS files");
@@ -3558,7 +3558,7 @@ fn contain_replay_opt_in_csp_sri_and_zero_js_isolation() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
-        fonts_dir: None,
+            fonts_dir: None,
         },
         true,
     )
@@ -3585,7 +3585,7 @@ fn contain_replay_opt_in_csp_sri_and_zero_js_isolation() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
-        fonts_dir: None,
+            fonts_dir: None,
         },
         true,
     )
@@ -3656,7 +3656,7 @@ fn standardized_nx_components_render_zero_js_on_both_targets() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
-        fonts_dir: None,
+            fonts_dir: None,
         })
         .unwrap_or_else(|e| panic!("{name} build failed: {e}"));
         let home = fs::read_to_string(out.join("index.html"))
@@ -3753,7 +3753,7 @@ fn dual_targets_emit_all_specs_adrs_features_and_principles() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
-        fonts_dir: None,
+            fonts_dir: None,
         })
         .unwrap_or_else(|e| panic!("{out_name} build_site failed: {e}"));
 
@@ -3893,7 +3893,7 @@ fn ide_parity_page_builds_cleanly_for_both_targets() {
             arcade_dir: None,
             island_dir: None,
             pitch_media_dir: None,
-        fonts_dir: None,
+            fonts_dir: None,
         })
         .unwrap_or_else(|e| panic!("build {target:?} failed: {e}"));
         let html = fs::read_to_string(out.join("ide/index.html"))
@@ -4195,7 +4195,11 @@ fn wave3_webfonts_woff1_csp_and_live_specimen_verify_cleanly() {
     let root = repo_root();
     for (target, origin, base_path) in [
         (SiteTarget::Website, "https://sharbh.dev", "/"),
-        (SiteTarget::GhPages, "https://sharbhdev.github.io", "/sharbh"),
+        (
+            SiteTarget::GhPages,
+            "https://sharbhdev.github.io",
+            "/sharbh",
+        ),
     ] {
         let out = temp_dir(&format!("wave3-site-{}", target.as_str()));
         build_site(&BuildOptions {
@@ -4247,15 +4251,8 @@ fn wave3_webfonts_woff1_csp_and_live_specimen_verify_cleanly() {
         let bad_css = format!("{site_css}\n@font-face {{ src: url('./fonts/missing.woff'); }}\n");
         fs::write(out.join("assets/site.css"), bad_css).unwrap_or_default();
         assert!(
-            srx_site::verify::verify_site(
-                &root,
-                &out,
-                target,
-                BuildMode::Slim,
-                base_path,
-                false,
-            )
-            .is_err()
+            srx_site::verify::verify_site(&root, &out, target, BuildMode::Slim, base_path, false,)
+                .is_err()
         );
         let _ = fs::remove_dir_all(&out);
     }

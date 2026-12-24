@@ -157,9 +157,9 @@ pub fn encode_ttf_to_woff1(ttf: &[u8]) -> Result<Vec<u8>, SiteError> {
         if pad > 0 {
             data_bytes.resize(data_bytes.len() + pad, 0);
         }
-        cur_offset = cur_offset
-            .checked_add(comp_len + pad)
-            .ok_or_else(|| SiteError::InvalidManifest("WOFF payload offset overflow.".to_owned()))?;
+        cur_offset = cur_offset.checked_add(comp_len + pad).ok_or_else(|| {
+            SiteError::InvalidManifest("WOFF payload offset overflow.".to_owned())
+        })?;
     }
 
     let total_len = data_start + data_bytes.len();

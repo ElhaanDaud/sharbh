@@ -809,6 +809,148 @@ fn glyph_5x7(ch: char) -> [u8; 7] {
     }
 }
 
+struct RouteOgCard {
+    file: &'static str,
+    bar_title: &'static str,
+    badge: &'static str,
+    title: &'static str,
+    subtitle: &'static str,
+    accent: [u8; 4],
+    stages: [(&'static str, &'static str, [u8; 4]); 4],
+}
+
+/// Writes deterministic `1200x630` OpenGraph PNG cards for core Sharbh routes.
+pub fn write_route_og_cards(out_dir: &Path) -> Result<(), SiteError> {
+    let dir = out_dir.join("assets/og");
+    fs::create_dir_all(&dir)?;
+    let cards: &[RouteOgCard] = &[
+        RouteOgCard {
+            file: "studio.png",
+            bar_title: "SHARBH // LIVE POLICY STUDIO",
+            badge: "0 HZ IDLE | SRI WASM",
+            title: "Cedar Policy Studio",
+            subtitle: "Test baseline containment invariants locally inside a sandboxed Rust-WASM island.",
+            accent: DANGER,
+            stages: [
+                ("01 REQUEST", "Agent / Exec", INFO),
+                ("02 AXES", "Dark / Tier3", AMBER),
+                ("03 GATE", "inv-2 Forbid", DANGER),
+                ("04 VERDICT", "DENY", DANGER),
+            ],
+        },
+        RouteOgCard {
+            file: "tools.png",
+            bar_title: "SHARBH // TOOL EXPLORER",
+            badge: "0 B JS | PURE CSS",
+            title: "Tool Explorer & Verdicts",
+            subtitle: "Filter every tracked developer tool by Supersede, Foundation, Interop, or Disqualified.",
+            accent: INFO,
+            stages: [
+                ("SUPERSEDE", "Pure Rust", AMBER),
+                ("FOUNDATION", "Permissive", INFO),
+                ("INTEROP", "Optional", OK),
+                ("FILTER", "0 B JS", OK),
+            ],
+        },
+        RouteOgCard {
+            file: "docs.png",
+            bar_title: "SHARBH // ARCHITECTURE HUB",
+            badge: "ASD-STE100 ISSUE 9",
+            title: "Architecture & Specs Hub",
+            subtitle: "Explore every Sharbh guide, crate specification, ADR, feature matrix, and research brief.",
+            accent: OK,
+            stages: [
+                ("SPECS", "Normative", INFO),
+                ("ADRS", "Accepted", OK),
+                ("MATRIX", "Cross-ADE", AMBER),
+                ("RESEARCH", "Verified", OK),
+            ],
+        },
+    ];
+    for card in cards {
+        let png = render_route_og_png(
+            card.bar_title,
+            card.badge,
+            card.title,
+            card.subtitle,
+            card.accent,
+            &card.stages,
+        )?;
+        fs::write(dir.join(card.file), png)?;
+    }
+    Ok(())
+}
+
+/// Renders one deterministic `1200x630` route OpenGraph PNG card.
+pub fn render_route_og_png(
+    bar_title: &str,
+    badge: &str,
+    title: &str,
+    subtitle: &str,
+    accent: [u8; 4],
+    stages: &[(&str, &str, [u8; 4]); 4],
+) -> Result<Vec<u8>, SiteError> {
+    let mut c = Canvas::new(OG_WIDTH, OG_HEIGHT, BG_CANVAS);
+    c.draw_grid(40, GRID_LINE);
+    c.fill_rect(0, 0, OG_WIDTH as i32, 62, BG_BAR);
+    c.fill_rect(0, 60, OG_WIDTH as i32, 2, AMBER);
+    c.fill_rect(48, 17, 6, 26, INK);
+    c.fill_rect(58, 12, 6, 31, AMBER);
+    c.fill_rect(68, 21, 6, 22, INFO);
+    c.draw_text(90, 23, &ascii_safe(bar_title), 2, INK);
+    c.draw_badge(860, 15, &ascii_safe(badge), 2, BG_INSET, INFO);
+
+    c.draw_badge(48, 96, "SHARBH.DEV", 2, AMBER_SOFT, AMBER);
+    c.draw_text(48, 148, &ascii_safe(title), 5, INK);
+    c.draw_text_wrapped(
+        Rect {
+            x: 48,
+            y: 214,
+            w: 1104,
+            h: 88,
+        },
+        2,
+        &ascii_safe(subtitle),
+        3,
+        PROSE,
+    );
+
+    let box_w = 248;
+    let gap = 36;
+    let y = 344;
+    for (idx, (eye, label, tone)) in stages.iter().enumerate() {
+        let x = 48 + (idx as i32) * (box_w + gap);
+        c.stroke_rounded_rect(
+            Rect {
+                x,
+                y,
+                w: box_w,
+                h: 138,
+            },
+            12,
+            2,
+            *tone,
+        );
+        c.fill_rect(x, y + 14, 6, 110, *tone);
+        c.draw_text(x + 22, y + 34, &ascii_safe(eye), 2, MUTED);
+        c.draw_text(x + 22, y + 74, &ascii_safe(label), 3, INK);
+        if idx < 3 {
+            c.fill_rect(x + box_w + 4, y + 68, gap - 8, 3, BORDER);
+        }
+    }
+
+    c.fill_rect(0, 566, OG_WIDTH as i32, 2, accent);
+    c.fill_rect(0, 568, OG_WIDTH as i32, 62, BG_BAR);
+    c.draw_text(
+        48,
+        591,
+        "SHARBH // RUN AGENTS LOCALLY. KEEP SECRETS CONTAINED.",
+        2,
+        MUTED,
+    );
+    encode_rgba_png(OG_WIDTH, OG_HEIGHT, &c.rgba)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -853,5 +995,29 @@ mod tests {
                 p1.len()
             );
         }
+    }
+
+    #[test]
+    fn route_og_cards_are_deterministic_1200x630_pngs_under_64k() {
+        let out = std::env::temp_dir().join(format!("srx-route-og-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&out);
+        write_route_og_cards(&out).unwrap_or_else(|e| panic!("write_route_og_cards failed: {e}"));
+        let out2 = std::env::temp_dir().join(format!("srx-route-og-b-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&out2);
+        write_route_og_cards(&out2)
+            .unwrap_or_else(|e| panic!("write_route_og_cards 2 failed: {e}"));
+        for name in ["studio.png", "tools.png", "docs.png"] {
+            let a = fs::read(out.join("assets/og").join(name))
+                .unwrap_or_else(|e| panic!("read {name}: {e}"));
+            let b = fs::read(out2.join("assets/og").join(name))
+                .unwrap_or_else(|e| panic!("read2 {name}: {e}"));
+            assert_eq!(a, b, "{name} must be deterministic");
+            assert_eq!(&a[..8], &PNG_SIGNATURE);
+            assert_eq!(u32::from_be_bytes([a[16], a[17], a[18], a[19]]), OG_WIDTH);
+            assert_eq!(u32::from_be_bytes([a[20], a[21], a[22], a[23]]), OG_HEIGHT);
+            assert!(a.len() < 65_536, "{name} exceeds 64 KiB: {}", a.len());
+        }
+        let _ = fs::remove_dir_all(&out);
+        let _ = fs::remove_dir_all(&out2);
     }
 }
