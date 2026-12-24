@@ -944,6 +944,7 @@ struct ChatScreen: View {
     @State private var delivery: InboxDeliveryMode = .steer
     @State private var btwMode = false
     @State private var timelineSearch = ""
+    @State private var sessionSearch = ""
     @State private var newAgentMode = "Build"
 
     private let agentModes = ["Build", "Plan", "General", "Explore"]
@@ -969,6 +970,7 @@ struct ChatScreen: View {
                 }
 
                 Section("Sessions (\(store.chatSessions.count))") {
+                    TextField("Filter sessions...", text: $sessionSearch)
                     if !store.client.tvKiosk {
                         HStack {
                             Picker("Mode", selection: $newAgentMode) {
@@ -980,7 +982,13 @@ struct ChatScreen: View {
                             .buttonStyle(.borderedProminent)
                         }
                     }
-                    ForEach(store.chatSessions) { chat in
+                    let q = sessionSearch.trimmingCharacters(in: .whitespaces)
+                    let visibleSessions = q.isEmpty ? store.chatSessions : store.chatSessions.filter {
+                        $0.sessionId.localizedCaseInsensitiveContains(q)
+                            || $0.agentMode.localizedCaseInsensitiveContains(q)
+                            || $0.repoId.localizedCaseInsensitiveContains(q)
+                    }
+                    ForEach(visibleSessions) { chat in
                         HStack {
                             Button {
                                 Task { await store.openChatSession(sessionId: chat.sessionId) }
@@ -1214,9 +1222,22 @@ struct SettingsScreen: View {
                     }
                     if !store.authAccounts.isEmpty {
                         ForEach(store.authAccounts) { acct in
-                            Text("\(acct.provider)/\(acct.handleLabel) (\(acct.authKind)) [\(acct.status)]")
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(.secondary)
+                            HStack {
+                                Text("\(acct.provider)/\(acct.handleLabel) (\(acct.authKind)) [\(acct.status)]")
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                if !store.client.tvKiosk {
+                                    Button("Switch") {
+                                        Task { await store.switchAuthProvider(provider: acct.provider, label: acct.handleLabel) }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    Button("Logout", role: .destructive) {
+                                        Task { await store.logoutAuthProvider(provider: acct.provider, label: acct.handleLabel) }
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
                         }
                     }
                     if !store.client.tvKiosk {

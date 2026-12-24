@@ -1557,7 +1557,17 @@ private fun ChatScreen(
         if (client.token.isNotEmpty()) refreshChat()
     }
 
+    var sessionQuery by remember { mutableStateOf("") }
     LazyColumn(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            OutlinedTextField(
+                value = sessionQuery,
+                onValueChange = { sessionQuery = it },
+                label = { Text("Filter sessions") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1609,7 +1619,13 @@ private fun ChatScreen(
                 }
             }
         }
-        items(sessions) { chat ->
+        val sq = sessionQuery.trim().lowercase()
+        val filteredSessions = if (sq.isEmpty()) sessions else sessions.filter {
+            it.sessionId.lowercase().contains(sq) ||
+                it.agentMode.lowercase().contains(sq) ||
+                it.egressTier.lowercase().contains(sq)
+        }
+        items(filteredSessions) { chat ->
             Card(modifier = Modifier.fillMaxWidth().clickable {
                 activeSessionId = chat.sessionId
                 loadDetail(chat.sessionId)
@@ -2040,11 +2056,30 @@ private fun SettingsScreen(
                     if (authAccounts.isNotEmpty()) {
                         Text("OS-Keychain Provider Refs (${authAccounts.size})", style = MaterialTheme.typography.titleSmall)
                         authAccounts.forEach { a ->
-                            Text(
-                                "${a.provider}/${a.handleLabel} (${a.authKind}) [${a.status}]",
-                                fontFamily = FontFamily.Monospace,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "${a.provider}/${a.handleLabel} (${a.authKind}) [${a.status}]",
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                if (!client.tvKiosk) {
+                                    OutlinedButton(onClick = {
+                                        Thread {
+                                            val res = runCatching { client.switchAuthProvider(a.provider, a.handleLabel) }
+                                            mainHandler.post { res.onSuccess { authAccounts = it.accounts } }
+                                        }.start()
+                                    }) { Text("Switch") }
+                                    OutlinedButton(onClick = {
+                                        Thread {
+                                            val res = runCatching { client.logoutAuthProvider(a.provider, a.handleLabel) }
+                                            mainHandler.post { res.onSuccess { authAccounts = it.accounts } }
+                                        }.start()
+                                    }) { Text("Logout") }
+                                }
+                            }
                         }
                     }
                     if (!client.tvKiosk) {

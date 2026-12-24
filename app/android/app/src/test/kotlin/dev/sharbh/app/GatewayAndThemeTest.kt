@@ -513,6 +513,12 @@ class GatewayAndThemeTest {
         assertThrows(IllegalStateException::class.java) {
             client.registerAuthProvider("openai", "work", "keychain://openai/work")
         }
+        assertThrows(IllegalStateException::class.java) {
+            client.switchAuthProvider("openai", "work")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            client.logoutAuthProvider("openai", "work")
+        }
         val liveClient = GatewayClient(baseUrl = "http://127.0.0.1:7840", token = "tok", tvKiosk = false)
         assertThrows(IllegalArgumentException::class.java) {
             liveClient.registerAuthProvider("openai", "bad", "sk-1234567890abcdefghijklmnop")

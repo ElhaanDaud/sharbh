@@ -811,6 +811,28 @@ public final class GatewayClient: @unchecked Sendable {
         return try decoder.decode(AuthProviderResp.self, from: data)
     }
 
+    /// Switches the active OS-keychain account reference (blocked in TV kiosk mode).
+    public func switchAuthProvider(provider: String, label: String) async throws -> AuthProviderResp {
+        let body: [String: Any] = [
+            "action": "switch",
+            "provider_id": provider,
+            "account_label": label,
+        ]
+        let data = try await postData("/api/v1/auth/provider", body: body)
+        return try decoder.decode(AuthProviderResp.self, from: data)
+    }
+
+    /// Removes an OS-keychain provider account reference (blocked in TV kiosk mode).
+    public func logoutAuthProvider(provider: String, label: String) async throws -> AuthProviderResp {
+        let body: [String: Any] = [
+            "action": "logout",
+            "provider_id": provider,
+            "account_label": label,
+        ]
+        let data = try await postData("/api/v1/auth/provider", body: body)
+        return try decoder.decode(AuthProviderResp.self, from: data)
+    }
+
     // MARK: - T3 Code Thread Hub & Control-Plane Parity (`FF-188`..`FF-194`)
 
     public func listThreads() async throws -> [ThreadRecord] {

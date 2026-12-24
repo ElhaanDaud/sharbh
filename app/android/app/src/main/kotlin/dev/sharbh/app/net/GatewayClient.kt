@@ -524,6 +524,26 @@ class GatewayClient(
         )
     }
 
+    fun switchAuthProvider(provider: String, label: String): AuthProviderResp {
+        val payload = JSONObject()
+            .put("action", "switch")
+            .put("provider_id", provider)
+            .put("account_label", label)
+        return AuthProviderResp.fromJson(
+            JSONObject(postRaw("/api/v1/auth/provider", payload, allowInKiosk = false)),
+        )
+    }
+
+    fun logoutAuthProvider(provider: String, label: String): AuthProviderResp {
+        val payload = JSONObject()
+            .put("action", "logout")
+            .put("provider_id", provider)
+            .put("account_label", label)
+        return AuthProviderResp.fromJson(
+            JSONObject(postRaw("/api/v1/auth/provider", payload, allowInKiosk = false)),
+        )
+    }
+
     fun getPins(): PinSyncResp = PinSyncResp.fromJson(JSONObject(getRaw("/api/v1/pins")))
 
     fun syncPins(action: Int, sessionIds: List<String>): PinSyncResp {

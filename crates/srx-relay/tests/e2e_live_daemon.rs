@@ -1522,6 +1522,42 @@ done\n",
         );
         assert!(au_ok_body.contains("openai"), "{au_ok_body}");
 
+        // Wave 8: auth switch and logout via relay gateway.
+        let (au_sw_head, au_sw_body) = http_post(
+            port,
+            "/api/v1/auth/provider",
+            root_token,
+            &json!({
+                "action": "switch",
+                "provider_id": "openai",
+                "account_label": "work"
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(
+            au_sw_head.starts_with("HTTP/1.1 200 OK"),
+            "{au_sw_head} {au_sw_body}"
+        );
+        assert!(au_sw_body.contains("openai"), "{au_sw_body}");
+        let (au_lo_head, au_lo_body) = http_post(
+            port,
+            "/api/v1/auth/provider",
+            root_token,
+            &json!({
+                "action": "logout",
+                "provider_id": "openai",
+                "account_label": "work"
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(
+            au_lo_head.starts_with("HTTP/1.1 200 OK"),
+            "{au_lo_head} {au_lo_body}"
+        );
+        assert!(au_lo_body.contains("\"accounts\":[]"), "{au_lo_body}");
+
         // 5. Delete sessions & verify unauthenticated access is rejected.
         let (unauth_head, _) = http_get(port, "/api/v1/chat/sessions", None).await;
         assert!(

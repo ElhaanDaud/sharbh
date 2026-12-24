@@ -377,6 +377,24 @@ public final class SharbhStore: ObservableObject {
         }
     }
 
+    public func switchAuthProvider(provider: String, label: String) async {
+        do {
+            let resp = try await client.switchAuthProvider(provider: provider, label: label)
+            authAccounts = resp.accounts
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func logoutAuthProvider(provider: String, label: String) async {
+        do {
+            let resp = try await client.logoutAuthProvider(provider: provider, label: label)
+            authAccounts = resp.accounts
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
     public func refreshAuthProviders() async {
         if let resp = try? await client.listAuthProviders() {
             authAccounts = resp.accounts
