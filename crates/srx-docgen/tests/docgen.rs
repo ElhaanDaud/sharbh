@@ -1376,3 +1376,68 @@ fn adr_readme_decision_tradeoffs_and_mermaid_cover_all_adrs() {
         );
     }
 }
+
+#[test]
+fn dossiers_readme_covers_all_dossiers_without_duplicates() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let readme = fs::read_to_string(root.join("dossiers/README.md"))
+        .unwrap_or_else(|e| panic!("read dossiers/README.md failed: {e}"));
+    let Some(start) = readme.find("## All 16 Research Tracks") else {
+        panic!("missing '## All 16 Research Tracks' section in dossiers/README.md");
+    };
+    let tracks = &readme[start..];
+
+    let mut counts = std::collections::BTreeMap::<String, usize>::new();
+    for link in extract_rel_links(tracks) {
+        let Some(rest) = link.strip_prefix("./") else {
+            continue;
+        };
+        let Some(slug) = rest.strip_suffix("/README.md") else {
+            continue;
+        };
+        if !slug.is_empty() && !slug.contains('/') {
+            *counts.entry(slug.to_owned()).or_insert(0) += 1;
+        }
+    }
+
+    let duplicates: Vec<(&str, usize)> = counts
+        .iter()
+        .filter(|&(_, c)| *c > 1)
+        .map(|(k, c)| (k.as_str(), *c))
+        .collect();
+    assert!(
+        duplicates.is_empty(),
+        "duplicate dossier links in dossiers/README.md 'All 16 Research Tracks': {duplicates:?}"
+    );
+
+    let mut on_disk = std::collections::BTreeSet::new();
+    let entries = fs::read_dir(root.join("dossiers"))
+        .unwrap_or_else(|e| panic!("read dossiers/ failed: {e}"));
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|e| panic!("dir entry error: {e}"));
+        let path = entry.path();
+        if !path.is_dir() || !path.join("README.md").is_file() {
+            continue;
+        }
+        if let Some(slug) = path.file_name().and_then(|s| s.to_str()) {
+            on_disk.insert(slug.to_owned());
+        }
+    }
+
+    let missing: Vec<&String> = on_disk
+        .iter()
+        .filter(|slug| !counts.contains_key(*slug))
+        .collect();
+    let stale: Vec<&String> = counts
+        .keys()
+        .filter(|slug| !on_disk.contains(*slug))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "dossiers missing from dossiers/README.md 'All 16 Research Tracks': {missing:?}"
+    );
+    assert!(
+        stale.is_empty(),
+        "stale dossier links in dossiers/README.md 'All 16 Research Tracks': {stale:?}"
+    );
+}

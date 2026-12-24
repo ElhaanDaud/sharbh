@@ -19,6 +19,7 @@
 
 | Document | Role |
 | :--- | :--- |
+| [../design/README.md](../design/README.md) | Master Technical Design Index covering all Sharbh architecture, business, security, and platform design docs |
 | [../principles/README.md](../principles/README.md) | Fifteen Normative Core Principles (`P-01`–`P-15`), Two-Phase Precedence (`M-01`), TRIZ Matrix, and Verified Literature |
 | [principles.md](../design/principles.md) | Core Principles EGM Brainstorm Brief (Wave 1 7-Lens + Wave 2 3-Lens Review Ledgers, Rejected Options) |
 | [sharbh.md](../design/sharbh.md) | Full-Vision Concept Brief (EGM Brainstorm, Pass-1 + Pass-2 + Wave-2 audits, TRIZ resolutions, IFR, and 6 frameworks) |
@@ -26,22 +27,22 @@
 | [architecture.md](../design/architecture.md) | Finalized `/egm-draft` Master Design Document (CUJs, Architecture, Alternatives, NFRs, File Plan; ready for `/egm-review`) |
 | [swarm.md](../design/swarm.md) | Resolved Swarm Command Lifecycle and Functional Role Architecture (`A3`/`B2`/`C1`/`D1`/`E1`, 6+2 functional roles, Core 6 harness matrix, `v0.0.1`/`v0.1.0` plan, `F1` OR deferred; ready for Phase 1) |
 | [inference.md](../design/inference.md) | Finalized `/egm-draft` Local-First Hybrid LLM Inference Design (16 GB Baseline, `SupervisedAirgap`, Single `srxd` Lease Broker, `srx-llm-local` Parity Gate, Pure-Rust `SrxContract`/`SAP`; ready for `/egm-review`) |
-| [roadmap.md](../design/roadmap.md) | Approved `v0.1.0`–`v1.0.0` Release Roadmap (`30 + 4 + 2 + 8 = 44` crates, 3-OS Desktop + Mobile + Relay + Verify/Index `v0.1.0`, exit gates, and pre-kickoff freeze) |
-| [gui.md](../design/gui.md) | Rust GUI Stack Brainstorm RFC (29-Library Audit, 7-Goldfish Review, TRIZ `srx-gui` Architecture, `W1`–`W5` Benchmark Spec) |
-| [renderer.md](../design/renderer.md) | Approved `/egm-draft` + EGM Stages 5–9 GUI Architecture and `srx-gui` Evolution Design (Semantic `StranglerSeam`, Direct `web-sys` WebGPU, Phase B1/B2 Gate Plan) |
+| [roadmap.md](../design/roadmap.md) | Approved `v0.1.0`–`v1.0.0` Release Roadmap (`38 + 3 + 0 + 3 = 44` crates, 3-OS Desktop + Mobile + Relay + Verify/Index `v0.1.0`, exit gates, and pre-kickoff freeze) |
+| [gui.md](../design/gui.md) | Active Pointer to `SharbhDev/prangri` Rust GUI Stack Audit (29-Library Audit, `srx-gui` Architecture, `W1`–`W5` Benchmark Spec) |
+| [renderer.md](../design/renderer.md) | Active Pointer to `SharbhDev/prangri` GUI Renderer and `StranglerSeam` Architecture (Direct `web-sys` WebGPU, Phase B1/B2 Gate Plan) |
 | [portal.md](../design/portal.md) | Reviewed Three-Surface Web Platform Design (`sharbhdev.github.io/sharbh` GitHub Pages + `sharbh.dev` pure-HTML/CSS Rust website with persona tracks/drills + `v0.3.0` `app.sharbh.dev` handoff; ready for Phase 0-1 implementation) |
 | [brand.md](../design/brand.md) | Approved Sharbh Trinity Dedicated Design System in `./brand/` (`schema_version = 2`, 10 symmetric families + 2 HC baselines = 22 themes / 44 states, zero-relocation `.rodata`, `srx-icons` at `0B`, and private `shulni`/`prangri` submodules) |
-| [shulini.md](../design/shulini.md) | Draft Two-Track Architecture (`Track A` Rust/`gpui` baseline and `Track B` `Sharbh -> srx-sbc / Pratyangira -> Shulini (.sn)`, Misery Floor, `PQC` boundary, `30+14=44` roadmap + `7` host tools, Gates `G0`–`G17`; EGM Stages 5–9 reviewed) |
+| [shulini.md](../design/shulini.md) | Active Pointer to `SharbhDev/shulni` Two-Track Architecture (Track A Rust baseline and excluded Track B `Shulni`/`Prangri`, Gates `G0`–`G17`) |
 | [sources.md](./sources.md) | 22-Source Coverage Ledger (`2,114` repos, verified Tier-1 accounting, alias map, hygiene exclusions) |
 | [settings.md](../design/settings.md) | Cross-ADE Application Settings, Precedence, Fail-Closed Defaults, and Keybindings Matrix (`-> .srx/config.toml`) |
 | [journeys.md](../design/journeys.md) | End-to-End Developer Workflow and Journey Analysis (12 canonical daily developer workflows and build gaps) |
 | [landscape.md](../design/landscape.md) | 16-Track Landscape Matrix, Crate Audit, Non-Cargo SBOM, Threat Model, Mermaid Topology Diagram & STE-100 Glossary |
-| [adr/README.md](../adr/README.md) | Ten Frozen Architecture Decision Records (ADR-0001 through ADR-0010, Accepted) |
-| [../specs/README.md](../specs/README.md) | Nine Reconciled Normative Rust Crate Specifications (`/egm-draft`), DAG, Glossary, and 7-Goldfish Audit Ledger |
+| [adr/README.md](../adr/README.md) | Architecture Decision Records Index (`ADR-0001` onward, Accepted and Proposed) |
+| [../specs/README.md](../specs/README.md) | Ten Normative Specifications (nine Track A pure-Rust crate specs and one excluded Track B compiler spec), DAG, Glossary, and Audit Ledger |
 | [../brand/DESIGN.md](../brand/DESIGN.md) | Canonical Sharbh Trinity visual design system (`schema_version = 2`, 10 families, 22 themes / 44 CVD states, typography, motion, and Safety Capsule rules) |
-| [../brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, Lucide UI icons, TUI fallbacks, and status glyphs |
+| [../brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) | Standardized Sharabheshwara brand rules, color tokens, first-party Apache-2.0 vector IR icons (`srx-icons`), TUI fallbacks, and status glyphs |
 | [../features/README.md](../features/README.md) | Sharbh Feature Specifications Index (`20` feature docs including `plan.md`, `freeze.md`, `unified.md`, `voice.md`, and internet wishlist) |
-| [../features/freeze.md](../features/freeze.md) | Full Pre-Code Feature Freeze Ledger (`FF-001`–`FF-131` plus `31` cut anti-features across `ORCA`, `RSCode`, and `OpenCode v2.6.4`) |
+| [../features/freeze.md](../features/freeze.md) | Full Pre-Code Feature Freeze Ledger (`FF-001`–`FF-216` plus cut anti-features across `ORCA`, `RSCode`, `OpenCode`, `Zed`, and `T3 Code`) |
 | [../features/matrix.md](../features/matrix.md) | Extensive Cross-ADE Feature Matrix (106 rows), Token-Saving Matrix, and Auth-Rotation Matrix |
 | [../research/README.md](../research/README.md) | Verified Academic Literature Catalog (`catalog.yaml`, `protocol.md`, `receipts.jsonl`, BibTeX, and 12 ASD-STE100 Domain Briefs) |
 | [../AGENTS.md](../AGENTS.md) | Workspace rule enforcing clean-room reverse-engineering and pure-Rust `Supersede` posture |
@@ -220,6 +221,9 @@
 | Langflow | [langflow](./langflow/README.md) | Open-source, **MIT** | **Supersede** |
 | Khoj | [khoj](./khoj/README.md) | Open-source copyleft, **`AGPL-3.0`** *(maintenance mode)* | **Disqualified** |
 | Activepieces | [activepieces](./activepieces/README.md) | Split: **`MIT Expat`** + `packages/ee/` proprietary Enterprise | **Disqualified** |
+| AiderDesk | [aider-desk](./aider-desk/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| GitKraken Kepler | [gitkraken-kepler](./gitkraken-kepler/README.md) | **Proprietary / Closed-Source** *(public preview `0.x`)* | **Supersede** |
+| Verdent (Verdent Deck) | [verdent](./verdent/README.md) | **Proprietary / Commercial** | **Supersede** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -254,6 +258,7 @@
 | Athas | [athas](./athas/README.md) | Open-source, **AGPL-3.0** *(clean-room only)* | **Supersede** |
 | Fletch | [fletch](./fletch/README.md) | Open-source, **AGPL-3.0** *(beta; clean-room only)* | **Supersede** |
 | Spatial Canvas IDEs Cluster (5 repos) | [canvas-ides](./canvas-ides/README.md) | Mixed *(grouped cluster)* | **Supersede** |
+| JetBrains Air | [jetbrains-air](./jetbrains-air/README.md) | **Proprietary / Closed-Source** *(bundled with JetBrains 2026.3)* | **Supersede** |
 
 ### 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 
@@ -310,6 +315,9 @@
 | ShellGPT | [shell-gpt](./shell-gpt/README.md) | Open-source, **MIT** | **Supersede** |
 | gptme | [gptme](./gptme/README.md) | Open-source, **MIT** | **Supersede** |
 | LLxprt Code | [llxprt-code](./llxprt-code/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Claw Code | [claw-code](./claw-code/README.md) | Open-source, **MIT** *(agent-managed clean-room Rust reconstruction)* | **Supersede** |
+| Codebuff | [codebuff](./codebuff/README.md) | Open-source, **Apache-2.0** *(formerly `CodebuffAI/codebuff`; `CodebuffAI/freebuff`)* | **Supersede** |
+| Grok Build (xAI) | [grok-build](./grok-build/README.md) | Open-source, **Apache-2.0** *(Rust TUI/CLI harness)* | **Supersede** |
 
 ### 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 
@@ -613,6 +621,8 @@
 | VictoriaMetrics | [victoriametrics](./victoriametrics/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Grafana Tempo | [tempo](./tempo/README.md) | Strong network copyleft, **`AGPL-3.0`** | **Disqualified** |
 | Kubeshark | [kubeshark](./kubeshark/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Hugging Face (Hub and Inference Providers) | [huggingface](./huggingface/README.md) | **Proprietary** hosted platform *(model weights carry individual upstream licenses)* | **Interop** |
+| OpenCode Zen / Go | [opencode-zen](./opencode-zen/README.md) | **Proprietary** commercial SaaS model gateway *(separate from `MIT` OpenCode CLI/ADE)* | **Interop** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
