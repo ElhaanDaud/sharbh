@@ -5202,7 +5202,7 @@ fn render_investors_page(
                 label: "M3/M4 Stop-Loss",
                 eyebrow: "Gate 04 · Act-1 Pilots & Act-2 Labs",
                 title: "Commercial Pilots and Track B Kill Switch",
-                body: "Run customer-VPC pilots inside private sharbh-enterprise. Quarterly M4 hardware and model checks govern Shulni and Prangri independently.",
+                body: "Run customer-VPC pilots inside a separate private enterprise repository. Quarterly M4 hardware and model checks govern Shulni and Prangri independently.",
                 code: Some("cargo xtask sn probe --require-hardware"),
                 badges: &[
                     NxBadge {
@@ -5253,7 +5253,7 @@ fn render_investors_page(
         &[
             NxAccordionItem {
                 question: "How does Sharbh build a commercial moat under sole Apache-2.0?",
-                answer: "Open-source runtime code stays perpetually forkable with zero CLA and zero runtime lockouts. Regulated enterprises pay for HSM-notarized air-gap builds, reachability-triaged VEX feeds, compliance crosswalks, SLA turnaround, legal indemnity, and source escrow inside private SharbhDev/sharbh-enterprise.",
+                answer: "Open-source runtime code stays perpetually forkable with zero CLA and zero runtime lockouts. Regulated enterprises pay for HSM-notarized air-gap builds, reachability-triaged VEX feeds, compliance crosswalks, SLA turnaround, legal indemnity, and source escrow inside a separate private enterprise repository.",
                 open: true,
             },
             NxAccordionItem {

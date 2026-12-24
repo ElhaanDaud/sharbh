@@ -27,8 +27,11 @@ Read these files first:
 
 ## Development Front-Doors and Bug/Feature Reports
 
-Sharbh keeps all canonical agent instructions under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.yaml`). Nine command templates live under `.agents/doors/*.md`:
+Sharbh keeps all canonical agent instructions under `.agents/` (`.agents/rules/sharbh.md`, `.agents/doors/*.md`, `.agents/skills/`, and `.agents/hooks.yaml`). Twelve command templates live under `.agents/doors/*.md`:
 
+* `/brainstorm` — Run read-only interactive ideation to align scope before planning or drafting.
+* `/hyperplan` — Run read-only two-stage research and blind cold-context planning.
+* `/map` — Build a read-only codebase and dependency map.
 * `/start` — Verify local setup and create a persistent worktree.
 * `/fix` — Fetch, classify, fix, verify, and close GitHub issues.
 * `/land` — Verify changes, commit atomically, land, and remove the worktree.

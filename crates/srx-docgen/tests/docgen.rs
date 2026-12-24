@@ -1483,3 +1483,22 @@ fn dossiers_readme_covers_all_dossiers_without_duplicates() {
         "stale dossier links in dossiers/README.md 'All 16 Research Tracks': {stale:?}"
     );
 }
+
+#[test]
+fn contributing_covers_all_agent_doors() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let facts = scan_repo(&root).unwrap_or_else(|e| panic!("scan failed: {e}"));
+    assert!(!facts.doors.is_empty(), "expected doors in .agents/doors/");
+    let contributing = fs::read_to_string(root.join("CONTRIBUTING.md"))
+        .unwrap_or_else(|e| panic!("read CONTRIBUTING.md failed: {e}"));
+    let missing: Vec<String> = facts
+        .doors
+        .iter()
+        .filter(|door| !contributing.contains(&format!("`/{}`", door.stem)))
+        .map(|door| door.stem.clone())
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "CONTRIBUTING.md missing .agents/doors/*.md entries: {missing:?}"
+    );
+}
