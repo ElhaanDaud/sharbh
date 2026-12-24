@@ -31,9 +31,16 @@ const fn unix_o_nofollow() -> i32 {
     {
         0x0100
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
     {
-        0x20000
+        0o100000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0o400000
     }
     #[cfg(not(any(
         target_os = "macos",
@@ -47,6 +54,69 @@ const fn unix_o_nofollow() -> i32 {
     {
         0
     }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+fn is_unsafe_path_str(path: &str) -> bool {
+    path.is_empty()
+        || path.chars().any(|c| {
+            c.is_control()
+                || matches!(
+                    c,
+                    '\u{00AD}'
+                        | '\u{061C}'
+                        | '\u{200B}'..='\u{200F}'
+                        | '\u{202A}'..='\u{202E}'
+                        | '\u{2060}'..='\u{2069}'
+                        | '\u{FEFF}'
+                        | '\u{E0000}'..='\u{E007F}'
+                )
+        })
+}
+
+fn is_native_binary_header(header: &[u8; 8]) -> bool {
+    let is_elf = header[0..4] == *b"\x7fELF";
+    let is_macho = matches!(
+        &header[0..4],
+        [0xFE, 0xED, 0xFA, 0xCE]
+            | [0xCE, 0xFA, 0xED, 0xFE]
+            | [0xFE, 0xED, 0xFA, 0xCF]
+            | [0xCF, 0xFA, 0xED, 0xFE]
+            | [0xCA, 0xFE, 0xBA, 0xBE]
+            | [0xBE, 0xBA, 0xFE, 0xCA]
+    );
+    let is_pe = header[0..2] == *b"MZ";
+    is_elf || is_macho || is_pe
 }
 
 struct SelfTestToolHandler;
@@ -205,6 +275,9 @@ fn run_self_test() -> Result<(), String> {
 }
 
 fn read_portable_wasm_nofollow(path: &Path) -> Result<Vec<u8>, String> {
+    if is_unsafe_path_str(&path.to_string_lossy()) {
+        return Err("unsafe or empty wasm plugin path rejected".to_owned());
+    }
     let meta =
         fs::symlink_metadata(path).map_err(|e| format!("cannot stat '{}': {e}", path.display()))?;
     if meta.file_type().is_symlink() {
@@ -224,13 +297,50 @@ fn read_portable_wasm_nofollow(path: &Path) -> Result<Vec<u8>, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        opts.custom_flags(unix_o_nofollow());
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
     }
-    let file = opts
+    let mut file = opts
         .open(path)
         .map_err(|e| format!("cannot open '{}': {e}", path.display()))?;
-    let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
-    file.take(MAX_WASM_PLUGIN_BYTES + 1)
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| format!("cannot stat opened '{}': {e}", path.display()))?;
+    if !opened_meta.file_type().is_file() {
+        return Err(format!("non-regular file rejected: '{}'", path.display()));
+    }
+    if opened_meta.len() > MAX_WASM_PLUGIN_BYTES {
+        return Err(format!(
+            "wasm plugin exceeds max size ({} bytes)",
+            MAX_WASM_PLUGIN_BYTES
+        ));
+    }
+    let mut header = [0u8; 8];
+    let mut read_hdr = 0usize;
+    while read_hdr < header.len() {
+        match file.read(&mut header[read_hdr..]) {
+            Ok(0) => {
+                return Err(
+                    "wasm plugin is too short to be a valid portable WebAssembly binary".to_owned(),
+                );
+            }
+            Ok(n) => read_hdr += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(format!("cannot read '{}': {e}", path.display())),
+        }
+    }
+    if is_native_binary_header(&header) {
+        return Err(format!(
+            "precompiled native or .cwasm binary rejected: '{}'",
+            path.display()
+        ));
+    }
+    let initial_cap = usize::try_from(opened_meta.len())
+        .unwrap_or(0)
+        .min(1024 * 1024)
+        .max(header.len());
+    let mut bytes = Vec::with_capacity(initial_cap);
+    bytes.extend_from_slice(&header);
+    file.take(MAX_WASM_PLUGIN_BYTES.saturating_sub(7))
         .read_to_end(&mut bytes)
         .map_err(|e| format!("cannot read '{}': {e}", path.display()))?;
     if bytes.len() as u64 > MAX_WASM_PLUGIN_BYTES {
@@ -327,5 +437,72 @@ fn main() {
             );
             std::process::exit(2);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{asm_fixture, read_portable_wasm_nofollow};
+    use std::fs;
+    use std::path::Path;
+
+    #[test]
+    fn read_portable_wasm_hardening_checks() -> Result<(), Box<dyn std::error::Error>> {
+        let base =
+            std::env::temp_dir().join(format!("srx-wasm-main-harden-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base)?;
+
+        // Valid portable WASM module succeeds.
+        let valid = base.join("add.wasm");
+        let add_bytes = asm_fixture::add_module();
+        fs::write(&valid, &add_bytes)?;
+        assert_eq!(read_portable_wasm_nofollow(&valid)?, add_bytes);
+
+        // Unsafe paths rejected.
+        for bad in [
+            "",
+            "/tmp/a\nb.wasm",
+            "/tmp/a\u{202E}b.wasm",
+            "/tmp/a\u{E0061}b.wasm",
+        ] {
+            assert!(read_portable_wasm_nofollow(Path::new(bad)).is_err());
+        }
+
+        // Disguised native binaries fail fast with precompiled/rejected message.
+        for (name, hdr) in [
+            ("elf.wasm", b"\x7fELF\x02\x01\x01\x00".as_slice()),
+            (
+                "macho64.wasm",
+                b"\xCF\xFA\xED\xFE\x00\x00\x00\x00".as_slice(),
+            ),
+            ("fat.wasm", b"\xBE\xBA\xFE\xCA\x00\x00\x00\x00".as_slice()),
+            ("pe.wasm", b"MZ\x90\x00\x03\x00\x00\x00".as_slice()),
+        ] {
+            let p = base.join(name);
+            fs::write(&p, hdr)?;
+            let err = read_portable_wasm_nofollow(&p).err().unwrap_or_default();
+            assert!(
+                err.contains("precompiled") && err.contains("rejected"),
+                "{name}: {err}"
+            );
+        }
+
+        // Short file and directory rejected.
+        let short = base.join("short.wasm");
+        fs::write(&short, b"\x00asm")?;
+        assert!(read_portable_wasm_nofollow(&short).is_err());
+        assert!(read_portable_wasm_nofollow(&base).is_err());
+
+        #[cfg(unix)]
+        {
+            let link = base.join("link.wasm");
+            std::os::unix::fs::symlink(&valid, &link)?;
+            let err = read_portable_wasm_nofollow(&link).err().unwrap_or_default();
+            assert!(err.contains("symlink"), "unexpected symlink err: {err}");
+        }
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
     }
 }
