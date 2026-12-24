@@ -225,6 +225,7 @@ jobs:
             --origin https://sharbh.dev \
             --base-path / \
             --arcade-dir target/arcade \
+            --enable-replay \
             "${EXTRA[@]}"
 
       - name: Verify emitted edge config and arcade assets
@@ -232,6 +233,9 @@ jobs:
         run: |
           test -f dist/website/_headers
           test -f dist/website/_redirects
+          test -f dist/website/contain/index.html
+          test -f dist/website/contain/replay/index.html
+          test -f dist/website/assets/replay/verify.js
           test -f dist/website/assets/arcade/srx_arcade.wasm
           test -f dist/website/assets/arcade/boot.js
           test -f dist/website/assets/arcade.css
@@ -324,7 +328,7 @@ jobs:
             echo "ERROR: build-manifest.json did not match git_sha=${GITHUB_SHA}"
             exit 1
           fi
-          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/brand/" "/benchmarks/" "/labs/" "/investors/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
+          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/contain/" "/contain/exfil/" "/contain/replay/" "/assets/replay/verify.js" "/brand/" "/benchmarks/" "/labs/" "/investors/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
             code="000"
             for route_try in 1 2 3 4 5 6; do
               code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}${path}")
@@ -345,6 +349,15 @@ jobs:
             hdrs=$(curl -sSI "${base}${apath}")
             echo "$hdrs" | grep -qi "script-src 'self' 'wasm-unsafe-eval'"
           done
+          contain_hdrs=$(curl -sSI "${base}/contain/")
+          echo "$contain_hdrs" | grep -qi "script-src 'none'"
+          replay_hdrs=$(curl -sSI "${base}/contain/replay/")
+          echo "$replay_hdrs" | grep -qi "script-src 'self'"
+          echo "$replay_hdrs" | grep -qi "connect-src 'none'"
+          if echo "$replay_hdrs" | grep -qi "wasm-unsafe-eval"; then
+            echo "ERROR: /contain/replay/ must not permit wasm-unsafe-eval"
+            exit 1
+          fi
           arch_html=$(curl -fsSL "${base}/docs/guides/architecture/")
           if echo "$arch_html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js'; then
             echo "ERROR: Cloudflare email obfuscation leaked into /docs/guides/architecture/"
