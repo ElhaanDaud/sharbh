@@ -947,9 +947,8 @@ fn render_workspace_verify_panel() -> &'static str {
 
 fn render_sharbh_nx_sections(target: SiteTarget, resolver: &UrlResolver) -> String {
     use crate::nx::{
-        NxAccordionItem, NxBadge, NxCompare, NxCompareRow, NxGauge, NxIslandCta, NxStep,
-        NxStepper, NxTone, render_accordion, render_compare, render_gauges, render_island_cta,
-        render_stepper,
+        NxAccordionItem, NxBadge, NxCompare, NxCompareRow, NxGauge, NxIslandCta, NxStep, NxStepper,
+        NxTone, render_accordion, render_compare, render_gauges, render_island_cta, render_stepper,
     };
 
     let stepper = render_stepper(&NxStepper {
@@ -963,8 +962,14 @@ fn render_sharbh_nx_sections(target: SiteTarget, resolver: &UrlResolver) -> Stri
                 body: "Every prompt, file edit, and shell request enters srxd as a typed record scoped to the active worktree.",
                 code: Some("srx request --worktree main --tool shell --cmd \"cargo test\""),
                 badges: &[
-                    NxBadge { label: "Typed RPC", tone: NxTone::Info },
-                    NxBadge { label: "Worktree Scoped", tone: NxTone::Accent },
+                    NxBadge {
+                        label: "Typed RPC",
+                        tone: NxTone::Info,
+                    },
+                    NxBadge {
+                        label: "Worktree Scoped",
+                        tone: NxTone::Accent,
+                    },
                 ],
             },
             NxStep {
@@ -972,10 +977,18 @@ fn render_sharbh_nx_sections(target: SiteTarget, resolver: &UrlResolver) -> Stri
                 eyebrow: "Step 02 · Policy Kernel",
                 title: "Evaluate Fail-Closed Cedar Rules",
                 body: "A single forbid rule overrides every permit rule before any process starts or credential proxy opens.",
-                code: Some("forbid (principal, action, resource) when { context.axes.sandboxTier == \"Tier3WorktreeOnly\" && !context.hasVerifiedTier3Override };"),
+                code: Some(
+                    "forbid (principal, action, resource) when { context.axes.sandboxTier == \"Tier3WorktreeOnly\" && !context.hasVerifiedTier3Override };",
+                ),
                 badges: &[
-                    NxBadge { label: "Default Deny", tone: NxTone::Ok },
-                    NxBadge { label: "cedar-policy v4", tone: NxTone::Info },
+                    NxBadge {
+                        label: "Default Deny",
+                        tone: NxTone::Ok,
+                    },
+                    NxBadge {
+                        label: "cedar-policy v4",
+                        tone: NxTone::Info,
+                    },
                 ],
             },
             NxStep {
@@ -985,8 +998,14 @@ fn render_sharbh_nx_sections(target: SiteTarget, resolver: &UrlResolver) -> Stri
                 body: "Commands execute inside Linux Landlock and seccomp or macOS Seatbelt so host keys and parent directories stay unreachable.",
                 code: Some("srx-sandbox: apply Landlock FS allowlist + Seatbelt deny-default"),
                 badges: &[
-                    NxBadge { label: "Landlock + Seatbelt", tone: NxTone::Ok },
-                    NxBadge { label: "No Host Keys", tone: NxTone::Warn },
+                    NxBadge {
+                        label: "Landlock + Seatbelt",
+                        tone: NxTone::Ok,
+                    },
+                    NxBadge {
+                        label: "No Host Keys",
+                        tone: NxTone::Warn,
+                    },
                 ],
             },
             NxStep {
@@ -996,8 +1015,14 @@ fn render_sharbh_nx_sections(target: SiteTarget, resolver: &UrlResolver) -> Stri
                 body: "Shadow-Git checkpoints restore workspace files cleanly while preserving immutable audit receipts.",
                 code: Some("srx /undo --stage   # preview diff -> commit rollback"),
                 badges: &[
-                    NxBadge { label: "Two-Phase Revert", tone: NxTone::Ok },
-                    NxBadge { label: "Audit Intact", tone: NxTone::Accent },
+                    NxBadge {
+                        label: "Two-Phase Revert",
+                        tone: NxTone::Ok,
+                    },
+                    NxBadge {
+                        label: "Audit Intact",
+                        tone: NxTone::Accent,
+                    },
                 ],
             },
         ],
@@ -1046,7 +1071,9 @@ fn render_sharbh_nx_sections(target: SiteTarget, resolver: &UrlResolver) -> Stri
             },
         ],
         evidence_summary: Some("Methodology: Measured facts vs. pre-binary Targets"),
-        evidence_body: Some("Electron idle memory reflects published baseline measurements (741-2,397 MiB). Sharbh daemon (<50 MiB) and desktop (<=180 MiB) figures are pre-binary v0.1.0 CI exit targets. Homepage 0 B JS/WASM is measured on every site build."),
+        evidence_body: Some(
+            "Electron idle memory reflects published baseline measurements (741-2,397 MiB). Sharbh daemon (<50 MiB) and desktop (<=180 MiB) figures are pre-binary v0.1.0 CI exit targets. Homepage 0 B JS/WASM is measured on every site build.",
+        ),
     });
 
     let gauges = render_gauges(&[
@@ -1125,9 +1152,18 @@ fn render_sharbh_nx_sections(target: SiteTarget, resolver: &UrlResolver) -> Stri
         secondary_href: Some(&secondary_href),
         secondary_label: Some(secondary_label),
         badges: &[
-            NxBadge { label: "SHA-256 SRI", tone: NxTone::Ok },
-            NxBadge { label: "0 Hz Idle", tone: NxTone::Info },
-            NxBadge { label: "Airlocked Route", tone: NxTone::Accent },
+            NxBadge {
+                label: "SHA-256 SRI",
+                tone: NxTone::Ok,
+            },
+            NxBadge {
+                label: "0 Hz Idle",
+                tone: NxTone::Info,
+            },
+            NxBadge {
+                label: "Airlocked Route",
+                tone: NxTone::Accent,
+            },
         ],
     });
 
@@ -2845,9 +2881,9 @@ fn build_website(
 <tr><td><strong>T3 Code Control Plane</strong></td><td>Loopback port <code>3773</code>, <code>SRX_PORT_OFFSET</code>, fail-closed <code>t3.json</code> hooks, <code>require_approval_for_new_devices</code>, <code>default_thread_provider</code>, and <code>default_prompt_delivery</code>.</td></tr>\
 </tbody></table></div>\n\
 <h2>16 Slash Commands &amp; T3 Code Thread Hub Commands</h2>\n\
-<p class=\"prose\"><code>/new</code> <code>/compact</code> <code>/undo</code> <code>/redo</code> <code>/btw</code> <code>/models</code> <code>/agent</code> <code>/themes</code> <code>/sessions</code> <code>/pins</code> <code>/review</code> <code>/machines</code> <code>/pair</code> <code>/voice</code> <code>/settings</code> <code>/export</code> <code>/thread</code> <code>/model</code> <code>/handoff</code> <code>/checkpoint</code> <code>/revert</code> <code>/commit</code> <code>/pr</code> <code>/connect</code></p>\n\
+<p class=\"prose\"><code>/new</code> <code>/compact</code> <code>/undo</code> <code>/redo</code> <code>/btw</code> <code>/models</code> <code>/agent</code> <code>/themes</code> <code>/sessions</code> <code>/pins</code> <code>/review</code> <code>/machines</code> <code>/pair</code> <code>/voice</code> <code>/settings</code> <code>/export</code> <code>/thread</code> <code>/model</code> <code>/handoff</code> <code>/checkpoint</code> <code>/checkpoints</code> <code>/queue</code> <code>/revert</code> <code>/commit</code> <code>/push</code> <code>/pr</code> <code>/connect</code></p>\n\
 <h2>Parity CLI Commands</h2>\n\
-<p class=\"prose\"><code>srx pins</code> &middot; <code>srx diff-comments</code> &middot; <code>srx voice check</code> &middot; <code>srx settings catalog</code> &middot; <code>srx import-opencode</code></p>\n\
+<p class=\"prose\"><code>srx pins</code> &middot; <code>srx diff-comments</code> &middot; <code>srx voice check</code> &middot; <code>srx settings catalog</code> &middot; <code>srx import-opencode</code> &middot; <code>srx up</code> &middot; <code>srx serve</code> &middot; <code>srx status</code> &middot; <code>srx connect --qr</code> &middot; <code>srx thread inspect</code> &middot; <code>srx thread steer</code> &middot; <code>srx import-t3</code> &middot; <code>srx settings set</code></p>\n\
 <h2>Static JSON Schemas</h2>\n\
 <p class=\"prose\"><a href=\"{}\"><code>/schema/sharbh.json</code></a> &middot; <a href=\"{}\"><code>/schema/cli.json</code></a> &middot; <a href=\"{}\"><code>/schema/t3code.json</code></a></p>\n",
         resolver.href("/schema/sharbh.json"),

@@ -3249,6 +3249,112 @@ mod tests {
     }
 
     #[test]
+    fn t3code_settings_drive_pair_create_thread_provider_and_pr_base_branch()
+    -> Result<(), DaemonError> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!("srxd-t3-defaults-{nanos}"));
+        let state_dir = base.join("state");
+        let ws_dir = base.join("ws");
+        std::fs::create_dir_all(&state_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+        std::fs::create_dir_all(&ws_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+        std::fs::write(ws_dir.join("README.md"), "# t3 defaults test\n")
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        for args in [
+            &["init", "-q"][..],
+            &["config", "user.name", "Sharbh Test"][..],
+            &["config", "user.email", "test@sharbh.dev"][..],
+            &["config", "commit.gpgsign", "false"][..],
+            &["add", "README.md"][..],
+            &["commit", "-q", "-m", "init"][..],
+        ] {
+            let st = std::process::Command::new("git")
+                .current_dir(&ws_dir)
+                .args(args)
+                .status()
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+            assert!(st.success(), "git {args:?} failed");
+        }
+
+        let runtime = DaemonRuntime::open(DaemonConfig::zero_config(state_dir, ws_dir))?;
+        let rpc = |kind: u16, body: Vec<u8>| -> Result<Vec<u8>, DaemonError> {
+            let env = srx_proto::RpcEnvelope {
+                proto_version: srx_proto::ProtoVersion::CURRENT,
+                kind,
+                body_bytes: body,
+                ext_bytes: Vec::new(),
+            };
+            Ok(runtime.handle_rpc(srx_proto::SocketPlane::Client, &env)?.0)
+        };
+
+        // 1. Fail-closed default: new paired device starts unapproved.
+        let pair_req = serde_json::to_vec(&srx_proto::PairCreateReq {
+            surface: "mobile".to_owned(),
+            ttl_secs: Some(60),
+        })
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let default_pair: srx_proto::PairedDeviceRecord =
+            serde_json::from_slice(&rpc(srx_proto::CMD_PAIR_CREATE, pair_req.clone())?)
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+        assert!(!default_pair.approved);
+
+        // 2. Update persisted T3 Code defaults.
+        runtime.handle_settings_update(&AntigravitySettingsUpdateReq {
+            require_approval_for_new_devices: Some(false),
+            default_thread_provider: Some("codex".to_owned()),
+            default_pr_base_branch: Some("develop".to_owned()),
+            ..AntigravitySettingsUpdateReq::default()
+        })?;
+
+        let auto_pair: srx_proto::PairedDeviceRecord =
+            serde_json::from_slice(&rpc(srx_proto::CMD_PAIR_CREATE, pair_req)?)
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+        assert!(auto_pair.approved);
+
+        // 3. Thread create with "default" provider resolves persisted default_thread_provider.
+        let thr_req = serde_json::to_vec(&srx_proto::ThreadCreateReq {
+            title: "Defaults test".to_owned(),
+            provider: "default".to_owned(),
+            model: "default".to_owned(),
+            env_mode: srx_proto::ThreadEnvMode::Local,
+            worktree_id: None,
+            branch: None,
+        })
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let thr: srx_proto::ThreadRecord =
+            serde_json::from_slice(&rpc(srx_proto::CMD_THREAD_CREATE, thr_req)?)
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+        assert_eq!(thr.provider, "codex");
+
+        // 4. Worktree PR draft without base_branch resolves persisted default_pr_base_branch.
+        let wt_req = serde_json::to_vec(&srx_proto::WorktreeCreateReq {
+            slug: "t3-defaults-wt".to_owned(),
+            branch: Some("feat/t3-defaults".to_owned()),
+            base_ref: Some("HEAD".to_owned()),
+            cow_seed: false,
+        })
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let wt: srx_proto::WorktreeRecord =
+            serde_json::from_slice(&rpc(srx_proto::CMD_WORKTREE_CREATE, wt_req)?)
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let pr_req = serde_json::to_vec(&srx_proto::WorktreePrDraftReq {
+            worktree_id: wt.id,
+            base_branch: None,
+            title: None,
+        })
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let draft: srx_proto::WorktreePrDraftResp =
+            serde_json::from_slice(&rpc(srx_proto::CMD_WORKTREE_PR_DRAFT, pr_req)?)
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+        assert_eq!(draft.base_branch, "develop");
+
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
     fn browser_url_and_allowlist_reject_bypasses() {
         for bad in [
             "file://localhost/etc/passwd",

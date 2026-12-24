@@ -1357,6 +1357,14 @@ impl OrchestrationStore {
     }
 
     pub fn pair_create(&self, req: &PairCreateReq) -> Result<PairedDeviceRecord, DaemonError> {
+        self.pair_create_with_policy(req, true)
+    }
+
+    pub fn pair_create_with_policy(
+        &self,
+        req: &PairCreateReq,
+        require_approval: bool,
+    ) -> Result<PairedDeviceRecord, DaemonError> {
         if req.surface.trim().is_empty() || req.surface.chars().any(char::is_control) {
             return Err(DaemonError::BadRequest(
                 "pair surface must be non-empty and free of control characters".to_owned(),
@@ -1371,23 +1379,25 @@ impl OrchestrationStore {
             "SRX-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}",
             rb[9], rb[10], rb[11], rb[12], rb[13], rb[14]
         );
+        let approved = !require_approval;
         let rec = PairedDeviceRecord {
             id,
             surface: req.surface.clone(),
             ticket_code,
             revoked: false,
-            approved: false,
+            approved,
             created_ns: now_ns,
             expires_ns: now_ns.saturating_add(i64::from(ttl) * 1_000_000_000),
         };
         let conn = self.conn.lock().map_err(|_| lock_err())?;
         conn.execute(
             "INSERT INTO paired_devices (id, surface, ticket_code, revoked, approved, created_ns, expires_ns)
-             VALUES (?1, ?2, ?3, 0, 0, ?4, ?5)",
+             VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6)",
             params![
                 rec.id,
                 rec.surface,
                 rec.ticket_code,
+                i64::from(approved),
                 rec.created_ns,
                 rec.expires_ns,
             ],

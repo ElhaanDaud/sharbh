@@ -212,6 +212,16 @@ fn t3code_parity_website_routes_and_schema_stay_zero_js() {
     assert!(cfg_html.contains("T3 Code Control Plane"));
     assert!(cfg_html.contains("SRX_PORT_OFFSET"));
     assert!(cfg_html.contains("require_approval_for_new_devices"));
+    for needle in [
+        "/checkpoints",
+        "/queue",
+        "/push",
+        "srx up",
+        "srx import-t3",
+        "srx settings set",
+    ] {
+        assert!(cfg_html.contains(needle), "config missing {needle}");
+    }
 
     let _ = fs::remove_dir_all(&out);
 }
@@ -3482,8 +3492,14 @@ fn standardized_nx_components_render_zero_js_on_both_targets() {
         ] {
             assert!(home.contains(cls), "{name} homepage missing {cls}");
         }
-        assert!(css.contains("--nx-accent"), "{name} site.css missing --nx-accent");
-        assert!(css.contains("nx-step-enter"), "{name} site.css missing nx-step-enter");
+        assert!(
+            css.contains("--nx-accent"),
+            "{name} site.css missing --nx-accent"
+        );
+        assert!(
+            css.contains("nx-step-enter"),
+            "{name} site.css missing nx-step-enter"
+        );
         assert!(!home.to_ascii_lowercase().contains("<script"));
         assert!(!home.contains("style=\""));
         let _ = fs::remove_dir_all(&out);

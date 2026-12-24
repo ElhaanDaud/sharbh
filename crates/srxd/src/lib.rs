@@ -1072,7 +1072,20 @@ impl DaemonRuntime {
                 encode_json(&resp)
             }
             CMD_WORKTREE_PR_DRAFT => {
-                let req: srx_proto::WorktreePrDraftReq = decode_json(&env.body_bytes)?;
+                let mut req: srx_proto::WorktreePrDraftReq = decode_json(&env.body_bytes)?;
+                if req
+                    .base_branch
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .is_none()
+                {
+                    req.base_branch = self
+                        .handle_settings_get()
+                        .ok()
+                        .map(|s| s.default_pr_base_branch)
+                        .filter(|b| !b.trim().is_empty());
+                }
                 encode_json(&self.orch.worktree_pr_draft(&req)?)
             }
             CMD_RUN_CREATE => {
@@ -1192,7 +1205,23 @@ impl DaemonRuntime {
             }
             CMD_PAIR_CREATE => {
                 let req: PairCreateReq = decode_json(&env.body_bytes)?;
-                encode_json(&self.orch.pair_create(&req)?)
+                let require_approval = self
+                    .handle_settings_get()
+                    .map(|s| s.require_approval_for_new_devices)
+                    .unwrap_or(true);
+                let rec = self.orch.pair_create_with_policy(&req, require_approval)?;
+                if !require_approval {
+                    self.record_t3_audit(
+                        "settings-policy",
+                        "pair_auto_approved",
+                        &serde_json::json!({
+                            "device_id": rec.id,
+                            "surface": rec.surface
+                        })
+                        .to_string(),
+                    );
+                }
+                encode_json(&rec)
             }
             CMD_PAIR_LIST => encode_json(&self.orch.pair_list()?),
             CMD_PAIR_REVOKE => {
@@ -1222,7 +1251,15 @@ impl DaemonRuntime {
                 if plane == SocketPlane::Worker {
                     return Err(DaemonError::UnauthorizedPlane(CMD_THREAD_CREATE));
                 }
-                let req: srx_proto::ThreadCreateReq = decode_json(&env.body_bytes)?;
+                let mut req: srx_proto::ThreadCreateReq = decode_json(&env.body_bytes)?;
+                if req.provider.trim().is_empty()
+                    || req.provider.trim().eq_ignore_ascii_case("default")
+                {
+                    req.provider = self
+                        .handle_settings_get()
+                        .map(|s| s.default_thread_provider)
+                        .unwrap_or_else(|_| "claude".to_owned());
+                }
                 let rec = self.orch.thread_create(&req)?;
                 self.record_t3_audit(
                     "operator",
