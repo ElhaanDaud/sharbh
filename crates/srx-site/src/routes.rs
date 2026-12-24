@@ -1493,6 +1493,7 @@ pub(crate) fn guide_eyebrow(slug: &str) -> Option<&'static str> {
         "brand" => Some("Guide &middot; Brand Spec"),
         "design-system" => Some("Guide &middot; Visual Design System"),
         "iconography" => Some("Guide &middot; Brand Iconography"),
+        "voice-kit" => Some("Guide &middot; Verbal Identity Kit"),
         "fonts" => Some("Guide &middot; Nerd Font Guide"),
         "font-suite" => Some("Guide &middot; Font Suite Spec"),
         "agents" => Some("Guide &middot; Workspace Rules"),
@@ -4936,7 +4937,7 @@ fn render_brand_page(
         "<div class=\"eyebrow\">{} DESIGN SYSTEM &amp; VISUAL GALLERY</div>\n\
 <h1>Brand Kit &amp; 10-Family Trinity Studio</h1>\n\
 <p class=\"lead\">Preview every Trinity theme family and the CVD-Safe overlay from <code>brand/tokens.toml</code> (10 symmetric families plus High Contrast, 22 themes, 44 states) strictly on this studio page.</p>\n\
-<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Design System Spec {}</a><a class=\"btn\" href=\"{}\">Iconography Spec {}</a><a class=\"btn\" href=\"{}\">Icon System Spec {}</a><a class=\"btn\" href=\"{}\">Font Guide {}</a></div>\n\
+<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Design System Spec {}</a><a class=\"btn\" href=\"{}\">Iconography Spec {}</a><a class=\"btn\" href=\"{}\">Icon System Spec {}</a><a class=\"btn\" href=\"{}\">Font Guide {}</a><a class=\"btn\" href=\"{}\">Voice Kit {}</a></div>\n\
 <input class=\"filter-input\" type=\"checkbox\" id=\"brand-preview-light\">\
 <label class=\"btn\" for=\"brand-preview-light\">Toggle Light / Dark Card Preview</label>\
 <div class=\"brand-preview-box\"><strong>Sharbh Preview Card</strong><p>Primary CTA contrast passes WCAG AA/AAA in both modes.</p><span class=\"preview-cta\">Explore Tools</span></div>\n\
@@ -4950,6 +4951,8 @@ fn render_brand_page(
         resolver.href(&format!("{}/icons/", p.guides)),
         icon("arrow-right"),
         resolver.href(&format!("{}/fonts/", p.guides)),
+        icon("arrow-right"),
+        resolver.href(&format!("{}/voice-kit/", p.guides)),
         icon("arrow-right")
     );
     for (idx, &(radio_id, _, _, _, _, _)) in THEME_FAMILIES.iter().enumerate() {

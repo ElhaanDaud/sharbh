@@ -3509,7 +3509,7 @@ fn standardized_nx_components_render_zero_js_on_both_targets() {
 #[test]
 fn dual_targets_emit_all_specs_adrs_features_and_principles() {
     let root = repo_root();
-    let collect_slugs = |dir: &str, only_numbered_adr: bool, skip_unified: bool| -> Vec<String> {
+    let collect_slugs = |dir: &str, only_numbered_adr: bool, skip_extra: Option<&str>| -> Vec<String> {
         let mut slugs = Vec::new();
         let entries =
             fs::read_dir(root.join(dir)).unwrap_or_else(|e| panic!("read {dir}/ failed: {e}"));
@@ -3528,7 +3528,7 @@ fn dual_targets_emit_all_specs_adrs_features_and_principles() {
             if only_numbered_adr && !name.starts_with('0') {
                 continue;
             }
-            if skip_unified && name == "unified.md" {
+            if skip_extra == Some(name) {
                 continue;
             }
             slugs.push(name.trim_end_matches(".md").to_owned());
@@ -3537,15 +3537,17 @@ fn dual_targets_emit_all_specs_adrs_features_and_principles() {
         slugs
     };
 
-    let specs = collect_slugs("specs", false, false);
-    let adrs = collect_slugs("adr", true, false);
-    let features = collect_slugs("features", false, true);
-    let principles = collect_slugs("principles", false, false);
+    let specs = collect_slugs("specs", false, None);
+    let adrs = collect_slugs("adr", true, None);
+    let features = collect_slugs("features", false, Some("unified.md"));
+    let principles = collect_slugs("principles", false, None);
+    let research = collect_slugs("research", false, Some("protocol.md"));
 
     assert!(!specs.is_empty());
     assert!(!adrs.is_empty());
     assert!(!features.is_empty());
     assert_eq!(principles.len(), 15);
+    assert_eq!(research.len(), 12);
 
     for (target, origin, base_path, out_name) in [
         (
@@ -3600,6 +3602,7 @@ fn dual_targets_emit_all_specs_adrs_features_and_principles() {
             ("adr", &adrs),
             ("features", &features),
             ("principles", &principles),
+            ("research", &research),
         ] {
             let index_path = out.join(format!("{doc_prefix}{section}/index.html"));
             let index_html = fs::read_to_string(&index_path)
@@ -3639,6 +3642,25 @@ fn dual_targets_emit_all_specs_adrs_features_and_principles() {
                     );
                 }
             }
+        }
+        let voice_kit_rel = format!("{doc_prefix}guides/voice-kit/index.html");
+        let voice_kit_html = fs::read_to_string(out.join(&voice_kit_rel))
+            .unwrap_or_else(|e| panic!("read {out_name} {voice_kit_rel} failed: {e}"));
+        assert!(
+            voice_kit_html.contains("<article class=\"doc-article"),
+            "{out_name} {voice_kit_rel} missing doc-article"
+        );
+        assert!(
+            docs_hub.contains("Guide &middot; Verbal Identity Kit"),
+            "{out_name} docs/index.html missing Verbal Identity Kit eyebrow"
+        );
+        if target == SiteTarget::Website {
+            let brand_html = fs::read_to_string(out.join("brand/index.html"))
+                .unwrap_or_else(|e| panic!("read {out_name} brand/index.html failed: {e}"));
+            assert!(
+                brand_html.contains("/docs/guides/voice-kit/"),
+                "{out_name} brand/index.html missing /docs/guides/voice-kit/"
+            );
         }
         let _ = fs::remove_dir_all(&out);
     }

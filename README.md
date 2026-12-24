@@ -452,6 +452,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/font.md](./design/font.md) — Clean-room `Apache-2.0` Nerd Font suite specification (`crates/srx-font`, `ADR-0012`).
 * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.
 * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.
+* [brand/VOICE.md](./brand/VOICE.md) — Verbal Identity Kit, locked surface copy, pronunciation, and Apache-2.0 copy guardrails.
 * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `Apache-2.0` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).
 * [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager (2 manifests/tools, dry-run ready ahead of `v0.1.0`).
 <!-- srx:sync:end:readme_research_drawer -->

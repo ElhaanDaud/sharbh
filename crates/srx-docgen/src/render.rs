@@ -112,6 +112,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/font.md](./design/font.md) — Clean-room `Apache-2.0` Nerd Font suite specification (`crates/srx-font`, `ADR-0012`).\n\
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.\n\
+             * [brand/VOICE.md](./brand/VOICE.md) — Verbal Identity Kit, locked surface copy, pronunciation, and Apache-2.0 copy guardrails.\n\
              * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `Apache-2.0` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).\n\
              * [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager ({scnt} manifests/tools, dry-run ready ahead of `v0.1.0`).",
             p_count = facts.principles.len(),
@@ -187,6 +188,8 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Clean-room Nerd Font suite (`ADR-0012`):** [design/font.md](./design/font.md)\n\
              * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)\n\
              * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\
+             * **Verbal identity kit:** [brand/VOICE.md](./brand/VOICE.md)\n\
+             * **Clean-room Nerd Font suite (`brand/fonts/`):** [brand/fonts/README.md](./brand/fonts/README.md)\n\
              * **Dossier catalog ({total_d} tools):** [dossiers/README.md](./dossiers/README.md)\n\
              * **Research literature ({papers} papers):** [research/README.md](./research/README.md)",
             p_count = facts.principles.len(),

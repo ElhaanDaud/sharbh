@@ -1655,6 +1655,7 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("brand", "design/brand.md"),
         ("design-system", "brand/DESIGN.md"),
         ("iconography", "brand/ICONOGRAPHY.md"),
+        ("voice-kit", "brand/VOICE.md"),
         ("fonts", "brand/fonts/README.md"),
         ("font-suite", "design/font.md"),
         ("agents", "AGENTS.md"),
@@ -2283,6 +2284,17 @@ mod tests {
             missing.is_empty(),
             "active design docs missing from srx-site load_guide_docs: {missing:?}"
         );
+        for rel in [
+            "brand/DESIGN.md",
+            "brand/ICONOGRAPHY.md",
+            "brand/VOICE.md",
+            "brand/fonts/README.md",
+        ] {
+            assert!(
+                loaded.contains(rel),
+                "canonical brand doc '{rel}' missing from srx-site load_guide_docs"
+            );
+        }
     }
 
     #[test]
@@ -2310,6 +2322,7 @@ mod tests {
             ("adr", false, true),
             ("features", true, false),
             ("principles", false, false),
+            ("research", true, false),
         ];
         for &(subdir, skip_non_briefs, only_numbered_adr) in cases {
             let docs = super::scan_dir_md_docs(&root, subdir, skip_non_briefs, only_numbered_adr)
@@ -2343,7 +2356,10 @@ mod tests {
                 if only_numbered_adr && !name.starts_with('0') {
                     continue;
                 }
-                if skip_non_briefs && subdir == "features" && name == "unified.md" {
+                if skip_non_briefs
+                    && ((subdir == "features" && name == "unified.md")
+                        || (subdir == "research" && name == "protocol.md"))
+                {
                     continue;
                 }
                 expected.push(format!("{subdir}/{name}"));

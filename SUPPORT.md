@@ -53,6 +53,8 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Clean-room Nerd Font suite (`ADR-0012`):** [design/font.md](./design/font.md)
 * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)
 * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)
+* **Verbal identity kit:** [brand/VOICE.md](./brand/VOICE.md)
+* **Clean-room Nerd Font suite (`brand/fonts/`):** [brand/fonts/README.md](./brand/fonts/README.md)
 * **Dossier catalog (696 tools):** [dossiers/README.md](./dossiers/README.md)
 * **Research literature (255 papers):** [research/README.md](./research/README.md)
 <!-- srx:sync:end:support_docs -->

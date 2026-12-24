@@ -1217,6 +1217,22 @@ fn readme_and_support_cover_all_active_design_docs() {
         missing_support.is_empty(),
         "active design docs missing from SUPPORT sync block: {missing_support:?}"
     );
+    for rel in [
+        "brand/DESIGN.md",
+        "brand/ICONOGRAPHY.md",
+        "brand/VOICE.md",
+        "brand/fonts/README.md",
+    ] {
+        let needle = format!("(./{rel})");
+        assert!(
+            readme_combined.contains(&needle),
+            "canonical brand doc '{rel}' missing from README sync blocks"
+        );
+        assert!(
+            support_docs.contains(&needle),
+            "canonical brand doc '{rel}' missing from SUPPORT sync block"
+        );
+    }
 }
 
 fn slice_between<'a>(text: &'a str, start_marker: &str, end_marker: &str) -> &'a str {
@@ -1260,6 +1276,13 @@ fn specs_adr_features_and_principles_indexes_cover_all_docs() {
             "<!-- srx:sync:end:principles_index_summary -->",
             false,
         ),
+        (
+            "research",
+            "research/README.md",
+            "## Domain Registry and Coverage",
+            "## Mechanism and Data Files",
+            false,
+        ),
     ];
 
     for &(dir, index_rel, start_marker, end_marker, only_numbered_adr) in cases {
@@ -1291,6 +1314,9 @@ fn specs_adr_features_and_principles_indexes_cover_all_docs() {
                 continue;
             }
             if only_numbered_adr && !name.starts_with('0') {
+                continue;
+            }
+            if dir == "research" && name == "protocol.md" {
                 continue;
             }
             let needle = format!("./{name}");
