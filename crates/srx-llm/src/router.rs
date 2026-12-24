@@ -821,8 +821,9 @@ impl LlmRouter {
 
                             let _ = self.pool.report_status(&account, 200, None).await;
                             if usage.estimated_usd_micros == 0 {
-                                usage.estimated_usd_micros = estimate_cost_micros_with_cache_write(
+                                usage.estimated_usd_micros = estimate_cost_micros_for_provider(
                                     self.catalog.as_ref(),
+                                    &candidate.provider,
                                     &candidate.model_id,
                                     usage.input_tokens,
                                     usage.cached_input_tokens,
@@ -1047,7 +1048,7 @@ pub fn estimate_cost_micros(
 /// Estimates request cost in micro-USD including cache-write surcharge (`1.25x`).
 ///
 /// Handles both OpenAI-style inclusive `input_tokens` (`cached + write <= input`) and
-/// Anthropic-style exclusive `input_tokens` when `cache_creation_input_tokens > 0`.
+/// Anthropic-style exclusive `input_tokens` when `cached + write > input`.
 pub fn estimate_cost_micros_with_cache_write(
     catalog: &dyn ModelCatalog,
     model_id: &str,
@@ -1056,29 +1057,69 @@ pub fn estimate_cost_micros_with_cache_write(
     cache_creation_input_tokens: u32,
     output_tokens: u32,
 ) -> u64 {
+    compute_cost_micros_with_semantics(
+        catalog,
+        model_id,
+        input_tokens,
+        cached_input_tokens,
+        cache_creation_input_tokens,
+        output_tokens,
+        false,
+    )
+}
+
+/// Estimates request cost in micro-USD using provider-specific `input_tokens` semantics.
+///
+/// Anthropic always reports `input_tokens` exclusively of `cached_input_tokens` and
+/// `cache_creation_input_tokens`, even when `cached + write <= input`.
+pub fn estimate_cost_micros_for_provider(
+    catalog: &dyn ModelCatalog,
+    provider: &str,
+    model_id: &str,
+    input_tokens: u32,
+    cached_input_tokens: u32,
+    cache_creation_input_tokens: u32,
+    output_tokens: u32,
+) -> u64 {
+    compute_cost_micros_with_semantics(
+        catalog,
+        model_id,
+        input_tokens,
+        cached_input_tokens,
+        cache_creation_input_tokens,
+        output_tokens,
+        provider.eq_ignore_ascii_case("anthropic"),
+    )
+}
+
+fn compute_cost_micros_with_semantics(
+    catalog: &dyn ModelCatalog,
+    model_id: &str,
+    input_tokens: u32,
+    cached_input_tokens: u32,
+    cache_creation_input_tokens: u32,
+    output_tokens: u32,
+    exclusive_input: bool,
+) -> u64 {
     let Some((in_price, out_price)) = catalog.price_micros_per_mtok(model_id) else {
         return 0;
     };
     if in_price == 0 && out_price == 0 {
         return 0;
     }
-    let (uncached, cached, write) = if cache_creation_input_tokens == 0 {
-        let c = u128::from(cached_input_tokens.min(input_tokens));
-        let u = u128::from(input_tokens).saturating_sub(c);
-        (u, c, 0u128)
-    } else if u64::from(cached_input_tokens).saturating_add(u64::from(cache_creation_input_tokens))
-        <= u64::from(input_tokens)
-    {
-        let c = u128::from(cached_input_tokens);
-        let w = u128::from(cache_creation_input_tokens);
-        let u = u128::from(input_tokens).saturating_sub(c.saturating_add(w));
-        (u, c, w)
-    } else {
+    let total_cache =
+        u64::from(cached_input_tokens).saturating_add(u64::from(cache_creation_input_tokens));
+    let (uncached, cached, write) = if exclusive_input || total_cache > u64::from(input_tokens) {
         (
             u128::from(input_tokens),
             u128::from(cached_input_tokens),
             u128::from(cache_creation_input_tokens),
         )
+    } else {
+        let c = u128::from(cached_input_tokens);
+        let w = u128::from(cache_creation_input_tokens);
+        let u = u128::from(input_tokens).saturating_sub(c.saturating_add(w));
+        (u, c, w)
     };
     let in_p = u128::from(in_price);
     let out_p = u128::from(out_price);

@@ -1340,16 +1340,58 @@ mod serve_impl {
         }
     }
 
+    const fn is_foreground_intent(intent: ModelIntent) -> bool {
+        matches!(
+            intent,
+            ModelIntent::Quick
+                | ModelIntent::Standard
+                | ModelIntent::LocalPrivate
+                | ModelIntent::Verify
+        )
+    }
+
+    fn remove_matching_cancel(
+        map: &Mutex<HashMap<u64, CancelToken>>,
+        req_id: u64,
+        cancel: &CancelToken,
+    ) {
+        if let Ok(mut m) = map.lock()
+            && m.get(&req_id)
+                .is_some_and(|tok| Arc::ptr_eq(tok.notify_handle(), cancel.notify_handle()))
+        {
+            m.remove(&req_id);
+        }
+    }
+
+    fn cancel_all_foreground(
+        fg_cancels: &Mutex<HashMap<u64, CancelToken>>,
+        router: &Mutex<RouterState>,
+    ) -> usize {
+        let drained: Vec<CancelToken> = fg_cancels
+            .lock()
+            .ok()
+            .map(|mut m| m.drain().map(|(_, tok)| tok).collect())
+            .unwrap_or_default();
+        let count = drained.len();
+        for tok in drained {
+            tok.cancel();
+        }
+        if let Ok(mut r) = router.lock() {
+            r.cancel_foreground();
+        }
+        count
+    }
+
     struct ActiveCancelGuard {
         state: Arc<ServeState>,
         req_id: u64,
+        cancel: CancelToken,
     }
 
     impl Drop for ActiveCancelGuard {
         fn drop(&mut self) {
-            if let Ok(mut m) = self.state.active_cancels.lock() {
-                m.remove(&self.req_id);
-            }
+            remove_matching_cancel(&self.state.active_cancels, self.req_id, &self.cancel);
+            remove_matching_cancel(&self.state.fg_cancels, self.req_id, &self.cancel);
         }
     }
 
@@ -1371,6 +1413,7 @@ mod serve_impl {
         router: Mutex<RouterState>,
         resident: tokio::sync::Mutex<Option<ResidentWorker>>,
         active_cancels: Mutex<HashMap<u64, CancelToken>>,
+        fg_cancels: Mutex<HashMap<u64, CancelToken>>,
         active_grants: Mutex<HashMap<[u8; 16], [u8; 16]>>,
         last_pressure: Mutex<Option<PressureLevel>>,
         active_device: Mutex<Option<String>>,
@@ -1552,6 +1595,7 @@ mod serve_impl {
             router: Mutex::new(RouterState::default()),
             resident: tokio::sync::Mutex::new(None),
             active_cancels: Mutex::new(HashMap::new()),
+            fg_cancels: Mutex::new(HashMap::new()),
             active_grants: Mutex::new(HashMap::new()),
             last_pressure: Mutex::new(None),
             active_device: Mutex::new(None),
@@ -2210,20 +2254,14 @@ mod serve_impl {
         let _cancel_guard = ActiveCancelGuard {
             state: Arc::clone(&state),
             req_id,
+            cancel: cancel.clone(),
         };
         if req.intent == ModelIntent::EditPredict {
-            if let Ok(mut r) = state.router.lock() {
-                r.cancel_foreground();
-            }
-        } else if matches!(
-            req.intent,
-            ModelIntent::Quick
-                | ModelIntent::Standard
-                | ModelIntent::LocalPrivate
-                | ModelIntent::Verify
-        ) && let Ok(mut r) = state.router.lock()
+            let _ = cancel_all_foreground(&state.fg_cancels, &state.router);
+        } else if is_foreground_intent(req.intent)
+            && let Ok(mut fg) = state.fg_cancels.lock()
         {
-            r.active_fg_cancel = Some(cancel.clone());
+            fg.insert(req_id, cancel.clone());
         }
 
         let has_distinct = state
@@ -2266,7 +2304,6 @@ mod serve_impl {
                             send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), &code, &msg)
                                 .await;
                         }
-                        clear_fg_if_active(&state, req.intent);
                         return;
                     }
                 }
@@ -2293,7 +2330,6 @@ mod serve_impl {
                         )
                         .await;
                     }
-                    clear_fg_if_active(&state, req.intent);
                     return;
                 };
                 #[derive(serde::Deserialize)]
@@ -2340,7 +2376,6 @@ mod serve_impl {
                         )
                         .await;
                     }
-                    clear_fg_if_active(&state, req.intent);
                     return;
                 }
                 let url = if eng.host.contains(':') {
@@ -2367,7 +2402,6 @@ mod serve_impl {
                             )
                             .await;
                         }
-                        clear_fg_if_active(&state, req.intent);
                         return;
                     }
                 }
@@ -2389,7 +2423,6 @@ mod serve_impl {
                     )
                     .await;
                 }
-                clear_fg_if_active(&state, req.intent);
                 return;
             }
             RouteDecision::Hold(reason) | RouteDecision::Deny(reason) => {
@@ -2409,7 +2442,6 @@ mod serve_impl {
                     )
                     .await;
                 }
-                clear_fg_if_active(&state, req.intent);
                 return;
             }
             RouteDecision::LanVpn(_) | RouteDecision::CloudProxy => {
@@ -2429,7 +2461,6 @@ mod serve_impl {
                     )
                     .await;
                 }
-                clear_fg_if_active(&state, req.intent);
                 return;
             }
         };
@@ -2492,7 +2523,6 @@ mod serve_impl {
                             )
                             .await;
                         }
-                        clear_fg_if_active(&state, req.intent);
                         return;
                     }
                 };
@@ -2601,7 +2631,6 @@ mod serve_impl {
                             )
                             .await;
                         }
-                        clear_fg_if_active(&state, req.intent);
                         return;
                     }
                 };
@@ -2803,7 +2832,6 @@ mod serve_impl {
         if flush_now {
             flush_receipts(&state).await;
         }
-        clear_fg_if_active(&state, req.intent);
     }
 
     const fn intent_target_id(intent: ModelIntent) -> &'static str {
@@ -2909,19 +2937,6 @@ mod serve_impl {
         Box::new(out)
     }
 
-    fn clear_fg_if_active(state: &ServeState, intent: ModelIntent) {
-        if matches!(
-            intent,
-            ModelIntent::Quick
-                | ModelIntent::Standard
-                | ModelIntent::LocalPrivate
-                | ModelIntent::Verify
-        ) && let Ok(mut r) = state.router.lock()
-        {
-            r.active_fg_cancel = None;
-        }
-    }
-
     async fn ensure_supervised_worker(
         state: &ServeState,
         model_id: &str,
@@ -2989,6 +3004,7 @@ mod serve_impl {
         }
 
         if let Some(old) = res_guard.take() {
+            clear_worker_telemetry(state);
             let _: Result<serde_json::Value, _> = state
                 .client
                 .call_json(
@@ -3065,6 +3081,7 @@ mod serve_impl {
             if let Ok(mut g) = state.active_grants.lock() {
                 g.remove(&WORKER_ID_LLM_LOCAL_BYTES);
             }
+            clear_worker_telemetry(state);
         }
 
         // Spawn supervised llama-server (primary in Interop mode, fallback in LocalInfer).
@@ -3303,6 +3320,45 @@ mod serve_impl {
                 supervised_engine_slug(None, LlmEngineMode::Interop),
                 "llama-server"
             );
+        }
+
+        #[test]
+        fn foreground_cancel_map_preempts_all_and_preserves_sibling_on_cleanup() {
+            let fg_cancels = Mutex::new(HashMap::new());
+            let router = Mutex::new(RouterState::default());
+            let tok1 = CancelToken::new();
+            let tok2 = CancelToken::new();
+            let tok3 = CancelToken::new();
+            let wrong_tok = CancelToken::new();
+
+            if let Ok(mut m) = fg_cancels.lock() {
+                m.insert(1, tok1.clone());
+                m.insert(2, tok2.clone());
+            }
+
+            remove_matching_cancel(&fg_cancels, 1, &wrong_tok);
+            assert!(
+                fg_cancels.lock().ok().is_some_and(|m| m.contains_key(&1)),
+                "mismatched token must not remove entry"
+            );
+
+            remove_matching_cancel(&fg_cancels, 1, &tok1);
+            assert!(
+                fg_cancels
+                    .lock()
+                    .ok()
+                    .is_some_and(|m| !m.contains_key(&1) && m.contains_key(&2))
+            );
+            assert!(!tok2.is_cancelled());
+
+            if let Ok(mut m) = fg_cancels.lock() {
+                m.insert(3, tok3.clone());
+            }
+
+            assert_eq!(cancel_all_foreground(&fg_cancels, &router), 2);
+            assert!(tok2.is_cancelled());
+            assert!(tok3.is_cancelled());
+            assert!(fg_cancels.lock().ok().is_some_and(|m| m.is_empty()));
         }
     }
 }

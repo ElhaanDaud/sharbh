@@ -2055,6 +2055,89 @@ fn wave1_prompt_cache_breakpoints_anthropic_usage_merge_and_write_cost() {
 }
 
 #[tokio::test]
+async fn anthropic_exclusive_cache_hit_and_provider_cost_accounting() {
+    use srx_llm::estimate_cost_micros_for_provider;
+
+    let catalog = Arc::new(StaticModelCatalog::new());
+    // Pure Turn-2 cache hit where cached > input and write == 0:
+    // 100 * $3/Mtok ($300) + 800 * $0.30/Mtok ($240) = 540 micros.
+    assert_eq!(
+        srx_llm::estimate_cost_micros_with_cache_write(
+            catalog.as_ref(),
+            "claude-sonnet-4",
+            100,
+            800,
+            0,
+            0,
+        ),
+        540
+    );
+    // Anthropic is always exclusive even when cached + write <= input:
+    // 2000 * $3 + 500 * $0.30 + 1000 * $3.75 = 6000 + 150 + 3750 = 9900 micros.
+    assert_eq!(
+        estimate_cost_micros_for_provider(
+            catalog.as_ref(),
+            "anthropic",
+            "claude-sonnet-4",
+            2_000,
+            500,
+            1_000,
+            0,
+        ),
+        9_900
+    );
+    // OpenAI remains inclusive when cached <= input (strictly cheaper than exclusive).
+    let oai_inc =
+        estimate_cost_micros_for_provider(catalog.as_ref(), "openai", "gpt-5", 2_000, 500, 0, 0);
+    let oai_exc =
+        estimate_cost_micros_for_provider(catalog.as_ref(), "anthropic", "gpt-5", 2_000, 500, 0, 0);
+    assert!(oai_inc > 0 && oai_inc < oai_exc);
+
+    let refresher = Arc::new(CountingRefresher {
+        calls: AtomicU64::new(0),
+    });
+    let pool = Arc::new(StickyCredentialPool::new(refresher));
+    pool.add_account("anthropic", AccountHandle("a1".to_owned()), 1)
+        .await;
+    let transport = Arc::new(ScriptedTransport::new(vec![ScriptStep::CompleteOk(
+        r#"{"ok":true}"#.to_owned(),
+        LlmUsage {
+            input_tokens: 2_000,
+            cached_input_tokens: 500,
+            cache_creation_input_tokens: 0,
+            output_tokens: 0,
+            cache_miss_reason: None,
+            estimated_usd_micros: 0,
+        },
+    )]));
+    let quota = Arc::new(QuotaTracker::default());
+    let router = LlmRouter::new(
+        catalog,
+        pool,
+        transport,
+        quota,
+        FallbackLadder::default_ladder(),
+        EgressTier::InternetRelay,
+    );
+    let out = router
+        .route_complete(
+            make_req(
+                1,
+                21,
+                2,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::JsonObject,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("complete: {e}"));
+    // 2000 uncached ($6000) + 500 cached ($150) = 6150 micros.
+    assert_eq!(out.usage.estimated_usd_micros, 6_150);
+}
+
+#[tokio::test]
 async fn adr_0014_platforms_family_normalization_quota_window_and_spillover_guard() {
     use srx_llm::{
         BillingClass, PoolSyncSink, PoolSyncUpdate, QuotaWindowKind, RateLimitHeaders,

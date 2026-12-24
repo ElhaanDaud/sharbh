@@ -96,7 +96,7 @@ pub use router::{
     CacheSwitchEstimate, DEFAULT_CACHE_WRITE_SURCHARGE_BPS, DEFAULT_CACHED_INPUT_DISCOUNT_BPS,
     DEFAULT_TTL_EXPIRY_NS, FallbackLadder, LlmRouter, MAX_POOL_ROTATIONS_PER_CANDIDATE,
     MAX_ROUTE_ATTEMPTS, MAX_TRACKED_SESSIONS, RouteCandidate, RouteDecision, RouteOutcome,
-    RouterState, donor_preemption_hold, estimate_cost_micros,
+    RouterState, donor_preemption_hold, estimate_cost_micros, estimate_cost_micros_for_provider,
     estimate_cost_micros_with_cache_write, select_route,
 };
 pub use speculative::{
