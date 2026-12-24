@@ -271,9 +271,9 @@ pub struct HubDiffArgs {
     /// Path to the candidate (newer) signed StaticHubSnapshot JSON file.
     #[arg(long)]
     pub new_snapshot: PathBuf,
-    /// Path to the pinned TufRootMetadata JSON file.
+    /// Optional TufRootMetadata JSON path (defaults to the compiled-in live Trinity TUF root).
     #[arg(long)]
-    pub root: PathBuf,
+    pub root: Option<PathBuf>,
     /// Optional Unix epoch seconds override for deterministic verification.
     #[arg(long)]
     pub now_utc: Option<i64>,
@@ -2461,9 +2461,9 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                 allow_rollback,
                 json,
             } = *args;
-            let old_verified = match verify_from_files(
+            let old_verified = match verify_from_files_opt(
                 &old_snapshot,
-                &root,
+                root.as_deref(),
                 None,
                 now_utc,
                 allow_wasi_plugins,
@@ -2474,9 +2474,9 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
-            let new_verified = match verify_from_files(
+            let new_verified = match verify_from_files_opt(
                 &new_snapshot,
-                &root,
+                root.as_deref(),
                 None,
                 now_utc,
                 allow_wasi_plugins,
