@@ -2621,6 +2621,9 @@ fn normalize_ext_jcs(raw: &str) -> Result<String, KernelError> {
     if !canonical.starts_with('{') {
         return Err(KernelError::Storage("ext_jcs must be a JSON object".into()));
     }
+    if canonical.contains(srx_kernel::FINOPS_EXT_JCS_KEY) {
+        srx_kernel::FinOpsExtV1::extract_from_ext_jcs(&canonical)?;
+    }
     Ok(canonical)
 }
 
@@ -3158,5 +3161,84 @@ fn parse_audit_category(s: &str) -> Result<AuditCategory, KernelError> {
         other => Err(KernelError::Storage(format!(
             "unknown AuditCategory `{other}`"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod finops_ext_tests {
+    use super::*;
+    use srx_kernel::{FinOpsBucket, FinOpsExtV1};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn append_compute_receipt_validates_finops_ext_jcs_fail_closed()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!("srx-store-finops-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&dir)?;
+        let db_path = dir.join("srx-audit.db");
+        let audit = AuditStore::open(&db_path, BreakerConfig::default())?;
+
+        let mut billing_tags = BTreeMap::new();
+        billing_tags.insert("team".to_owned(), "platform".to_owned());
+        let finops = FinOpsExtV1 {
+            schema_ver: srx_kernel::FINOPS_EXT_SCHEMA_VER,
+            bucket: FinOpsBucket::Llm,
+            estimated: false,
+            cost_center: Some("eng-101".to_owned()),
+            pricing_rev: Some("a".repeat(64)),
+            route_attestation_sha256: Some("b".repeat(64)),
+            spend_lease_id: Some("01950000-0000-7000-8000-000000000001".to_owned()),
+            traceparent: Some("00-01010101010101010101010101010101-0a0b0c0d0e0f1011-01".to_owned()),
+            billing_tags,
+        };
+        let valid_ext = finops.merge_into_ext_jcs(r#"{"mesh_hop":{"hops":1}}"#)?;
+
+        let valid_row = ComputeReceiptRow {
+            receipt_id: [10u8; 16],
+            idempotency_key: [11u8; 16],
+            request_digest: [12u8; 32],
+            change_id: [13u8; 16],
+            target_id: "llama-server".into(),
+            input_digest: [14u8; 32],
+            duration_ms: 42,
+            llm_ms: 40,
+            cost_micro_usd: 100,
+            ext_jcs: valid_ext,
+            created_ns: 500,
+        };
+        let seq = audit.append_compute_receipt(&valid_row)?;
+        assert_eq!(seq, 1);
+
+        let export = audit.export_verified(&AuditExportQuery {
+            tables: vec![AuditTable::ComputeReceipts],
+            since_seq: 0,
+            until_seq: None,
+            change_id_hex: None,
+            max_rows: 10,
+        })?;
+        assert_eq!(export.rows.len(), 1);
+        let rec_ext = export.rows[0].record["ext_jcs"]
+            .as_str()
+            .ok_or("ext_jcs must be a string")?;
+        assert_eq!(FinOpsExtV1::extract_from_ext_jcs(rec_ext)?, Some(finops));
+
+        let invalid_row = ComputeReceiptRow {
+            receipt_id: [20u8; 16],
+            idempotency_key: [21u8; 16],
+            ext_jcs: r#"{"srx_finops_v1":{"schema_ver":1,"bucket":"llm","estimated":false,"extra":true}}"#.into(),
+            ..valid_row.clone()
+        };
+        assert!(audit.append_compute_receipt(&invalid_row).is_err());
+
+        let overflow_row = ComputeReceiptRow {
+            receipt_id: [30u8; 16],
+            idempotency_key: [31u8; 16],
+            ext_jcs: format!(r#"{{"pad":"{}"}}"#, "x".repeat(MAX_AUDIT_EXT_JCS_BYTES)),
+            ..valid_row
+        };
+        assert!(audit.append_compute_receipt(&overflow_row).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

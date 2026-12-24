@@ -222,3 +222,247 @@ pub struct SwarmComputeReceiptInput {
     pub ext_jcs: String,
     pub created_ns: i64,
 }
+
+/// JSON namespace key for versioned FinOps metadata inside `compute_receipts.ext_jcs` (`SEAM-04`).
+pub const FINOPS_EXT_JCS_KEY: &str = "srx_finops_v1";
+/// Supported schema version for [`FinOpsExtV1`].
+pub const FINOPS_EXT_SCHEMA_VER: u32 = 1;
+/// Maximum UTF-8 byte length for `FinOpsExtV1.cost_center`.
+pub const MAX_FINOPS_COST_CENTER_BYTES: usize = 64;
+/// Maximum number of entries in `FinOpsExtV1.billing_tags`.
+pub const MAX_FINOPS_BILLING_TAGS: usize = 8;
+/// Maximum UTF-8 byte length for each key in `FinOpsExtV1.billing_tags`.
+pub const MAX_FINOPS_TAG_KEY_BYTES: usize = 32;
+/// Maximum UTF-8 byte length for each value in `FinOpsExtV1.billing_tags`.
+pub const MAX_FINOPS_TAG_VAL_BYTES: usize = 64;
+/// Maximum serialized byte size of `compute_receipts.ext_jcs` (`64 KiB`).
+pub const MAX_COMPUTE_EXT_JCS_BYTES: usize = 64 * 1024;
+
+/// Canonical three-bucket ROI classification for [`FinOpsExtV1`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FinOpsBucket {
+    Llm,
+    Compute,
+    Oracle,
+}
+
+/// Versioned FinOps metadata stored under `"srx_finops_v1"` inside `compute_receipts.ext_jcs`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FinOpsExtV1 {
+    pub schema_ver: u32,
+    pub bucket: FinOpsBucket,
+    pub estimated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_center: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pricing_rev: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_attestation_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spend_lease_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traceparent: Option<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub billing_tags: std::collections::BTreeMap<String, String>,
+}
+
+fn validate_safe_finops_text(
+    field: &str,
+    value: &str,
+    max_bytes: usize,
+    allow_empty: bool,
+) -> Result<(), KernelError> {
+    if !allow_empty && value.is_empty() {
+        return Err(KernelError::Storage(format!("{field} must not be empty")));
+    }
+    if value.len() > max_bytes {
+        return Err(KernelError::Storage(format!(
+            "{field} exceeds {max_bytes} bytes"
+        )));
+    }
+    if value
+        .chars()
+        .any(|c| c.is_ascii_control() || crate::is_invisible_format(c))
+    {
+        return Err(KernelError::Storage(format!(
+            "{field} contains control or invisible format characters"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_sha256_lower_hex(field: &str, value: &str) -> Result<(), KernelError> {
+    if value.len() != 64
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(KernelError::Storage(format!(
+            "{field} must be 64 lowercase hexadecimal characters"
+        )));
+    }
+    Ok(())
+}
+
+impl FinOpsExtV1 {
+    /// Validates all field bounds, encodings, and W3C `traceparent` syntax fail-closed.
+    pub fn validate(&self) -> Result<(), KernelError> {
+        if self.schema_ver != FINOPS_EXT_SCHEMA_VER {
+            return Err(KernelError::Storage(format!(
+                "srx_finops_v1 schema_ver must equal {FINOPS_EXT_SCHEMA_VER}"
+            )));
+        }
+        if let Some(cc) = &self.cost_center {
+            validate_safe_finops_text("cost_center", cc, MAX_FINOPS_COST_CENTER_BYTES, false)?;
+        }
+        if let Some(rev) = &self.pricing_rev {
+            validate_sha256_lower_hex("pricing_rev", rev)?;
+        }
+        if let Some(att) = &self.route_attestation_sha256 {
+            validate_sha256_lower_hex("route_attestation_sha256", att)?;
+        }
+        if let Some(lease) = &self.spend_lease_id
+            && (!lease
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b) || b == b'-')
+                || Uuid::parse_str(lease).is_err())
+        {
+            return Err(KernelError::Storage(
+                "spend_lease_id must be a lowercase canonical UUID".to_owned(),
+            ));
+        }
+        if let Some(tp) = &self.traceparent {
+            srx_proto::TraceContext::parse_traceparent(tp)
+                .map_err(|e| KernelError::Storage(format!("invalid traceparent: {e}")))?;
+        }
+        if self.billing_tags.len() > MAX_FINOPS_BILLING_TAGS {
+            return Err(KernelError::Storage(format!(
+                "billing_tags exceeds {MAX_FINOPS_BILLING_TAGS} entries"
+            )));
+        }
+        for (k, v) in &self.billing_tags {
+            validate_safe_finops_text("billing_tags key", k, MAX_FINOPS_TAG_KEY_BYTES, false)?;
+            validate_safe_finops_text("billing_tags value", v, MAX_FINOPS_TAG_VAL_BYTES, true)?;
+        }
+        Ok(())
+    }
+
+    /// Merges `"srx_finops_v1"` into an existing `ext_jcs` object and returns canonical JCS.
+    pub fn merge_into_ext_jcs(&self, existing_ext_jcs: &str) -> Result<String, KernelError> {
+        self.validate()?;
+        let trimmed = existing_ext_jcs.trim();
+        let mut obj = if trimmed.is_empty() {
+            serde_json::Map::new()
+        } else {
+            let parsed: serde_json::Value = serde_json::from_str(trimmed)
+                .map_err(|e| KernelError::Storage(format!("invalid ext_jcs JSON: {e}")))?;
+            match parsed {
+                serde_json::Value::Object(map) => map,
+                _ => {
+                    return Err(KernelError::Storage(
+                        "ext_jcs must be a JSON object".to_owned(),
+                    ));
+                }
+            }
+        };
+        let finops_val = serde_json::to_value(self)
+            .map_err(|e| KernelError::Storage(format!("serialize srx_finops_v1: {e}")))?;
+        obj.insert(FINOPS_EXT_JCS_KEY.to_owned(), finops_val);
+        let canonical = crate::to_jcs(&serde_json::Value::Object(obj))?;
+        if canonical.len() > MAX_COMPUTE_EXT_JCS_BYTES {
+            return Err(KernelError::Storage(format!(
+                "ext_jcs exceeds {MAX_COMPUTE_EXT_JCS_BYTES} bytes"
+            )));
+        }
+        Ok(canonical)
+    }
+
+    /// Extracts and validates `"srx_finops_v1"` if present in an `ext_jcs` JSON object.
+    pub fn extract_from_ext_jcs(ext_jcs: &str) -> Result<Option<Self>, KernelError> {
+        let trimmed = ext_jcs.trim();
+        if trimmed.is_empty() {
+            return Ok(None);
+        }
+        if trimmed.len() > MAX_COMPUTE_EXT_JCS_BYTES {
+            return Err(KernelError::Storage(format!(
+                "ext_jcs exceeds {MAX_COMPUTE_EXT_JCS_BYTES} bytes"
+            )));
+        }
+        let parsed: serde_json::Value = serde_json::from_str(trimmed)
+            .map_err(|e| KernelError::Storage(format!("invalid ext_jcs JSON: {e}")))?;
+        let Some(map) = parsed.as_object() else {
+            return Err(KernelError::Storage(
+                "ext_jcs must be a JSON object".to_owned(),
+            ));
+        };
+        let Some(raw_finops) = map.get(FINOPS_EXT_JCS_KEY) else {
+            return Ok(None);
+        };
+        let finops: Self = serde_json::from_value(raw_finops.clone())
+            .map_err(|e| KernelError::Storage(format!("invalid srx_finops_v1: {e}")))?;
+        finops.validate()?;
+        Ok(Some(finops))
+    }
+}
+
+#[cfg(test)]
+mod finops_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn sample_finops() -> FinOpsExtV1 {
+        let mut billing_tags = BTreeMap::new();
+        billing_tags.insert("team".to_owned(), "platform".to_owned());
+        billing_tags.insert("env".to_owned(), "prod".to_owned());
+        FinOpsExtV1 {
+            schema_ver: FINOPS_EXT_SCHEMA_VER,
+            bucket: FinOpsBucket::Llm,
+            estimated: false,
+            cost_center: Some("eng-101".to_owned()),
+            pricing_rev: Some("a".repeat(64)),
+            route_attestation_sha256: Some("b".repeat(64)),
+            spend_lease_id: Some("01950000-0000-7000-8000-000000000001".to_owned()),
+            traceparent: Some("00-01010101010101010101010101010101-0a0b0c0d0e0f1011-01".to_owned()),
+            billing_tags,
+        }
+    }
+
+    #[test]
+    fn finops_merge_and_extract_preserve_sibling_keys_in_jcs() -> Result<(), KernelError> {
+        let finops = sample_finops();
+        let merged = finops.merge_into_ext_jcs(r#"{"mesh_hop":{"hops":2}}"#)?;
+        assert!(merged.contains("\"mesh_hop\":{\"hops\":2}"));
+        assert!(merged.contains("\"srx_finops_v1\""));
+        let extracted = FinOpsExtV1::extract_from_ext_jcs(&merged)?;
+        assert_eq!(extracted, Some(finops));
+        Ok(())
+    }
+
+    #[test]
+    fn finops_rejects_unknown_fields_bad_fields_and_overflow() {
+        let bad_unknown =
+            r#"{"srx_finops_v1":{"schema_ver":1,"bucket":"llm","estimated":false,"extra":1}}"#;
+        assert!(FinOpsExtV1::extract_from_ext_jcs(bad_unknown).is_err());
+
+        let mut bad_hex = sample_finops();
+        bad_hex.pricing_rev = Some("A".repeat(64));
+        assert!(bad_hex.validate().is_err());
+
+        let mut bad_tp = sample_finops();
+        bad_tp.traceparent = Some("invalid".to_owned());
+        assert!(bad_tp.validate().is_err());
+
+        let mut too_many_tags = sample_finops();
+        for i in 0..9 {
+            too_many_tags
+                .billing_tags
+                .insert(format!("k{i}"), "v".to_owned());
+        }
+        assert!(too_many_tags.validate().is_err());
+
+        let huge_sibling = format!(r#"{{"pad":"{}"}}"#, "x".repeat(MAX_COMPUTE_EXT_JCS_BYTES));
+        assert!(sample_finops().merge_into_ext_jcs(&huge_sibling).is_err());
+    }
+}

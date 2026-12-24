@@ -57,7 +57,8 @@ pub use srx_proto::{
     ContentDigest, DonorProfile, EgressTier, IdempotencyKey, IncidentAlert, LeaseOrigin,
     MeshPrivateScope, OfflineMutationKind, Oid, ProximityPosture, RepoHashAlgo, ReportDraft,
     ReportKind, ReportReceipt, ReportSymptomKind, ReportValidationResult, SandboxTier, SessionId,
-    SessionTierOverride, Sha256Digest, Sha384Digest, SurfaceKind, TrustRank, Utf16UnitOffset,
+    SessionTierOverride, Sha256Digest, Sha384Digest, SpanId, SurfaceKind, TraceContext, TraceId,
+    TrustRank, Utf16UnitOffset,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
