@@ -1146,3 +1146,257 @@ fn advisory_db_streaming_over_32mib_and_rejects_symlink_fifo_cli() -> TestResult
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn audit_roi_computes_three_buckets_and_signs_dsse_with_rate_card() -> TestResult {
+    let base = std::env::temp_dir().join(format!("srx-audit-roi-{}", Uuid::now_v7()));
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+    let db_path = state_dir.join("srx-audit.db");
+    let change_id = ChangeId([0x91; 16]);
+
+    {
+        let store = AuditStore::open(&db_path, BreakerConfig::default())?;
+        store.record_compute_receipt(&SwarmComputeReceiptInput {
+            receipt_id: Uuid::now_v7(),
+            idempotency_key: IdempotencyKey([0x01; 16]),
+            leg_id: "mesh-leg".to_owned(),
+            request_digest: Sha256Digest([0x11; 32]),
+            change_id,
+            class: "llm".to_owned(),
+            target_id: "peer-m2-max".to_owned(),
+            target_kind: "MeshPeer".to_owned(),
+            platform_os: "macos".to_owned(),
+            platform_arch: "aarch64".to_owned(),
+            input_digest: Sha256Digest([0x12; 32]),
+            output_digest: Some(Sha256Digest([0x13; 32])),
+            exit_code: Some(0),
+            availability_hold: false,
+            duration_ms: 120,
+            llm_ms: 100,
+            remote_compute_ms: 20,
+            queue_ms: 0,
+            human_wait_ms: 0,
+            local_tool_ms: 0,
+            cost_micro_usd: MicroUsd(0),
+            ext_jcs: r#"{"finops":{"mesh_local_offloaded_input_tokens":10000,"mesh_local_offloaded_output_tokens":2000,"prefix_cache_hit_tokens":5000,"pruned_context_tokens":4000,"spend_lease_halts":2}}"#.to_owned(),
+            created_ns: 1_000,
+        })?;
+        store.record_compute_receipt(&SwarmComputeReceiptInput {
+            receipt_id: Uuid::now_v7(),
+            idempotency_key: IdempotencyKey([0x02; 16]),
+            leg_id: "frontier-leg".to_owned(),
+            request_digest: Sha256Digest([0x21; 32]),
+            change_id,
+            class: "llm".to_owned(),
+            target_id: "frontier-api".to_owned(),
+            target_kind: "RemoteApi".to_owned(),
+            platform_os: "macos".to_owned(),
+            platform_arch: "aarch64".to_owned(),
+            input_digest: Sha256Digest([0x22; 32]),
+            output_digest: Some(Sha256Digest([0x23; 32])),
+            exit_code: Some(0),
+            availability_hold: false,
+            duration_ms: 450,
+            llm_ms: 450,
+            remote_compute_ms: 0,
+            queue_ms: 0,
+            human_wait_ms: 0,
+            local_tool_ms: 0,
+            cost_micro_usd: MicroUsd(50_000),
+            ext_jcs: "{}".to_owned(),
+            created_ns: 2_000,
+        })?;
+    }
+
+    // 1. Without --rate-card: zero fabricated prices (P-06), exact counts and actual cost.
+    let raw_out = srx_bin()
+        .args(["audit", "roi", "--state-dir"])
+        .arg(&state_dir)
+        .arg("--json")
+        .output()?;
+    assert!(
+        raw_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&raw_out.stderr)
+    );
+    let raw_json: Value = serde_json::from_slice(&raw_out.stdout)?;
+    assert_eq!(raw_json["schema"], "sharbh.audit-roi/v1");
+    assert_eq!(raw_json["audit_chain_verified"], true);
+    assert_eq!(raw_json["compute_receipts_rows"], 2);
+    assert_eq!(raw_json["local_mesh_turns"], 1);
+    assert_eq!(raw_json["rate_card_sha256"], "default-zero-rate");
+    assert_eq!(raw_json["actual_cost_micro_usd"], 50_000);
+    assert_eq!(raw_json["total_measured_avoided_micro_usd"], 0);
+    assert_eq!(
+        raw_json["prevented_runaway_events_unpriced"]["spend_lease_halts"],
+        2
+    );
+    assert_eq!(raw_json["zero_byok_markup"], true);
+    assert_eq!(raw_json["telemetry_sent"], false);
+
+    // 2. With YAML rate card + Ed25519 DSSE signing.
+    let rate_card = base.join("srx-pricing.yaml");
+    std::fs::write(
+        &rate_card,
+        "# Customer negotiated rates\nfrontier_input_micro_usd_per_1k: 3000\nfrontier_output_micro_usd_per_1k: 15000\ncache_read_savings_micro_usd_per_1k: 2700\n",
+    )?;
+    let seed_path = base.join("finops.seed");
+    let kg_out = srx_bin()
+        .args(["policy", "keygen", "--out"])
+        .arg(&seed_path)
+        .arg("--json")
+        .output()?;
+    assert!(kg_out.status.success());
+    let kg_json: Value = serde_json::from_slice(&kg_out.stdout)?;
+    let vk_hex = kg_json["verifying_key_hex"]
+        .as_str()
+        .ok_or("missing verifying_key_hex")?
+        .to_owned();
+
+    let bundle_path = base.join("roi.dsse.json");
+    let signed_out = srx_bin()
+        .args(["audit", "roi", "--state-dir"])
+        .arg(&state_dir)
+        .arg("--rate-card")
+        .arg(&rate_card)
+        .arg("--signing-key")
+        .arg(&seed_path)
+        .args(["--key-id", "finops-1", "--out"])
+        .arg(&bundle_path)
+        .arg("--json")
+        .output()?;
+    assert!(
+        signed_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&signed_out.stderr)
+    );
+    let bundle_raw = std::fs::read_to_string(&bundle_path)?;
+    let bundle_val: Value = serde_json::from_str(&bundle_raw)?;
+    assert_eq!(bundle_val["schema_version"], 1);
+    assert_eq!(bundle_val["offline_only"], true);
+    assert_eq!(bundle_val["key_id"], "finops-1");
+    assert_eq!(bundle_val["verifying_key_hex"], vk_hex);
+
+    let env: srx_proto::HubDsseEnvelope = serde_json::from_value(bundle_val["envelope"].clone())?;
+    let payload_bytes = srx_policy::verify_single_dsse_ed25519(
+        "application/vnd.in-toto+json",
+        &env,
+        "finops-1",
+        &vk_hex,
+        64 * 1024,
+    )?;
+    let statement: Value = serde_json::from_slice(&payload_bytes)?;
+    assert_eq!(statement["_type"], "https://in-toto.io/Statement/v1");
+    assert_eq!(
+        statement["predicateType"],
+        "https://sharbh.dev/attestation/audit-roi/v1"
+    );
+    let pred = &statement["predicate"];
+    assert_eq!(
+        pred["measured_direct_api_avoidance"]["avoided_micro_usd"],
+        73_500
+    );
+    assert_eq!(
+        pred["measured_context_pruning_delta"]["avoided_micro_usd"],
+        12_000
+    );
+    assert_eq!(pred["total_measured_avoided_micro_usd"], 85_500);
+    assert_eq!(
+        pred["prevented_runaway_events_unpriced"]["spend_lease_halts"],
+        2
+    );
+    assert_eq!(
+        pred["measured_direct_api_avoidance"]["disclosure"],
+        "API-Only Avoided Spend; Excludes Local Hardware/Power"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
+fn audit_roi_rejects_bad_rate_card_symlink_and_permissive_key() -> TestResult {
+    let base = std::env::temp_dir().join(format!("srx-audit-roi-bad-{}", Uuid::now_v7()));
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+    let _store = AuditStore::open(&state_dir.join("srx-audit.db"), BreakerConfig::default())?;
+
+    let bad_key = base.join("bad-key.yaml");
+    std::fs::write(&bad_key, "unknown_field: 100\n")?;
+    assert!(
+        !srx_bin()
+            .args(["audit", "roi", "--state-dir"])
+            .arg(&state_dir)
+            .arg("--rate-card")
+            .arg(&bad_key)
+            .output()?
+            .status
+            .success()
+    );
+
+    let float_card = base.join("float.yaml");
+    std::fs::write(&float_card, "frontier_input_micro_usd_per_1k: 3.5\n")?;
+    assert!(
+        !srx_bin()
+            .args(["audit", "roi", "--state-dir"])
+            .arg(&state_dir)
+            .arg("--rate-card")
+            .arg(&float_card)
+            .output()?
+            .status
+            .success()
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let real_card = base.join("real.yaml");
+        std::fs::write(&real_card, "frontier_input_micro_usd_per_1k: 3000\n")?;
+        let sym_card = base.join("sym.yaml");
+        std::os::unix::fs::symlink(&real_card, &sym_card)?;
+        assert!(
+            !srx_bin()
+                .args(["audit", "roi", "--state-dir"])
+                .arg(&state_dir)
+                .arg("--rate-card")
+                .arg(&sym_card)
+                .output()?
+                .status
+                .success()
+        );
+
+        let target_out = base.join("target.json");
+        std::fs::write(&target_out, b"keep")?;
+        let sym_out = base.join("sym.json");
+        std::os::unix::fs::symlink(&target_out, &sym_out)?;
+        assert!(
+            !srx_bin()
+                .args(["audit", "roi", "--state-dir"])
+                .arg(&state_dir)
+                .arg("--out")
+                .arg(&sym_out)
+                .output()?
+                .status
+                .success()
+        );
+        assert_eq!(std::fs::read(&target_out)?, b"keep");
+
+        let weak_seed = base.join("weak.seed");
+        std::fs::write(&weak_seed, hex_lower(&[0x42u8; 32]))?;
+        std::fs::set_permissions(&weak_seed, std::fs::Permissions::from_mode(0o644))?;
+        assert!(
+            !srx_bin()
+                .args(["audit", "roi", "--state-dir"])
+                .arg(&state_dir)
+                .arg("--signing-key")
+                .arg(&weak_seed)
+                .output()?
+                .status
+                .success()
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

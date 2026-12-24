@@ -32,6 +32,10 @@ const MAX_DSSE_STATEMENT_BYTES: usize = 2 * 1024 * 1024;
 const IN_TOTO_STATEMENT_V1: &str = "https://in-toto.io/Statement/v1";
 const IN_TOTO_DSSE_PAYLOAD_TYPE: &str = "application/vnd.in-toto+json";
 const SHARBH_AUDIT_EXPORT_PREDICATE_V1: &str = "https://sharbh.dev/attestation/audit-export/v1";
+const SHARBH_AUDIT_ROI_PREDICATE_V1: &str = "https://sharbh.dev/attestation/audit-roi/v1";
+const MAX_RATE_CARD_BYTES: u64 = 64 * 1024;
+const MAX_MICRO_USD_PER_1K: u64 = 1_000_000_000;
+const ROI_DISCLOSURE: &str = "API-Only Avoided Spend; Excludes Local Hardware/Power";
 
 /// Portable offline `in-toto` v1 + `DSSE v1 PAE Ed25519` audit export bundle (`V-INV-21`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,6 +221,313 @@ pub enum AuditAction {
         #[arg(long)]
         via_daemon: bool,
     },
+    /// Compute a local three-bucket FinOps savings receipt from verified compute_receipts rows.
+    Roi(Box<AuditRoiArgs>),
+}
+
+/// CLI arguments for `srx audit roi` (offline, zero telemetry, zero BYOK markup).
+#[derive(Debug, clap::Args)]
+pub struct AuditRoiArgs {
+    #[arg(long)]
+    pub state_dir: Option<PathBuf>,
+    /// Optional local rate card (.yaml, .toml, or .json) capped at 64 KiB.
+    #[arg(long)]
+    pub rate_card: Option<PathBuf>,
+    /// Optional mode-0600 Ed25519 signing seed to emit an in-toto v1 + DSSE receipt.
+    #[arg(long)]
+    pub signing_key: Option<PathBuf>,
+    /// Key identifier embedded in the DSSE signature entry.
+    #[arg(long, default_value = "org-finops-1")]
+    pub key_id: String,
+    /// Optional output path (mode 0600 on Unix).
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Default, Clone, Copy, Serialize)]
+struct FinopsRateCard {
+    frontier_input_micro_usd_per_1k: u64,
+    frontier_output_micro_usd_per_1k: u64,
+    cache_read_savings_micro_usd_per_1k: u64,
+}
+
+fn set_rate_card_field(card: &mut FinopsRateCard, key: &str, val: u64) -> Result<(), String> {
+    if val > MAX_MICRO_USD_PER_1K {
+        return Err(format!(
+            "rate card field '{key}' exceeds maximum {MAX_MICRO_USD_PER_1K} micro-USD per 1k tokens"
+        ));
+    }
+    match key {
+        "frontier_input_micro_usd_per_1k" => card.frontier_input_micro_usd_per_1k = val,
+        "frontier_output_micro_usd_per_1k" => card.frontier_output_micro_usd_per_1k = val,
+        "cache_read_savings_micro_usd_per_1k" => card.cache_read_savings_micro_usd_per_1k = val,
+        other => {
+            return Err(format!("unknown rate card field '{other}'"));
+        }
+    }
+    Ok(())
+}
+
+fn parse_rate_card(path: &Path) -> Result<(FinopsRateCard, String), String> {
+    let raw = read_bounded_nofollow(path, MAX_RATE_CARD_BYTES, false, "--rate-card")?;
+    let digest = sha256_hex_lower(&raw);
+    let src = std::str::from_utf8(&raw)
+        .map_err(|e| format!("rate card {} is not UTF-8: {e}", path.display()))?;
+    let trimmed = src.trim();
+    if trimmed.is_empty() {
+        return Err(format!("rate card {} is empty", path.display()));
+    }
+    let mut card = FinopsRateCard::default();
+    if trimmed.starts_with('{') {
+        let val: Value = serde_json::from_str(trimmed)
+            .map_err(|e| format!("invalid JSON rate card {}: {e}", path.display()))?;
+        let obj = val
+            .as_object()
+            .ok_or_else(|| "JSON rate card must be an object".to_owned())?;
+        for (k, v) in obj {
+            let n = v
+                .as_u64()
+                .ok_or_else(|| format!("rate card field '{k}' must be a non-negative integer"))?;
+            set_rate_card_field(&mut card, k, n)?;
+        }
+        return Ok((card, digest));
+    }
+    if let Ok(toml_val) = toml::from_str::<toml::Value>(trimmed)
+        && let Some(table) = toml_val.as_table()
+    {
+        for (k, v) in table {
+            let raw_i = v
+                .as_integer()
+                .ok_or_else(|| format!("rate card field '{k}' must be a non-negative integer"))?;
+            let n = u64::try_from(raw_i)
+                .map_err(|_| format!("rate card field '{k}' must be non-negative"))?;
+            set_rate_card_field(&mut card, k, n)?;
+        }
+        return Ok((card, digest));
+    }
+    for (idx, raw_line) in trimmed.lines().enumerate() {
+        let line = raw_line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let (k, v_str) = line
+            .split_once(':')
+            .ok_or_else(|| format!("invalid rate card line {}: '{line}'", idx + 1))?;
+        let key = k.trim();
+        let n = v_str
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| format!("rate card field '{key}' must be a non-negative integer"))?;
+        set_rate_card_field(&mut card, key, n)?;
+    }
+    Ok((card, digest))
+}
+
+fn json_u64_field(obj: &serde_json::Map<String, Value>, key: &str) -> u64 {
+    obj.get(key).and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn cmd_audit_roi(args: AuditRoiArgs) -> Result<(), String> {
+    if args.key_id.trim().is_empty()
+        || args.key_id.len() > 128
+        || args.key_id.chars().any(is_unsafe_path_char)
+    {
+        return Err("--key-id must be 1..=128 characters without control or BiDi chars".to_owned());
+    }
+    let (card, rate_card_sha256) = match args.rate_card.as_deref() {
+        Some(path) => parse_rate_card(path)?,
+        None => (FinopsRateCard::default(), "default-zero-rate".to_owned()),
+    };
+    let db_path = resolve_audit_db(args.state_dir)?;
+    let store = AuditStore::open_read_only(&db_path).map_err(|e| e.to_string())?;
+    let summaries = store
+        .verify_all_chains()
+        .map_err(|e| format!("audit hash chain verification failed: {e}"))?;
+    let compute_summary = summaries
+        .iter()
+        .find(|s| s.table == AuditTable::ComputeReceipts);
+    let compute_receipts_head_hash = compute_summary
+        .map(|s| s.head_hash_hex.clone())
+        .unwrap_or_else(|| "0".repeat(64));
+
+    let report = store
+        .export_verified(&AuditExportQuery {
+            tables: vec![AuditTable::ComputeReceipts],
+            since_seq: 1,
+            until_seq: None,
+            change_id_hex: None,
+            max_rows: 100_000,
+        })
+        .map_err(|e| format!("export verified compute_receipts failed: {e}"))?;
+
+    let mut actual_cost_micro_usd: u128 = 0;
+    let mut local_mesh_turns: u64 = 0;
+    let mut offloaded_in_tokens: u128 = 0;
+    let mut offloaded_out_tokens: u128 = 0;
+    let mut pruned_context_tokens: u128 = 0;
+    let mut prefix_cache_hit_tokens: u128 = 0;
+    let mut spend_lease_halts: u64 = 0;
+
+    for row in &report.rows {
+        let Some(rec) = row.record.as_object() else {
+            continue;
+        };
+        actual_cost_micro_usd =
+            actual_cost_micro_usd.saturating_add(u128::from(json_u64_field(rec, "cost_micro_usd")));
+        if let Some(tk) = rec.get("target_kind").and_then(Value::as_str)
+            && matches!(tk, "MeshPeer" | "Local" | "local")
+        {
+            local_mesh_turns = local_mesh_turns.saturating_add(1);
+        }
+        if let Some(ext_raw) = rec.get("ext_jcs").and_then(Value::as_str)
+            && let Ok(ext_val) = serde_json::from_str::<Value>(ext_raw)
+            && let Some(ext_obj) = ext_val.as_object()
+        {
+            let finops_obj = ext_obj
+                .get("finops")
+                .and_then(Value::as_object)
+                .unwrap_or(ext_obj);
+            let in_tok = if finops_obj.contains_key("mesh_local_offloaded_input_tokens") {
+                json_u64_field(finops_obj, "mesh_local_offloaded_input_tokens")
+            } else {
+                json_u64_field(finops_obj, "mesh_local_offloaded_tokens")
+            };
+            offloaded_in_tokens = offloaded_in_tokens.saturating_add(u128::from(in_tok));
+            offloaded_out_tokens = offloaded_out_tokens.saturating_add(u128::from(json_u64_field(
+                finops_obj,
+                "mesh_local_offloaded_output_tokens",
+            )));
+            pruned_context_tokens = pruned_context_tokens.saturating_add(u128::from(
+                json_u64_field(finops_obj, "pruned_context_tokens"),
+            ));
+            prefix_cache_hit_tokens = prefix_cache_hit_tokens.saturating_add(u128::from(
+                json_u64_field(finops_obj, "prefix_cache_hit_tokens"),
+            ));
+            spend_lease_halts =
+                spend_lease_halts.saturating_add(json_u64_field(finops_obj, "spend_lease_halts"));
+        }
+    }
+
+    let in_rate = u128::from(card.frontier_input_micro_usd_per_1k);
+    let out_rate = u128::from(card.frontier_output_micro_usd_per_1k);
+    let cache_rate = u128::from(card.cache_read_savings_micro_usd_per_1k);
+    let api_avoided_micro_usd = offloaded_in_tokens
+        .saturating_mul(in_rate)
+        .checked_div(1_000)
+        .unwrap_or(0)
+        .saturating_add(
+            offloaded_out_tokens
+                .saturating_mul(out_rate)
+                .checked_div(1_000)
+                .unwrap_or(0),
+        )
+        .saturating_add(
+            prefix_cache_hit_tokens
+                .saturating_mul(cache_rate)
+                .checked_div(1_000)
+                .unwrap_or(0),
+        );
+    let pruning_avoided_micro_usd = pruned_context_tokens
+        .saturating_mul(in_rate)
+        .checked_div(1_000)
+        .unwrap_or(0);
+    let total_measured_avoided_micro_usd =
+        api_avoided_micro_usd.saturating_add(pruning_avoided_micro_usd);
+
+    let receipt = json!({
+        "schema": "sharbh.audit-roi/v1",
+        "audit_chain_verified": true,
+        "compute_receipts_rows": report.rows.len(),
+        "compute_receipts_head_hash": compute_receipts_head_hash,
+        "truncated": report.truncated,
+        "local_mesh_turns": local_mesh_turns,
+        "rate_card_sha256": rate_card_sha256,
+        "rate_card": card,
+        "actual_cost_micro_usd": u64::try_from(actual_cost_micro_usd).unwrap_or(u64::MAX),
+        "total_measured_avoided_micro_usd": u64::try_from(total_measured_avoided_micro_usd).unwrap_or(u64::MAX),
+        "zero_byok_markup": true,
+        "telemetry_sent": false,
+        "measured_direct_api_avoidance": {
+            "offloaded_input_tokens": u64::try_from(offloaded_in_tokens).unwrap_or(u64::MAX),
+            "offloaded_output_tokens": u64::try_from(offloaded_out_tokens).unwrap_or(u64::MAX),
+            "prefix_cache_hit_tokens": u64::try_from(prefix_cache_hit_tokens).unwrap_or(u64::MAX),
+            "avoided_micro_usd": u64::try_from(api_avoided_micro_usd).unwrap_or(u64::MAX),
+            "disclosure": ROI_DISCLOSURE,
+        },
+        "measured_context_pruning_delta": {
+            "pruned_context_tokens": u64::try_from(pruned_context_tokens).unwrap_or(u64::MAX),
+            "avoided_micro_usd": u64::try_from(pruning_avoided_micro_usd).unwrap_or(u64::MAX),
+        },
+        "prevented_runaway_events_unpriced": {
+            "spend_lease_halts": spend_lease_halts,
+        },
+    });
+
+    let rendered_doc = if let Some(key_path) = args.signing_key.as_deref() {
+        let mut key_bytes =
+            read_bounded_nofollow(key_path, MAX_SIGNING_KEY_BYTES, true, "--signing-key")?;
+        let mut seed = decode_signing_seed(&key_bytes)?;
+        key_bytes.fill(0);
+        std::hint::black_box(&key_bytes);
+
+        let receipt_jcs = to_jcs(&receipt).map_err(|e| e.to_string())?;
+        let receipt_sha256 = sha256_hex_lower(receipt_jcs.as_bytes());
+        let statement = json!({
+            "_type": IN_TOTO_STATEMENT_V1,
+            "subject": [{
+                "name": "srx-audit.db",
+                "digest": { "sha256": receipt_sha256 },
+            }],
+            "predicateType": SHARBH_AUDIT_ROI_PREDICATE_V1,
+            "predicate": receipt,
+        });
+        let statement_jcs = to_jcs(&statement).map_err(|e| e.to_string())?;
+        let sign_res = sign_dsse_envelope_from_seed(
+            IN_TOTO_DSSE_PAYLOAD_TYPE,
+            statement_jcs.as_bytes(),
+            &args.key_id,
+            &seed,
+        );
+        seed.fill(0);
+        std::hint::black_box(&seed);
+        let (envelope, verifying_key_hex) =
+            sign_res.map_err(|e| format!("failed to sign DSSE ROI receipt: {e}"))?;
+        let bundle = AuditProofBundleV1 {
+            schema_version: 1,
+            offline_only: true,
+            key_id: args.key_id,
+            verifying_key_hex,
+            envelope,
+        };
+        serde_json::to_value(&bundle).map_err(|e| e.to_string())?
+    } else {
+        receipt.clone()
+    };
+
+    if let Some(out_path) = args.out.as_deref() {
+        let serialized = serde_json::to_string_pretty(&rendered_doc).map_err(|e| e.to_string())?;
+        crate::diag::write_bundle_nofollow(out_path, serialized.as_bytes())?;
+    }
+
+    if args.json || args.signing_key.is_some() || args.out.is_none() {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rendered_doc).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!(
+            "OK: local FinOps ROI receipt (rows={} local_mesh_turns={} actual_micro_usd={} avoided_micro_usd={} spend_lease_halts={})",
+            report.rows.len(),
+            local_mesh_turns,
+            actual_cost_micro_usd,
+            total_measured_avoided_micro_usd,
+            spend_lease_halts
+        );
+        println!("  Note: {ROI_DISCLOSURE}");
+    }
+    Ok(())
 }
 
 pub(crate) fn resolve_dsse_digests(
@@ -1184,5 +1495,6 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             );
             print_or_json(&payload, json, &human)
         }
+        AuditAction::Roi(args) => cmd_audit_roi(*args),
     }
 }
