@@ -53,7 +53,11 @@ const AGENT_CONFIG_FILES: &[&str] = &[
 
 const UNPINNED_RUNNERS: &[&str] = &["npx", "uvx", "bunx", "pipx"];
 
-const NEXT_STEPS: &[&str] = &["srx demo --keep-evidence ./proof", "srx doctor --airgap"];
+const NEXT_STEPS: &[&str] = &[
+    "srx wrap --dry-run -- claude",
+    "srx demo --keep-evidence ./proof",
+    "srx doctor --airgap",
+];
 
 #[derive(Debug, Args)]
 pub struct ScanArgs {

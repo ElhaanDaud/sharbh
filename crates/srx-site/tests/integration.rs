@@ -3354,6 +3354,10 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
         investors.contains("srx scan --path ."),
         "investors/index.html missing srx scan --path ."
     );
+    assert!(
+        investors.contains("srx wrap --dry-run -- claude"),
+        "investors/index.html missing srx wrap --dry-run -- claude"
+    );
 
     let benchmarks = fs::read_to_string(web_out.join("benchmarks/index.html"))
         .unwrap_or_else(|e| panic!("read benchmarks/index.html: {e}"));
@@ -3372,6 +3376,10 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
         benchmarks.contains("srx scan --path ."),
         "benchmarks/index.html missing srx scan --path ."
     );
+    assert!(
+        benchmarks.contains("srx wrap --dry-run -- claude"),
+        "benchmarks/index.html missing srx wrap --dry-run -- claude"
+    );
 
     let contain = fs::read_to_string(web_out.join("contain/index.html"))
         .unwrap_or_else(|e| panic!("read contain/index.html: {e}"));
@@ -3389,6 +3397,10 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
         contain.contains("srx scan --path ."),
         "contain/index.html missing srx scan --path ."
     );
+    assert!(
+        contain.contains("srx wrap --dry-run -- claude"),
+        "contain/index.html missing srx wrap --dry-run -- claude"
+    );
 
     let diligence = fs::read_to_string(web_out.join("docs/guides/diligence/index.html"))
         .unwrap_or_else(|e| panic!("read docs/guides/diligence/index.html: {e}"));
@@ -3399,6 +3411,10 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
     assert!(
         diligence.contains("srx scan --path ."),
         "docs/guides/diligence/index.html missing srx scan --path ."
+    );
+    assert!(
+        diligence.contains("srx wrap --dry-run -- claude"),
+        "docs/guides/diligence/index.html missing srx wrap --dry-run -- claude"
     );
     let _ = fs::remove_dir_all(&web_out);
 
@@ -3443,6 +3459,10 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
     assert!(
         benchmarks_measured.contains("srx scan --path ."),
         "measured benchmarks/index.html missing srx scan --path ."
+    );
+    assert!(
+        benchmarks_measured.contains("srx wrap --dry-run -- claude"),
+        "measured benchmarks/index.html missing srx wrap --dry-run -- claude"
     );
     let _ = fs::remove_dir_all(&web_receipt_out);
     let _ = fs::remove_dir_all(&receipt_dir);
