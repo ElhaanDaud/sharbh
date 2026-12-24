@@ -1621,6 +1621,7 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("venture", "design/venture.md"),
         ("diligence", "design/diligence.md"),
         ("proof", "design/proof.md"),
+        ("benchmarks", "design/benchmarks.md"),
         ("faq", "design/faq.md"),
         ("pilot", "design/pilot.md"),
         ("sovereignty", "design/sovereignty.md"),
