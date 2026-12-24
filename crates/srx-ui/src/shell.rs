@@ -407,7 +407,11 @@ impl DesktopShell {
         self.morph_slider.level_pct = level_pct.min(100);
         self.morph_slider.preferred_profile = if auto { None } else { preferred_profile };
         self.morph_engine.reset_backoff();
-        Ok(self.evaluate_morph(now_ms))
+        let intent = self.evaluate_morph(now_ms);
+        let mode_label = if auto { "auto" } else { "manual" };
+        let msg = format!("Morph: {} ({mode_label})", intent.profile.as_str());
+        self.announce_live_region(LiveRegionPoliteness::Polite, &msg);
+        Ok(intent)
     }
 
     /// Applies a live `UiPressurePush` from `srxd`, deduplicating replayed sequence numbers.
@@ -460,7 +464,10 @@ impl DesktopShell {
         }
         self.host_snapshot.backdrop_mode = mode;
         self.morph_engine.reset_backoff();
-        Ok(self.evaluate_morph(now_ms))
+        let intent = self.evaluate_morph(now_ms);
+        let msg = format!("Backdrop: {} (next window)", mode.as_str());
+        self.announce_live_region(LiveRegionPoliteness::Polite, &msg);
+        Ok(intent)
     }
 
     /// Formats the active fidelity profile, mode, display refresh rate, and backdrop setting.

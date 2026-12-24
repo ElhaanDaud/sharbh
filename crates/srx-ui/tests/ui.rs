@@ -1677,6 +1677,25 @@ fn desktop_shell_morph_policy_slider_pressure_and_status_chip() {
     assert_eq!(shell.morph_status_chip(false), "FX: Flat");
     assert_eq!(shell.morph_status_chip(true), "FX: F2");
     assert!(!shell.telemetry.morph_transitions().is_empty());
+    assert!(
+        shell
+            .a11y()
+            .live_announcements()
+            .iter()
+            .any(|a| a.message.starts_with("Morph: flat (manual)"))
+    );
+
+    // Backdrop change emits a polite AccessKit announcement.
+    let _ = shell
+        .set_backdrop_mode(srx_kit::BackdropMode::Opaque, 1_500)
+        .unwrap_or_else(|e| panic!("backdrop opaque: {e}"));
+    assert!(
+        shell
+            .a11y()
+            .live_announcements()
+            .iter()
+            .any(|a| a.message == "Backdrop: opaque (next window)")
+    );
 
     // Replay with equal seq is ignored.
     let first_push = UiPressurePush {
@@ -1721,8 +1740,14 @@ fn desktop_shell_morph_policy_slider_pressure_and_status_chip() {
     );
     assert_eq!(tv.morph_engine.active_profile(), FidelityProfile::Flat);
     assert!(tv.host_snapshot.true_black_oled);
+    let tv_a11y_before = tv.a11y().live_announcements().len();
     assert_eq!(
         tv.set_morph_slider(false, 100, Some(FidelityProfile::Full), 100),
         Err(SurfaceError::TvKioskReadOnly)
     );
+    assert_eq!(
+        tv.set_backdrop_mode(srx_kit::BackdropMode::Vibrancy, 120),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+    assert_eq!(tv.a11y().live_announcements().len(), tv_a11y_before);
 }
