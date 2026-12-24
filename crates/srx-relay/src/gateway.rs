@@ -19,18 +19,18 @@ use srx_proto::{
     CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE,
     CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE,
     CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE,
-    CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE,
-    CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
-    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_THREAD_ARCHIVE,
-    CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT,
-    CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST,
-    CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
-    CMD_VERIFY_STATUS, CMD_VOICE_SESSION, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE,
-    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH,
-    CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiffCommentListReq,
-    GateListReq, McpGrantsListReq, PairedDeviceRecord, PinSyncReq, PlanGetRequest, SessionReadReq,
-    SessionReadResp, SessionResizeReq, SessionWriteReq, SwarmPushEvent, TaskListReq,
-    ThreadCheckpointListReq, ThreadQueueListReq, rpc_kind,
+    CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE, CMD_SUBAGENT_KILL,
+    CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST,
+    CMD_TASK_UPDATE, CMD_THREAD_ARCHIVE, CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST,
+    CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST,
+    CMD_THREAD_QUEUE_LIST, CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY,
+    CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_VOICE_SESSION, CMD_WORKER_DONE, CMD_WORKER_START,
+    CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS,
+    CMD_WORKTREE_UPDATE_CARD, DiffCommentListReq, GateListReq, McpGrantsListReq,
+    PairedDeviceRecord, PinSyncReq, PlanGetRequest, SessionReadReq, SessionReadResp,
+    SessionResizeReq, SessionWriteReq, SwarmPushEvent, TaskListReq, ThreadCheckpointListReq,
+    ThreadQueueListReq, rpc_kind,
 };
 #[cfg(unix)]
 use srx_proto::{LocalRpcClient, SocketPlane, SwarmEventSubscribeRequest};
@@ -885,7 +885,9 @@ fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {
         ("POST", "/api/v1/browser/navigate") => Some((CMD_BROWSER_NAVIGATE, req.body.clone())),
         ("POST", "/api/v1/browser/snapshot") => Some((CMD_BROWSER_SNAPSHOT, req.body.clone())),
         ("POST", "/api/v1/browser/act") => Some((CMD_BROWSER_ACT, req.body.clone())),
-        ("POST", "/api/v1/browser/add-to-chat") => Some((CMD_BROWSER_ADD_TO_CHAT, req.body.clone())),
+        ("POST", "/api/v1/browser/add-to-chat") => {
+            Some((CMD_BROWSER_ADD_TO_CHAT, req.body.clone()))
+        }
         ("POST", "/api/v1/browser/logs") => Some((CMD_BROWSER_LOGS, req.body.clone())),
         ("POST", "/api/v1/sessions/fork") => Some((CMD_SESSION_FORK, req.body.clone())),
         ("POST", "/api/v1/pairs/approve") => Some((CMD_PAIR_APPROVE, req.body.clone())),
@@ -1929,7 +1931,11 @@ mod opencode_tests {
             ("POST", "/api/v1/browser/navigate", CMD_BROWSER_NAVIGATE),
             ("POST", "/api/v1/browser/snapshot", CMD_BROWSER_SNAPSHOT),
             ("POST", "/api/v1/browser/act", CMD_BROWSER_ACT),
-            ("POST", "/api/v1/browser/add-to-chat", CMD_BROWSER_ADD_TO_CHAT),
+            (
+                "POST",
+                "/api/v1/browser/add-to-chat",
+                CMD_BROWSER_ADD_TO_CHAT,
+            ),
             ("POST", "/api/v1/browser/logs", CMD_BROWSER_LOGS),
             ("POST", "/api/v1/sessions/fork", CMD_SESSION_FORK),
         ];
